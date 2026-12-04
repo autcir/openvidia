@@ -969,11 +969,11 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
             out_headers = {
                 k: v for k, v in resp.headers.items() if k.lower() not in STRIPPED_RESPONSE_HEADERS
             }
-            state.stats.success += 1
-            state.stats.record_key_usage(used_key, ok=True)
             _sent_model = _payload_for_rotation.get("model", "")
-            if used_key and _sent_model:
-                state.record_key_model_result(used_key, _sent_model, ok=True)
+            chat_ttft = resp.extensions.get("openvidia.chat_ttft")
+            if chat_ttft is None:
+                state.stats.success += 1
+                state.stats.record_key_usage(used_key, ok=True)
 
             if is_embeddings:
                 emb_body = await resp.aread()
@@ -993,11 +993,21 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
                         if await request.is_disconnected():
                             break
                         yield chunk
-                except httpx.HTTPError:
+                    else:
+                        if chat_ttft is not None:
+                            state.stats.success += 1
+                            state.stats.record_key_usage(key, ok=True)
+                            state.record_model_result(_sent_model, ok=True, ttft=chat_ttft)
+                            state.record_key_model_result(key, _sent_model, ok=True, ttft=chat_ttft)
+                except httpx.HTTPError as exc:
                     # The client already has a 200 and some bytes, so there is
                     # no status left to change. Say so in the stream instead of
                     # closing cleanly, which reads as a complete answer.
-                    state.log_cb(f"key[{orig_idx}] stream interrupted")
+                    state.record_model_result(_sent_model, status=502)
+                    if key and _sent_model:
+                        state.record_key_model_result(key, _sent_model, ok=False)
+                    state.stats.record_key_usage(key, ok=False, error="upstream stream interrupted")
+                    state.log_cb(f"key[{orig_idx}] stream interrupted ({type(exc).__name__})")
                     yield _stream_error("upstream stream interrupted")
                 finally:
                     state.end_in_flight(key)

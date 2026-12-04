@@ -204,6 +204,8 @@ async def test_midstream_failure_closes_response_and_never_replays_tool_calls(mo
         }
         if primary:
             assert state.key_states["nvapi-test"].in_flight == 0
+            assert state.model_health[MODEL].success == 0
+            assert state.model_health[MODEL].consecutive_failures == 1
     assert seen == ["integrate.api.nvidia.com" if primary else "backup.example"]
     assert stream.closed
 

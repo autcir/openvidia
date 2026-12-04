@@ -346,6 +346,7 @@ _ROLLING_CAP = 256
 # ck -> (task, covered_count_the_task_will_cover)
 _inflight: dict[str, tuple[asyncio.Task, int]] = {}
 _summary_clients: dict[asyncio.Task, object] = {}
+_summary_retry_at: dict[tuple[str, str], float] = {}
 
 
 async def cancel_pending_summaries(client: object | None = None) -> None:
@@ -471,6 +472,8 @@ async def _summarize(
             )
             async with get_upstream_sem():
                 resp = await client.send(req)
+        except httpx.ReadTimeout as exc:
+            raise TimeoutError("summary upstream read timed out") from exc
         except httpx.HTTPError as e:
             last_err = str(e) or type(e).__name__
             continue
@@ -481,7 +484,7 @@ async def _summarize(
                     resp_bytes = await resp.aread()
                 except Exception:
                     pass
-                if resp.status_code == 429 and is_resource_exhausted(resp_bytes):
+                if resp.status_code in (429, 503) and is_resource_exhausted(resp_bytes):
                     attempts -= 1  # Don't burn attempt on transient worker limit
                     await asyncio.sleep(0.5)
                     continue
@@ -681,6 +684,7 @@ def _start_summarize(
         return existing[0]
 
     started = time.monotonic()
+    retry_key = (ck, model)
     n_new = len(new_msgs)
     used = model
 
@@ -733,6 +737,13 @@ def _start_summarize(
         err = t.exception()
         elapsed = time.monotonic() - started
         if err is not None:
+            if isinstance(err, TimeoutError):
+                _summary_retry_at.pop(retry_key, None)
+                if len(_summary_retry_at) >= _ROLLING_CAP:
+                    _summary_retry_at.pop(next(iter(_summary_retry_at)))
+                _summary_retry_at[retry_key] = time.monotonic() + cfg.get(
+                    "summary_job_timeout", _DEFAULTS["summary_job_timeout"]
+                )
             log(
                 f"⧉ compaction: summarize failed ({type(err).__name__}: {err}) in {elapsed:.1f}s → fallback"
             )
@@ -838,6 +849,8 @@ async def maybe_compact(
         # Another request (or an earlier turn) is already compressing this
         # conversation — never duplicate the work, just wait on it.
         task = inflight[0]
+    elif time.monotonic() < _summary_retry_at.get((ck, summary_model), 0):
+        log("⧉ compaction: deferring summarize after upstream timeout")
     elif len(candidate_keys) < min_healthy:
         log(
             f"⧉ compaction: pool saturated ({len(candidate_keys)}/{n_keys} healthy) "

@@ -416,8 +416,12 @@ async def _rotation_phase(
                 if not released and (resp is None or resp.status_code != 200):
                     state.end_in_flight(k)
             if resp.status_code == 200:
-                state.record_model_result(_model, ok=True, ttft=time.monotonic() - _t0)
-                state.record_key_model_result(k, _model, ok=True, ttft=time.monotonic() - _t0)
+                ttft = time.monotonic() - _t0
+                if prepare_response is None:
+                    state.record_model_result(_model, ok=True, ttft=ttft)
+                    state.record_key_model_result(k, _model, ok=True, ttft=ttft)
+                else:
+                    resp.extensions["openvidia.chat_ttft"] = ttft
                 return resp, k, idx
             err_status = resp.status_code
             # Read error body for detailed logging before closing
@@ -526,22 +530,10 @@ async def _rotation_phase(
                 state.stats.record_key_usage(k, ok=False, error="ResourceExhausted")
                 await asyncio.sleep(0.8)
                 continue
-            # A gateway timeout is the MODEL being slow, not the key being bad:
-            # NVIDIA's edge gave up waiting for it, and every other key would hit
-            # the same wall. Cooling keys down for it empties the pool one 504 at
-            # a time, which is precisely what a 26-key pool exists to prevent.
-            # Use 30s cooldown (was 10s) and don't burn the attempt budget: the
-            # model is the bottleneck, not the key, so trying another key just
-            # spreads the same 504 across the pool faster.
+            # Model health was recorded above. Preserve the key for other models.
             if err_status in _GATEWAY_TIMEOUTS:
                 condition = "service unavailable" if err_status == 503 else "gateway timeout"
-                state.log_cb(
-                    f"  {log_tag}: HTTP {err_status} {condition} — key[{idx}] 30s cooldown"
-                )
-                state.mark_key_failed(k, status=err_status, retry_after=30)
-                # Gateway failures still spend the bounded attempt budget.
-                # Refunding these let a large pool amplify one outage into
-                # dozens of slow requests before fallback could run.
+                state.log_cb(f"  {log_tag}: HTTP {err_status} {condition}")
                 continue
             state.mark_key_failed(
                 k,

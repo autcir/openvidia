@@ -40,10 +40,12 @@ def _msgs(n, size=40, tag="m"):
 def _clean_caches():
     compaction._rolling.clear()
     compaction._inflight.clear()
+    compaction._summary_retry_at.clear()
     compaction._settings_cache = None
     yield
     compaction._rolling.clear()
     compaction._inflight.clear()
+    compaction._summary_retry_at.clear()
     compaction._settings_cache = None
 
 
@@ -557,6 +559,8 @@ class TestSummaryJobLifecycle:
             assert not compaction._inflight
             assert not compaction._summary_clients
             assert any("summarize failed (TimeoutError:" in entry for entry in logs)
+            assert await maybe_compact(big, state=state, client=client, log=logs.append) == result
+            assert not compaction._inflight
 
     @pytest.mark.asyncio
     async def test_shutdown_cancels_only_jobs_owned_by_its_client(self, monkeypatch):
