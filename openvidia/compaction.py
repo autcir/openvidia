@@ -32,7 +32,7 @@ from collections.abc import Callable
 import httpx
 
 from . import config
-from ._upstream_utils import get_upstream_sem, is_resource_exhausted
+from ._upstream_utils import get_upstream_sem, is_queue_timeout, is_resource_exhausted
 from .config import UPSTREAM_CHAT as UPSTREAM
 
 _DEFAULTS = {
@@ -484,6 +484,8 @@ async def _summarize(
                     resp_bytes = await resp.aread()
                 except Exception:
                     pass
+                if resp.status_code == 503 and is_queue_timeout(resp_bytes):
+                    raise TimeoutError("summary upstream queue deadline reached")
                 if resp.status_code in (429, 503) and is_resource_exhausted(resp_bytes):
                     attempts -= 1  # Don't burn attempt on transient worker limit
                     await asyncio.sleep(0.5)

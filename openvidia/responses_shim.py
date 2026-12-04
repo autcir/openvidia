@@ -28,7 +28,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import config
-from ._upstream_utils import get_upstream_sem, is_resource_exhausted
+from ._upstream_utils import get_upstream_sem, is_queue_timeout, is_resource_exhausted
 from .model_profiles import get_profile
 from .proxy_state import ProxyState
 
@@ -253,7 +253,7 @@ async def _rotation_phase(
             parameter" ever appears.
     """
 
-    def _record(status=None, body="", deterministic=False, exhausted=False):
+    def _record(status=None, body="", deterministic=False, exhausted=False, queue_timeout=False):
         if outcome_box is not None:
             outcome_box["status"] = status
             outcome_box["body"] = body
@@ -261,6 +261,7 @@ async def _rotation_phase(
             # The caller must not score a full upstream worker pool against the
             # model either — see the circuit-breaker note at the send site.
             outcome_box["exhausted"] = exhausted
+            outcome_box["queue_timeout"] = queue_timeout
 
     attempts = 0
     exhausted_waits = 0
@@ -302,10 +303,16 @@ async def _rotation_phase(
             pool=profile.read_timeout + 60.0,
         )
 
+    eligible_keys = {key for _, key in candidates}
     for pass_num in range(3):
         if pass_num > 0:
             await asyncio.sleep(1.0)
-        for idx, k in candidates:
+        # A caller may have computed its candidates before another request
+        # reserved a key. Refresh the order immediately before the first claim.
+        ranked_candidates = state.get_candidate_keys(_model)
+        for idx, k in ranked_candidates:
+            if k not in eligible_keys:
+                continue
             # Return, not break: breaking only left the inner loop, so a phase
             # that had spent its attempt budget still paid two 1s sleeps before
             # giving up.
@@ -434,6 +441,11 @@ async def _rotation_phase(
                 error_body_bytes = None
             await resp.aclose()
             state.log_cb(f"  {log_tag}: key[{idx}] HTTP {err_status}")
+            if err_status == 503 and is_queue_timeout(error_body_bytes):
+                state.record_model_result(_model, status=503)
+                state.log_cb(f"  {log_tag}: {_model} upstream queue deadline reached")
+                _record(status=503, body=error_body, queue_timeout=True)
+                return None, None, None
             # A full worker pool is not the model's fault any more than it is
             # the key's. Deciding this BEFORE scoring matters: the exemption
             # below only skipped the key cooldown, while record_model_result had

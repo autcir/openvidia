@@ -955,15 +955,13 @@ class ProxyState:
         ``current_index``; with the weighted cost below, N simultaneous
         requests each take a different key (max-min fairness across the pool).
 
-        When ``model`` is given, a small bonus based on the key's proven
-        record on that model breaks ties: among equally-loaded keys, the one
-        that answered this model fast and reliably wins. The bonus (max 3.0,
-        vs in_flight×4) only ever nudges, never overrides load.
+        For equally loaded keys, prefer the key with a stronger record on
+        the requested model.
 
         The first entry is the best key; the rest is the healthy pool sorted
         by cost, with cooldown keys appended last as a degraded fallback.
         """
-        scored: list[tuple[float, int, str]] = []
+        scored: list[tuple[float, float, int, str]] = []
         cooldown: list[tuple[int, str, float]] = []
 
         for idx, key in enumerate(self._keys):
@@ -974,12 +972,11 @@ class ProxyState:
                 cooldown.append((idx, key, self.cooldown_remaining(key)))
                 continue
             cost = (ks.in_flight * 4) + self.key_rpm(key) + ks.consecutive_failures * 8
-            if model:
-                cost -= self.key_model_score(key, model) * 3.0
-            scored.append((cost, idx, key))
+            model_score = self.key_model_score(key, model) if model else 0.0
+            scored.append((cost, -model_score, idx, key))
 
-        scored.sort(key=lambda x: (x[0], x[1]))
-        available = [(idx, key) for _, idx, key in scored]
+        scored.sort()
+        available = [(idx, key) for _, _, idx, key in scored]
 
         if not available and cooldown:
             cooldown.sort(key=lambda x: x[2])

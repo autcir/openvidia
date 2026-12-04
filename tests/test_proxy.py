@@ -769,6 +769,19 @@ class TestKeySpreadUnderConcurrency:
             f"{len(sample_keys)} keys: {chosen}"
         )
 
+    def test_successful_keys_do_not_displace_unused_keys_in_a_30_key_pool(self):
+        keys = [f"test-key-{index}" for index in range(30)]
+        state = ProxyState(keys, ProxyStats(), lambda message: None)
+        model = "test/model"
+        selected = []
+        for _ in keys:
+            _, key = state.get_candidate_keys(model)[0]
+            state.record_request(key)
+            state.record_key_model_result(key, model, ok=True, ttft=0.1)
+            selected.append(key)
+
+        assert len(set(selected)) == len(keys)
+
     def test_without_claiming_they_all_pick_the_same_key(self, sample_keys):
         """Documents the failure mode the claim exists to prevent."""
         state = ProxyState(
