@@ -136,3 +136,4 @@ async def test_plain_503_log_says_service_unavailable_not_gateway_timeout():
     )
     assert "service unavailable" in event["msg"]
     assert "gateway timeout" not in event["msg"]
+    assert all(not state.is_key_on_cooldown(key) for key in state.keys)

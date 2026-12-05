@@ -336,8 +336,7 @@ async def test_worker_full_503_does_not_cool_the_key():
     assert not any(state.is_key_on_cooldown(k) for k in state.keys)
 
 
-async def test_a_bare_503_does_not_cool_the_key():
-    """A gateway 503 is the model being unavailable, not the key being bad."""
+async def test_a_bare_503_scores_the_model_without_cooling_the_key():
     state = make_state()
     client = FakeClient([(503, b'{"detail":"upstream unavailable"}'), 200])
 
@@ -345,6 +344,7 @@ async def test_a_bare_503_does_not_cool_the_key():
 
     assert resp is not None and resp.status_code == 200
     assert not any(state.is_key_on_cooldown(k) for k in state.keys)
+    assert state.model_health["test/model"].gateway_timeouts == 1
 
 
 async def test_worker_full_does_not_open_the_model_circuit():

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
@@ -68,6 +69,28 @@ async def app_client(monkeypatch, handler, *, mode="throttled", fallback_mode="o
             yield client, state
     finally:
         await upstream.aclose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_chat_requests_use_all_30_keys(monkeypatch):
+    seen = []
+    release = asyncio.Event()
+
+    async def handler(request):
+        seen.append(request.headers["authorization"])
+        if len(seen) == 10:
+            release.set()
+        await release.wait()
+        return httpx.Response(200, json={"model": MODEL, "choices": []})
+
+    async with app_client(monkeypatch, handler, mode="healthy", keys_count=30) as (client, state):
+        async with asyncio.timeout(5):
+            responses = await asyncio.gather(
+                *(client.post("/v1/chat/completions", json=PAYLOAD) for _ in range(30))
+            )
+        assert all(response.status_code == 200 for response in responses)
+        assert len(set(seen)) == len(seen) == 30
+        assert all(key.in_flight == 0 for key in state.key_states.values())
 
 
 @pytest.mark.asyncio
@@ -204,8 +227,46 @@ async def test_midstream_failure_closes_response_and_never_replays_tool_calls(mo
         }
         if primary:
             assert state.key_states["nvapi-test"].in_flight == 0
+            assert state.model_health[MODEL].success == 0
+            assert state.model_health[MODEL].consecutive_failures == 1
     assert seen == ["integrate.api.nvidia.com" if primary else "backup.example"]
     assert stream.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "strict", "expected"), [("on", False, 200), ("on", True, 503), ("off", False, 503)]
+)
+async def test_upstream_queue_timeout_stops_rotation_and_respects_model_fallback(
+    monkeypatch, mode, strict, expected
+):
+    seen = []
+    backup = "test/backup"
+    monkeypatch.setattr(config, "load_saved_presets", lambda: [backup])
+
+    def handler(request):
+        model = json.loads(request.content)["model"]
+        seen.append(model)
+        if model == MODEL:
+            return httpx.Response(503, json={"detail": "router queue max_wait_ms limit reached"})
+        return httpx.Response(200, json={"model": model, "choices": []})
+
+    async with app_client(
+        monkeypatch, handler, mode="healthy", fallback_mode=mode, keys_count=4
+    ) as (client, state):
+        monkeypatch.setattr(proxy_app, "load_provider_configs", lambda: [])
+        # Same class on both sides: a swap needs a target that is not weaker.
+        options = {"fallback": mode, "model_classes": {MODEL: "strong", backup: "strong"}}
+        monkeypatch.setattr(config, "model_options", lambda: options)
+        response = await client.post(
+            "/v1/chat/completions",
+            json=PAYLOAD,
+            headers={"X-OpenVidia-Strict-Model": "1"} if strict else {},
+        )
+        assert response.status_code == expected
+        assert state.model_health[MODEL].consecutive_failures == 1
+        assert not any(state.is_key_on_cooldown(key) for key in state.keys)
+    assert seen == ([MODEL, backup] if expected == 200 else [MODEL])
 
 
 @pytest.mark.asyncio
