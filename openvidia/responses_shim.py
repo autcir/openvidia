@@ -28,7 +28,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import config
-from ._upstream_utils import get_upstream_sem, is_resource_exhausted
+from ._upstream_utils import get_upstream_sem, is_queue_timeout, is_resource_exhausted
 from .model_profiles import get_profile
 from .proxy_state import ProxyState
 
@@ -253,7 +253,7 @@ async def _rotation_phase(
             parameter" ever appears.
     """
 
-    def _record(status=None, body="", deterministic=False, exhausted=False):
+    def _record(status=None, body="", deterministic=False, exhausted=False, queue_timeout=False):
         if outcome_box is not None:
             outcome_box["status"] = status
             outcome_box["body"] = body
@@ -261,6 +261,7 @@ async def _rotation_phase(
             # The caller must not score a full upstream worker pool against the
             # model either — see the circuit-breaker note at the send site.
             outcome_box["exhausted"] = exhausted
+            outcome_box["queue_timeout"] = queue_timeout
 
     attempts = 0
     exhausted_waits = 0
@@ -302,10 +303,16 @@ async def _rotation_phase(
             pool=profile.read_timeout + 60.0,
         )
 
+    eligible_keys = {key for _, key in candidates}
     for pass_num in range(3):
         if pass_num > 0:
             await asyncio.sleep(1.0)
-        for idx, k in candidates:
+        # A caller may have computed its candidates before another request
+        # reserved a key. Refresh the order immediately before the first claim.
+        ranked_candidates = state.get_candidate_keys(_model)
+        for idx, k in ranked_candidates:
+            if k not in eligible_keys:
+                continue
             # Return, not break: breaking only left the inner loop, so a phase
             # that had spent its attempt budget still paid two 1s sleeps before
             # giving up.
@@ -416,8 +423,12 @@ async def _rotation_phase(
                 if not released and (resp is None or resp.status_code != 200):
                     state.end_in_flight(k)
             if resp.status_code == 200:
-                state.record_model_result(_model, ok=True, ttft=time.monotonic() - _t0)
-                state.record_key_model_result(k, _model, ok=True, ttft=time.monotonic() - _t0)
+                ttft = time.monotonic() - _t0
+                if prepare_response is None:
+                    state.record_model_result(_model, ok=True, ttft=ttft)
+                    state.record_key_model_result(k, _model, ok=True, ttft=ttft)
+                else:
+                    resp.extensions["openvidia.chat_ttft"] = ttft
                 return resp, k, idx
             err_status = resp.status_code
             # Read error body for detailed logging before closing
@@ -430,6 +441,11 @@ async def _rotation_phase(
                 error_body_bytes = None
             await resp.aclose()
             state.log_cb(f"  {log_tag}: key[{idx}] HTTP {err_status}")
+            if err_status == 503 and is_queue_timeout(error_body_bytes):
+                state.record_model_result(_model, status=503)
+                state.log_cb(f"  {log_tag}: {_model} upstream queue deadline reached")
+                _record(status=503, body=error_body, queue_timeout=True)
+                return None, None, None
             # A full worker pool is not the model's fault any more than it is
             # the key's. Deciding this BEFORE scoring matters: the exemption
             # below only skipped the key cooldown, while record_model_result had
@@ -526,22 +542,10 @@ async def _rotation_phase(
                 state.stats.record_key_usage(k, ok=False, error="ResourceExhausted")
                 await asyncio.sleep(0.8)
                 continue
-            # A gateway timeout is the MODEL being slow, not the key being bad:
-            # NVIDIA's edge gave up waiting for it, and every other key would hit
-            # the same wall. Cooling keys down for it empties the pool one 504 at
-            # a time, which is precisely what a 26-key pool exists to prevent.
-            # Use 30s cooldown (was 10s) and don't burn the attempt budget: the
-            # model is the bottleneck, not the key, so trying another key just
-            # spreads the same 504 across the pool faster.
+            # Model health was recorded above. Preserve the key for other models.
             if err_status in _GATEWAY_TIMEOUTS:
                 condition = "service unavailable" if err_status == 503 else "gateway timeout"
-                state.log_cb(
-                    f"  {log_tag}: HTTP {err_status} {condition} — key[{idx}] 30s cooldown"
-                )
-                state.mark_key_failed(k, status=err_status, retry_after=30)
-                # Gateway failures still spend the bounded attempt budget.
-                # Refunding these let a large pool amplify one outage into
-                # dozens of slow requests before fallback could run.
+                state.log_cb(f"  {log_tag}: HTTP {err_status} {condition}")
                 continue
             state.mark_key_failed(
                 k,

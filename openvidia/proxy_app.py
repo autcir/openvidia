@@ -916,37 +916,63 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
         # error (400/401/404) will not turn out differently on another host:
         # stop right away. An "exhausted" (budget spent) is NOT the host being
         # down: try the next one without blacklisting.
+        async def rotate(url: str):
+            return await _rotation_until_disconnect(
+                request,
+                state,
+                client,
+                url,
+                _payload_for_rotation,
+                _hdr,
+                state,
+                candidates,
+                max_attempts=_MAX_ROTATE_ATTEMPTS,
+                timeout=_ROTATE_SEND_TIMEOUT,
+                stream=not is_embeddings,
+                log_tag="catch-all",
+                outcome_box=_outcome,
+                method=request.method,
+                content=body if body else None,
+                probe_timeout=_MODEL_PROBE_TIMEOUT,
+                prepare_response=(
+                    _prepare_chat_stream
+                    if full_path.endswith("chat/completions")
+                    and isinstance(payload, dict)
+                    and payload.get("stream")
+                    else None
+                ),
+            )
+
         resp = None
         used_key = ""
         used_idx = -1
         for endpoint in endpoint_urls:
             url = endpoint + nv_path
             try:
-                resp, used_key, used_idx = await _rotation_until_disconnect(
-                    request,
-                    state,
-                    client,
-                    url,
-                    _payload_for_rotation,
-                    _hdr,
-                    state,
-                    candidates,
-                    max_attempts=_MAX_ROTATE_ATTEMPTS,
-                    timeout=_ROTATE_SEND_TIMEOUT,
-                    stream=not is_embeddings,
-                    log_tag="catch-all",
-                    outcome_box=_outcome,
-                    method=request.method,
-                    content=body if body else None,
-                    probe_timeout=_MODEL_PROBE_TIMEOUT,
-                    prepare_response=(
-                        _prepare_chat_stream
-                        if full_path.endswith("chat/completions")
-                        and isinstance(payload, dict)
-                        and payload.get("stream")
-                        else None
-                    ),
-                )
+                resp, used_key, used_idx = await rotate(url)
+                if _outcome.get("queue_timeout") and full_path.endswith("chat/completions"):
+                    queued_model = _payload_for_rotation.get("model", "")
+                    fallback = None
+                    if request.headers.get("X-OpenVidia-Strict-Model") != "1":
+                        opts = config.model_options()
+                        per_model = (opts.get("per_model") or {}).get(queued_model, {})
+                        if per_model.get("fallback", opts.get("fallback", "off")) != "off":
+                            from .responses_shim import get_fallback_model
+
+                            fallback = get_fallback_model(state, queued_model, validations)
+                    if fallback:
+                        async with state.lock:
+                            candidates = state.get_candidate_keys(fallback)
+                        if candidates:
+                            state.log_cb(f"⇄ {queued_model} queue deadline → {fallback}")
+                            _payload_for_rotation["model"] = fallback
+                            config.apply_model_options(_payload_for_rotation)
+                            body = json.dumps(_payload_for_rotation).encode()
+                            _outcome.clear()
+                            resp, used_key, used_idx = await rotate(url)
+                    if resp is not None and resp.status_code == 200:
+                        router.mark_success(url)
+                    break
             except _DownstreamDisconnected:
                 return Response(status_code=499)
             if resp is not None and resp.status_code == 200:
@@ -956,9 +982,9 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
                 resp.status_code if resp is not None else (_outcome.get("status") or 0)
             )
             _endpoint_dead = endpoint_status >= 500 and endpoint_status != 504
-            if _endpoint_dead and not _outcome.get("exhausted"):
+            if _endpoint_dead and not (_outcome.get("exhausted") or _outcome.get("queue_timeout")):
                 router.mark_failure(url)
-            if _outcome.get("deterministic"):
+            if _outcome.get("deterministic") or _outcome.get("queue_timeout"):
                 break
             resp = None
 
@@ -969,11 +995,11 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
             out_headers = {
                 k: v for k, v in resp.headers.items() if k.lower() not in STRIPPED_RESPONSE_HEADERS
             }
-            state.stats.success += 1
-            state.stats.record_key_usage(used_key, ok=True)
             _sent_model = _payload_for_rotation.get("model", "")
-            if used_key and _sent_model:
-                state.record_key_model_result(used_key, _sent_model, ok=True)
+            chat_ttft = resp.extensions.get("openvidia.chat_ttft")
+            if chat_ttft is None:
+                state.stats.success += 1
+                state.stats.record_key_usage(used_key, ok=True)
 
             if is_embeddings:
                 emb_body = await resp.aread()
@@ -993,11 +1019,21 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
                         if await request.is_disconnected():
                             break
                         yield chunk
-                except httpx.HTTPError:
+                    else:
+                        if chat_ttft is not None:
+                            state.stats.success += 1
+                            state.stats.record_key_usage(key, ok=True)
+                            state.record_model_result(_sent_model, ok=True, ttft=chat_ttft)
+                            state.record_key_model_result(key, _sent_model, ok=True, ttft=chat_ttft)
+                except httpx.HTTPError as exc:
                     # The client already has a 200 and some bytes, so there is
                     # no status left to change. Say so in the stream instead of
                     # closing cleanly, which reads as a complete answer.
-                    state.log_cb(f"key[{orig_idx}] stream interrupted")
+                    state.record_model_result(_sent_model, status=502)
+                    if key and _sent_model:
+                        state.record_key_model_result(key, _sent_model, ok=False)
+                    state.stats.record_key_usage(key, ok=False, error="upstream stream interrupted")
+                    state.log_cb(f"key[{orig_idx}] stream interrupted ({type(exc).__name__})")
                     yield _stream_error("upstream stream interrupted")
                 finally:
                     state.end_in_flight(key)
@@ -1014,7 +1050,7 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
         # Same exemption the rotation loop applies: a saturated upstream worker
         # pool says nothing about this model, and scoring it here would reopen
         # the circuit the loop just declined to open.
-        if model_name and not _outcome.get("exhausted"):
+        if model_name and not (_outcome.get("exhausted") or _outcome.get("queue_timeout")):
             state.record_model_result(model_name, status=last_status)
             if used_key:
                 state.record_key_model_result(used_key, model_name, ok=False)

@@ -27,6 +27,10 @@ def get_upstream_sem() -> asyncio.Semaphore:
     return _upstream_sem
 
 
+def is_queue_timeout(body: bytes | None) -> bool:
+    return bool(body and b"queue max_wait_ms limit reached" in body.lower())
+
+
 def is_resource_exhausted(body: bytes | None) -> bool:
     """True when NVIDIA says the worker is full (concurrent limit), not RPM.
 
