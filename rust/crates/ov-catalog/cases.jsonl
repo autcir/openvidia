@@ -1,0 +1,455 @@
+{"fn": "parse_build_metadata", "args": ["abc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ns:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["﻿bom"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [""], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  "], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLO"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2abc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.json"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["key_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["﻿bomabc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello world"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["İstanbul"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.jsonkey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straße"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["Hello World"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [".leading"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straße{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  a"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["src/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b😀c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["{name} has {count} itemshello world"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLOtrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["helloline1\nline2"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödéemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["é"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["key_name-1straße"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["éline1\nline2"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":😀"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straßeHELLO"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":tab\tseparated"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["tab\tseparatedünïcödé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ns:key.pathkey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abcabc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:chello"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLO./x/**/*.json"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straßekey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.jsonline1\nline2"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["Hello Worldtab\tseparated"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödétrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["tab\tseparated"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["emoji 👍🏽 mixtrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.csrc/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  a.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["emoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2ΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straßeé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödéa:b:c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["étrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["key_name-1emoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣline1\nline2"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abca.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b😀cns:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b😀c﻿bom"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキスト日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b😀cΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ns:key.path  padded  "], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.cHELLO"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..b  padded  "], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["key_name-1ab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["helloa"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ns:key.pathünïcödé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straßea😀b😀c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLOhello world"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b😀chello"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.jsonns:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..bΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.c{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:c./x/**/*.json"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a﻿bom"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödéns:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLO日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello worldHello World"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a./x/**/*.json"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["éemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straße:"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキストa.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello worldstraße"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["{name} has {count} itemskey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["İstanbulemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing.key_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["tab\tseparated:"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.jsonΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["emoji 👍🏽 mixstraße"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["helloa😀b😀c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣhello world"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello worldhello world"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["src/a/b.tssrc/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:c{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀Hello World"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["absrc/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello worldİstanbul"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["tab\tseparateda..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2ab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.ctrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abctrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödéİstanbul"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["é  padded  "], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [".leadinga.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["emoji 👍🏽 mixemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキストa..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["aé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straße﻿bom"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキスト./x/**/*.json"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..b日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ab:"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ékey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["emoji 👍🏽 mixab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.cemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["{name} has {count} itemsa"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキストline1\nline2"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello worldemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLOa..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..bé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLO{name} has {count} items"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["tab\tseparatedkey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.c  padded  "], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["é日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  key_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["src/a/b.tsemoji 👍🏽 mix"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["HELLOab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["src/a/b.ts.leading"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  ünïcödé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hello worldabc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2a"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["éhello"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.jsona😀b😀c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":straße"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ns:key.pathhello"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ns:key.patha:b:c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["./x/**/*.jsonabc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣa..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  :"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["Hello World😀"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["﻿bomns:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..ba..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödéHello World"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hellons:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing.﻿bom"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing.src/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a..b😀"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ünïcödéΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abca"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["tab\tseparatedtrailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":trailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing.ab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["﻿bomΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["key_name-1src/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["İstanbula.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2trailing."], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":ünïcödé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣsrc/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["hellokey_name-1"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀hello"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀a"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["straßetab\tseparated"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:cHELLO"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキストsrc/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["Hello WorldHELLO"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀ab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ab./x/**/*.json"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":ns:key.path"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [".leadingHello World"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abc:"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["İstanbulHELLO"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [":.leading"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["src/a/b.tsa.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["abtab\tseparated"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["helloa..b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b😀c日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a.b.c﻿bom"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキストHello World"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΊΣΥΦΟΣa.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語のテキストab"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:cé"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing.abc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["  padded  src/a/b.ts"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["﻿boma😀b😀c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["trailing.a😀b😀c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["😀ΣΊΣΥΦΟΣ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a:b:ca.b.c"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["line1\nline2日本語のテキスト"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["héllo wörld"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["👍🏽 thumbs"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["日本語"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ılık ırmak"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["👨‍👩‍👧 family"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a😀b"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a²b x½ y①"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["aⅠb Ⅻ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a𐐀b 𝐀bc"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["कि ٣٤"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["Iı İi"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["K K k"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ſ s S"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["x‍y 👨‍👩‍👧"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["a b c　d"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["١٢٣ ٤٥"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["𝟘𝟙 ²³"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["snake_case foo-bar o'neil"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ǅungla Ǆ"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["one\r\ntwo threefour"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["café café"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["ΣΑΣ σας ς"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_detail_api_ids", "args": ["ünïcödé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.emoji 👍🏽 mix"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["  padded  "], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["é"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["key_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abc"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [":"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [".leadingé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ns:key.path"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [".leading日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [":Hello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["﻿bom"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["line1\nline2"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mixstraße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.json"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["hello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [".leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["😀"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["hello world"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.ts"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [""], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mix{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["aa:b:c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a..b"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["key_name-1日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストtab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a:b:cemoji 👍🏽 mix"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [".leading:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straßetab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abcİstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["key_name-1src/a/b.ts"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["helloa.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ns:key.pathkey_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mix:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [":ünïcödé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["  padded  é"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparatedHello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a:b:c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ab"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbultab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straßekey_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mix"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbulHello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["  padded  HELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a:b:c😀"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["😀.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストkey_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["key_name-1Hello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.cé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straßetrailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストhello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["line1\nline2:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello World.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abcünïcödé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["éHELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a﻿bom"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparated{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ΣΊΣΥΦΟΣa😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.json./x/**/*.json"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mixa😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mix日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["line1\nline2İstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["{name} has {count} items{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abcé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a😀b😀ca.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.ca:b:c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abc.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["  padded  key_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.é"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["line1\nline2./x/**/*.json"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a..bkey_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straßeHELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.jsonabc"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["key_name-1hello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbulΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a😀b😀c./x/**/*.json"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.c.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abtab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.jsonHello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ΣΊΣΥΦΟΣstraße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.ts日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ns:key.path日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [".leadingstraße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.chello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.jsonİstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ünïcödéHELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLOstraße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparateda:b:c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストline1\nline2"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.jsontrailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ünïcödé{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLOtab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["{name} has {count} itemsé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ΣΊΣΥΦΟΣns:key.path"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.jsontab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.json:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["helloHELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straßeΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello WorldΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["  padded  trailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [":./x/**/*.json"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["hello world.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.jsonhello world"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストab"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.json日本語のテキスト"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.cΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a..b😀"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mix.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparated😀"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello Worldabc"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mixns:key.path"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.cab"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLOa😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbulé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mixhello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.c./x/**/*.json"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.line1\nline2"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["é{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello Worldtab\tseparated"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello Worldtrailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["key_name-1trailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["line1\nline2trailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a😀b😀c:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.tsab"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["😀hello world"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["  padded  a.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a..bline1\nline2"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.tsabc"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["éİstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.Hello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ΣΊΣΥΦΟΣhello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["straßea.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbul  padded  "], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.HELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.😀"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["./x/**/*.json  padded  "], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.ts:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ünïcödéa:b:c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparatedab"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストa.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbul{name} has {count} items"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.a😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.tsa😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ünïcödéİstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mixΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["hellotrailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": [":hello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.tsé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abca.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["emoji 👍🏽 mixa..b"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ns:key.pathtrailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparatedemoji 👍🏽 mix"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparatedΣΊΣΥΦΟΣ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["hello world:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["😀a.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["{name} has {count} itemsa😀b😀c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ünïcödé:"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a..b  padded  "], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["﻿boma"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["﻿boma.b.c"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["tab\tseparatedabc"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ns:key.patha..b"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["src/a/b.tsHELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLOkey_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["😀a..b"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["{name} has {count} itemsİstanbul"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストhello world"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLOtrailing."], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.ns:key.path"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["éstraße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["aHello World"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["﻿bomHELLO"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Hello Worldünïcödé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["HELLOa"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["abkey_name-1"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a..bstraße"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["hello worldünïcödé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキストünïcödé"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["😀😀"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["trailing.hello"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["helloa"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["İstanbulab"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a.b.cline1\nline2"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語のテキスト.leading"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["héllo wörld"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["👍🏽 thumbs"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["日本語"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ılık ırmak"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["👨‍👩‍👧 family"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a b"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a😀b"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a²b x½ y①"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["aⅠb Ⅻ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a𐐀b 𝐀bc"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["कि ٣٤"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["Iı İi"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["K K k"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ſ s S"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["x‍y 👨‍👩‍👧"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["a b c　d"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["١٢٣ ٤٥"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["𝟘𝟙 ²³"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["snake_case foo-bar o'neil"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ǅungla Ǆ"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["one\r\ntwo threefour"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["café café"], "ok": {"$set": []}}
+{"fn": "parse_detail_api_ids", "args": ["ΣΑΣ σας ς"], "ok": {"$set": []}}
+{"fn": "parse_build_metadata", "args": ["<html><script>self.__next_f.push([1, \"4d:[\\\"$\\\", \\\"div\\\", null, {\\\"searchResult\\\": {\\\"results\\\": [{\\\"resources\\\": [{\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/kimi-k3_1-pro\\\", \\\"name\\\": \\\"kimi-k3_1-pro\\\", \\\"displayName\\\": \\\"kimi-k3.1-pro\\\", \\\"dateModified\\\": \\\"2026-11-04T17:01:19.566Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"playgroundType\\\", \\\"values\\\": [\\\"chat\\\"], \\\"unresolvedValues\\\": [\\\"playgroundtype_chat\\\"]}, {\\\"key\\\": \\\"cloudPartnerType\\\", \\\"values\\\": [\\\"Together AI\\\", \\\"OpenRouter\\\", \\\"GMI Cloud\\\", \\\"Deepinfra\\\"], \\\"unresolvedValues\\\": [\\\"cloud_partner_type_together\\\", \\\"cloud_partner_type_openrouter\\\", \\\"cloud_partner_type_gmicloud\\\", \\\"cloud_partner_type_deepinfra\\\"]}, {\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Open Weights\\\", \\\"Reasoning\\\", \\\"Long Context\\\", \\\"Agentic Coding\\\"], \\\"unresolvedValues\\\": [\\\"Open Weights\\\", \\\"Reasoning\\\", \\\"Long Context\\\", \\\"Agentic Coding\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Partner Endpoint\\\", \\\"Download Available\\\", \\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_upgrade_available\\\", \\\"nim_type_run_anywhere\\\", \\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"moonshotai\\\"], \\\"unresolvedValues\\\": [\\\"moonshotai\\\"]}]}, {\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/mistral-large-4-1t-a52b\\\", \\\"name\\\": \\\"mistral-large-4-1t-a52b\\\", \\\"displayName\\\": \\\"Mistral Large 4\\\", \\\"dateModified\\\": \\\"2026-10-29T14:10:58.920Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Multimodal\\\", \\\"Reasoning\\\", \\\"Chat\\\", \\\"Text-to-Text\\\", \\\"Image-to-Text\\\", \\\"Large Language Models\\\", \\\"Tool Use\\\"], \\\"unresolvedValues\\\": [\\\"Multimodal\\\", \\\"Reasoning\\\", \\\"Chat\\\", \\\"Text-to-Text\\\", \\\"Image-to-Text\\\", \\\"Large Language Models\\\", \\\"Tool Use\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"mistralai\\\"], \\\"unresolvedValues\\\": [\\\"mistralai\\\"]}]}, {\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/nemotron-3_5-embed-1b\\\", \\\"name\\\": \\\"nemotron-3_5-embed-1b\\\", \\\"displayName\\\": \\\"nemotron-3.5-embed-1b\\\", \\\"dateModified\\\": \\\"2026-10-20T23:06:34.068Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Nemotron Retriever\\\", \\\"Agentic Retrieval\\\"], \\\"unresolvedValues\\\": [\\\"Nemotron Retriever\\\", \\\"Agentic Retrieval\\\"]}, {\\\"key\\\": \\\"usecase\\\", \\\"values\\\": [\\\"Text-to-Embedding\\\", \\\"Retrieval Augmented Generation\\\"], \\\"unresolvedValues\\\": [\\\"usecase_text_to_embedding\\\", \\\"usecase_rag\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"nvidia\\\"], \\\"unresolvedValues\\\": [\\\"nvidia\\\"]}]}, {\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/flux-3-image-klein\\\", \\\"name\\\": \\\"flux-3-image-klein\\\", \\\"displayName\\\": \\\"flux-3-image-klein\\\", \\\"dateModified\\\": \\\"2026-10-15T18:26:40.926Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"image editing\\\"], \\\"unresolvedValues\\\": [\\\"image editing\\\"]}, {\\\"key\\\": \\\"usecase\\\", \\\"values\\\": [\\\"Text-to-Image\\\", \\\"Image Generation\\\"], \\\"unresolvedValues\\\": [\\\"usecase_text_to_image\\\", \\\"usecase_image_gen\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Partner Endpoint\\\", \\\"Download Available\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_upgrade_available\\\", \\\"nim_type_run_anywhere\\\"]}, {\\\"key\\\": \\\"cloudPartnerType\\\", \\\"values\\\": [\\\"OpenRouter\\\"], \\\"unresolvedValues\\\": [\\\"cloud_partner_type_openrouter\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"black-forest-labs\\\"], \\\"unresolvedValues\\\": [\\\"black-forest-labs\\\"]}]}]}]}}]\\n\"])</script></html>"], "ok": {"mistralai/mistral-large-4-1t-a52b": {"updated_at": "2026-10-29T14:10:58.920000+00:00", "use_cases": ["Multimodal", "Reasoning", "Chat", "Text-to-Text", "Image-to-Text", "Large Language Models", "Tool Use"], "endpoint_kind": "free_chat", "source": "https://build.nvidia.com/models", "display_name": "Mistral Large 4"}, "moonshotai/kimi-k3_1-pro": {"updated_at": "2026-11-04T17:01:19.566000+00:00", "use_cases": ["Open Weights", "Reasoning", "Long Context", "Agentic Coding"], "endpoint_kind": "free_chat", "source": "https://build.nvidia.com/models", "display_name": "kimi-k3.1-pro"}}}
+{"fn": "parse_detail_api_ids", "args": ["<html><script>self.__next_f.push([1, \"4d:[\\\"$\\\", \\\"div\\\", null, {\\\"searchResult\\\": {\\\"results\\\": [{\\\"resources\\\": [{\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/kimi-k3_1-pro\\\", \\\"name\\\": \\\"kimi-k3_1-pro\\\", \\\"displayName\\\": \\\"kimi-k3.1-pro\\\", \\\"dateModified\\\": \\\"2026-11-04T17:01:19.566Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"playgroundType\\\", \\\"values\\\": [\\\"chat\\\"], \\\"unresolvedValues\\\": [\\\"playgroundtype_chat\\\"]}, {\\\"key\\\": \\\"cloudPartnerType\\\", \\\"values\\\": [\\\"Together AI\\\", \\\"OpenRouter\\\", \\\"GMI Cloud\\\", \\\"Deepinfra\\\"], \\\"unresolvedValues\\\": [\\\"cloud_partner_type_together\\\", \\\"cloud_partner_type_openrouter\\\", \\\"cloud_partner_type_gmicloud\\\", \\\"cloud_partner_type_deepinfra\\\"]}, {\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Open Weights\\\", \\\"Reasoning\\\", \\\"Long Context\\\", \\\"Agentic Coding\\\"], \\\"unresolvedValues\\\": [\\\"Open Weights\\\", \\\"Reasoning\\\", \\\"Long Context\\\", \\\"Agentic Coding\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Partner Endpoint\\\", \\\"Download Available\\\", \\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_upgrade_available\\\", \\\"nim_type_run_anywhere\\\", \\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"moonshotai\\\"], \\\"unresolvedValues\\\": [\\\"moonshotai\\\"]}]}, {\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/mistral-large-4-1t-a52b\\\", \\\"name\\\": \\\"mistral-large-4-1t-a52b\\\", \\\"displayName\\\": \\\"Mistral Large 4\\\", \\\"dateModified\\\": \\\"2026-10-29T14:10:58.920Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Multimodal\\\", \\\"Reasoning\\\", \\\"Chat\\\", \\\"Text-to-Text\\\", \\\"Image-to-Text\\\", \\\"Large Language Models\\\", \\\"Tool Use\\\"], \\\"unresolvedValues\\\": [\\\"Multimodal\\\", \\\"Reasoning\\\", \\\"Chat\\\", \\\"Text-to-Text\\\", \\\"Image-to-Text\\\", \\\"Large Language Models\\\", \\\"Tool Use\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"mistralai\\\"], \\\"unresolvedValues\\\": [\\\"mistralai\\\"]}]}, {\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/nemotron-3_5-embed-1b\\\", \\\"name\\\": \\\"nemotron-3_5-embed-1b\\\", \\\"displayName\\\": \\\"nemotron-3.5-embed-1b\\\", \\\"dateModified\\\": \\\"2026-10-20T23:06:34.068Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Nemotron Retriever\\\", \\\"Agentic Retrieval\\\"], \\\"unresolvedValues\\\": [\\\"Nemotron Retriever\\\", \\\"Agentic Retrieval\\\"]}, {\\\"key\\\": \\\"usecase\\\", \\\"values\\\": [\\\"Text-to-Embedding\\\", \\\"Retrieval Augmented Generation\\\"], \\\"unresolvedValues\\\": [\\\"usecase_text_to_embedding\\\", \\\"usecase_rag\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"nvidia\\\"], \\\"unresolvedValues\\\": [\\\"nvidia\\\"]}]}, {\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/flux-3-image-klein\\\", \\\"name\\\": \\\"flux-3-image-klein\\\", \\\"displayName\\\": \\\"flux-3-image-klein\\\", \\\"dateModified\\\": \\\"2026-10-15T18:26:40.926Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"image editing\\\"], \\\"unresolvedValues\\\": [\\\"image editing\\\"]}, {\\\"key\\\": \\\"usecase\\\", \\\"values\\\": [\\\"Text-to-Image\\\", \\\"Image Generation\\\"], \\\"unresolvedValues\\\": [\\\"usecase_text_to_image\\\", \\\"usecase_image_gen\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Partner Endpoint\\\", \\\"Download Available\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_upgrade_available\\\", \\\"nim_type_run_anywhere\\\"]}, {\\\"key\\\": \\\"cloudPartnerType\\\", \\\"values\\\": [\\\"OpenRouter\\\"], \\\"unresolvedValues\\\": [\\\"cloud_partner_type_openrouter\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"black-forest-labs\\\"], \\\"unresolvedValues\\\": [\\\"black-forest-labs\\\"]}]}]}]}}]\\n\"])</script></html>"], "ok": {"$set": []}}
+{"fn": "parse_build_metadata", "args": ["<html>New unsupported schema</html>"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": [""], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["<html>not flight</html>"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_build_metadata", "args": ["<script>self.__next_f.push([1,\"1:{}\\n\"])</script>"], "error": "ValueError: no hosted chat metadata found in catalog page"}
+{"fn": "parse_detail_api_ids", "args": ["<script>self.__next_f.push([1, \"1:{\\\"spec\\\": {\\\"openAPISpec\\\": {\\\"openapi\\\": \\\"3.1.0\\\", \\\"servers\\\": [{\\\"url\\\": \\\"https://integrate.api.nvidia.com/v1/\\\"}], \\\"paths\\\": {\\\"/chat/completions\\\": {\\\"post\\\": {\\\"requestBody\\\": {\\\"content\\\": {\\\"application/json\\\": {\\\"schema\\\": {\\\"$ref\\\": \\\"#/components/schemas/ChatCompletionRequest\\\"}}}, \\\"required\\\": true}}}}, \\\"components\\\": {\\\"schemas\\\": {\\\"ChatCompletionRequest\\\": {\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\\\"model\\\": {\\\"type\\\": \\\"string\\\", \\\"title\\\": \\\"Model\\\", \\\"default\\\": \\\"z-ai/glm-5.3-flash\\\"}}}}}}}}\\n\"])</script>"], "ok": {"$set": ["z-ai/glm-5.3-flash"]}}
+{"fn": "parse_detail_api_ids", "args": ["<script>self.__next_f.push([1, \"1:{\\\"spec\\\": {\\\"openAPISpec\\\": {\\\"openapi\\\": \\\"3.1.0\\\", \\\"servers\\\": [{\\\"url\\\": \\\"https://other.example/v1/\\\"}], \\\"paths\\\": {\\\"/chat/completions\\\": {\\\"post\\\": {\\\"requestBody\\\": {\\\"content\\\": {\\\"application/json\\\": {\\\"schema\\\": {\\\"$ref\\\": \\\"#/components/schemas/ChatCompletionRequest\\\"}}}, \\\"required\\\": true}}}}, \\\"components\\\": {\\\"schemas\\\": {\\\"ChatCompletionRequest\\\": {\\\"type\\\": \\\"object\\\", \\\"properties\\\": {\\\"model\\\": {\\\"type\\\": \\\"string\\\", \\\"title\\\": \\\"Model\\\", \\\"default\\\": \\\"z-ai/glm-5.3-flash\\\"}}}}}}}}\\n\"])</script>"], "ok": {"$set": []}}
+{"fn": "parse_build_metadata", "args": ["<script>self.__next_f.push([1, \"1:{\\\"resources\\\": [{\\\"resourceType\\\": \\\"ENDPOINT\\\", \\\"resourceId\\\": \\\"qc69jvmznzxy/glm-5-3-flash\\\", \\\"name\\\": \\\"glm-5-3-flash\\\", \\\"displayName\\\": \\\"glm-5-3-flash\\\", \\\"dateModified\\\": \\\"2026-09-15T19:46:42.256Z\\\", \\\"labels\\\": [{\\\"key\\\": \\\"cloudPartnerType\\\", \\\"values\\\": [\\\"Together AI\\\", \\\"CoreWeave\\\", \\\"Baseten\\\", \\\"Deepinfra\\\", \\\"Vultr\\\", \\\"OpenRouter\\\", \\\"GMI Cloud\\\"], \\\"unresolvedValues\\\": [\\\"cloud_partner_type_together\\\", \\\"cloud_partner_type_wandb\\\", \\\"cloud_partner_type_baseten\\\", \\\"cloud_partner_type_deepinfra\\\", \\\"cloud_partner_type_vultr\\\", \\\"cloud_partner_type_openrouter\\\", \\\"cloud_partner_type_gmicloud\\\"]}, {\\\"key\\\": \\\"general\\\", \\\"values\\\": [\\\"Multimodal\\\", \\\"Image-to-Text\\\", \\\"Reasoning\\\", \\\"Chat\\\", \\\"Text-to-Text\\\", \\\"Large Language Models\\\", \\\"Tool Use\\\"], \\\"unresolvedValues\\\": [\\\"Multimodal\\\", \\\"Image-to-Text\\\", \\\"Reasoning\\\", \\\"Chat\\\", \\\"Text-to-Text\\\", \\\"Large Language Models\\\", \\\"Tool Use\\\"]}, {\\\"key\\\": \\\"playgroundType\\\", \\\"values\\\": [\\\"chat\\\"], \\\"unresolvedValues\\\": [\\\"playgroundtype_chat\\\"]}, {\\\"key\\\": \\\"nimType\\\", \\\"values\\\": [\\\"Partner Endpoint\\\", \\\"Free Endpoint\\\"], \\\"unresolvedValues\\\": [\\\"nim_type_upgrade_available\\\", \\\"nim_type_preview\\\"]}, {\\\"key\\\": \\\"publisher\\\", \\\"values\\\": [\\\"z-ai\\\"], \\\"unresolvedValues\\\": [\\\"z-ai\\\"]}]}]}\\n\"])</script>"], "ok": {"z-ai/glm-5-3-flash": {"updated_at": "2026-09-15T19:46:42.256000+00:00", "use_cases": ["Multimodal", "Image-to-Text", "Reasoning", "Chat", "Text-to-Text", "Large Language Models", "Tool Use"], "endpoint_kind": "free_chat", "source": "https://build.nvidia.com/models", "display_name": "glm-5-3-flash"}}}

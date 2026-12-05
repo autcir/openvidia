@@ -1,0 +1,55 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/autcir/.cache/openvidia-rust",
+  "unit": "openvidia/catalog.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "ov-catalog",
+  "exports": [
+    {
+      "name": "parse_build_metadata",
+      "file": "openvidia/catalog.py",
+      "line": 105,
+      "params": [
+        {
+          "name": "html",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Record<string, dict>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parse_detail_api_ids",
+      "file": "openvidia/catalog.py",
+      "line": 142,
+      "params": [
+        {
+          "name": "html",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "set",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "BuildCatalog",
+      "file": "openvidia/catalog.py",
+      "line": 195,
+      "reason": "class: async or generator method `enrich`, public attribute `attempted_at`, public attribute `lock`, public attribute `models`, public attribute `needs_resolution`, public attribute `path`, public attribute `refreshed_at`"
+    }
+  ]
+}
