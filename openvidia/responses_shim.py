@@ -29,6 +29,17 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from . import config
 from ._upstream_utils import get_upstream_sem, is_queue_timeout, is_resource_exhausted
+from .failover import (
+    QUEUE_RETRY_AFTER_S,
+    Failover,
+    circuit_message,
+    circuit_retry_after,
+    fallback_allowed,
+    get_fallback_model,
+    queue_message,
+    record_failover,
+    served_headers,
+)
 from .model_profiles import get_profile
 from .proxy_state import ProxyState
 
@@ -61,43 +72,6 @@ _MIN_LIVE_FRACTION = 0.05  # <5% of valid keys live → 503 fast
 # alive.
 _KEEPALIVE_INTERVAL = 10.0
 _KEEPALIVE_BYTES = b": keepalive\n\n"
-
-
-def get_fallback_model(state: ProxyState, requested_model: str, validations=None) -> str | None:
-    """Find a fallback model:
-    1. First in starred presets (excluding requested_model, circuit not open)
-    2. Then in healthy models with passing tool validations from validations.load()
-    """
-    from .model_validation import ValidationStore
-
-    # 1. Starred presets
-    presets = config.load_saved_presets()
-    for m in presets:
-        if m != requested_model and not state.is_model_circuit_open(m):
-            return m
-
-    # 2. Healthy models with passing tool validations
-    store = validations if validations is not None else ValidationStore()
-    val_data = store.load()
-
-    # Prefer nvidia/nemotron-3-ultra-550b-a55b if present, passed and circuit closed
-    preferred = "nvidia/nemotron-3-ultra-550b-a55b"
-    if (
-        preferred != requested_model
-        and not state.is_model_circuit_open(preferred)
-        and val_data.get(preferred, {}).get("status") == "passed"
-    ):
-        return preferred
-
-    for m, row in val_data.items():
-        if (
-            m != requested_model
-            and not state.is_model_circuit_open(m)
-            and row.get("status") == "passed"
-        ):
-            return m
-
-    return None
 
 
 async def _keepalive_until(task, result_box: list, interval: float | None = None):
@@ -216,6 +190,20 @@ def _upstream_error_message(outcome: dict | None, fallback: str = "all keys fail
     if not detail:
         return f"{fallback} (last upstream status {status})" if status else fallback
     return f"upstream {status}: {detail}" if status else detail
+
+
+def _failure_message(outcome: dict | None, model: str, fallback: str = "all keys failed") -> str:
+    """Like ``_upstream_error_message``, with a retry hint when the model was only queued."""
+    if outcome and outcome.get("queue_timeout"):
+        return queue_message(model)
+    return _upstream_error_message(outcome, fallback)
+
+
+def _retry_headers(outcome: dict | None) -> dict[str, str]:
+    """``Retry-After`` for a failure the client can simply retry."""
+    if outcome and outcome.get("queue_timeout"):
+        return {"Retry-After": str(QUEUE_RETRY_AFTER_S)}
+    return {}
 
 
 async def _rotation_phase(
@@ -1076,51 +1064,51 @@ async def _stream_responses(
         resp, used_key, used_idx = _box[0]
 
     if resp is None or used_key is None:
+        _req_model = chat_payload.get("model", "")
+        _swap_reason = "queue" if _outcome.get("queue_timeout") else "rotation"
         _fallback_allowed = (
             not _outcome.get("deterministic")
             and not state.is_pool_throttled()
-            and request.headers.get("X-OpenVidia-Strict-Model") != "1"
+            and fallback_allowed(_req_model, request.headers.get("X-OpenVidia-Strict-Model"))
         )
         if _fallback_allowed:
-            _opts = config.model_options()
-            _fallback_mode = _opts.get("fallback", "off")
-            _req_model = chat_payload.get("model", "")
-            _per = (_opts.get("per_model") or {}).get(_req_model, {})
-            _fallback_mode = _per.get("fallback", _fallback_mode)
-            if _fallback_mode != "off":
-                fb_model = get_fallback_model(state, _req_model)
-                if fb_model:
-                    state.log_cb(
-                        f"🔴 rotation failed for {_req_model} → auto-failover to {fb_model}"
-                    )
-                    chat_payload["model"] = fb_model
-                    config.apply_model_options(chat_payload)
-                    async with state.lock:
-                        fb_candidates = state.get_candidate_keys(fb_model)
-                    if fb_candidates:
-                        _fb_box: list = []
-                        _fb_profile = get_profile(fb_model)
-                        _fb_task = asyncio.ensure_future(
-                            _rotation_phase(
-                                client,
-                                upstream,
-                                chat_payload,
-                                json_headers,
-                                state,
-                                fb_candidates,
-                                max_attempts=_MAX_ROTATE_ATTEMPTS,
-                                timeout=_ROTATE_SEND_TIMEOUT,
-                                stream=True,
-                                log_tag="responses shim",
-                                outcome_box=_outcome,
-                            )
+            fb_model = get_fallback_model(state, _req_model)
+            if fb_model:
+                state.log_cb(f"🔴 {_swap_reason} failure for {_req_model} → failover to {fb_model}")
+                chat_payload["model"] = fb_model
+                config.apply_model_options(chat_payload)
+                async with state.lock:
+                    fb_candidates = state.get_candidate_keys(fb_model)
+                if fb_candidates:
+                    _fb_box: list = []
+                    _fb_profile = get_profile(fb_model)
+                    _fb_task = asyncio.ensure_future(
+                        _rotation_phase(
+                            client,
+                            upstream,
+                            chat_payload,
+                            json_headers,
+                            state,
+                            fb_candidates,
+                            max_attempts=_MAX_ROTATE_ATTEMPTS,
+                            timeout=_ROTATE_SEND_TIMEOUT,
+                            stream=True,
+                            log_tag="responses shim",
+                            outcome_box=_outcome,
                         )
-                        async for _ka in _keepalive_until(
-                            _fb_task, _fb_box, interval=_fb_profile.keepalive_interval_s
-                        ):
-                            yield _ka
-                        if _fb_box:
-                            resp, used_key, used_idx = _fb_box[0]
+                    )
+                    async for _ka in _keepalive_until(
+                        _fb_task, _fb_box, interval=_fb_profile.keepalive_interval_s
+                    ):
+                        yield _ka
+                    if _fb_box:
+                        resp, used_key, used_idx = _fb_box[0]
+                    if resp is not None and used_key is not None:
+                        # The stream already announced the requested model, so
+                        # the final events are the first place the real one can
+                        # be named. No text is ever added to the content.
+                        model = fb_model
+                        record_failover(Failover(_req_model, fb_model, _swap_reason))
 
     if resp is None or used_key is None:
         # Definitive failure: emit error + response.failed and terminate.
@@ -1131,7 +1119,7 @@ async def _stream_responses(
                 "code": "invalid_request_error"
                 if _outcome.get("deterministic")
                 else "server_error",
-                "message": _upstream_error_message(_outcome),
+                "message": _failure_message(_outcome, chat_payload.get("model", "")),
                 "param": None,
             },
         )
@@ -1455,30 +1443,30 @@ async def handle_responses(
     model_override = state.active_model
     chat_payload = _build_chat_payload(body, model_override)
 
-    # ── Circuit breaker: skip dead models, auto-failover to next preset ───
+    # ── Circuit breaker: skip dead models, fail over only where allowed ───
     _req_model = chat_payload.get("model", "")
+    swap: Failover | None = None
     if _req_model and state.is_model_circuit_open(_req_model):
-        # Respect user's fallback preference: "off" = never failover, return 503
-        _opts = config.model_options()
-        _fallback_mode = _opts.get("fallback", "off")
-        _per = (_opts.get("per_model") or {}).get(_req_model, {})
-        _fallback_mode = _per.get("fallback", _fallback_mode)
-        if _fallback_mode == "off":
+        retry_after = circuit_retry_after(state, _req_model)
+        refused = None
+        if not fallback_allowed(_req_model, request.headers.get("X-OpenVidia-Strict-Model")):
             state.log_cb(f"🔴 {_req_model} circuit OPEN, fallback=off → 503")
-            return JSONResponse(
-                {"error": f"{_req_model} is down (circuit open), fallback disabled"},
-                status_code=503,
-            )
-        _fallback = get_fallback_model(state, _req_model)
-        if _fallback:
-            state.log_cb(f"🔴 {_req_model} circuit OPEN → auto-failover to {_fallback}")
-            chat_payload["model"] = _fallback
-            config.apply_model_options(chat_payload)  # re-apply opts for new model
+            refused = "fallback disabled"
         else:
-            state.log_cb(f"🔴 {_req_model} circuit OPEN, no healthy fallback")
+            _fallback = get_fallback_model(state, _req_model)
+            if _fallback:
+                state.log_cb(f"🔴 {_req_model} circuit OPEN → failover to {_fallback}")
+                chat_payload["model"] = _fallback
+                config.apply_model_options(chat_payload)  # re-apply opts for new model
+                swap = Failover(_req_model, _fallback, "circuit")
+            else:
+                state.log_cb(f"🔴 {_req_model} circuit OPEN, no allowed fallback")
+                refused = "no equal-or-stronger fallback available"
+        if refused:
             return JSONResponse(
-                {"error": f"{_req_model} is down (circuit open), no fallback available"},
+                {"error": circuit_message(_req_model, retry_after, refused)},
                 status_code=503,
+                headers={"Retry-After": str(retry_after)},
             )
 
     # Auto-compaction: summarize oversized history in place (trim fallback).
@@ -1494,21 +1482,19 @@ async def handle_responses(
 
     want_stream = body.get("stream", False)
 
+    served_model = chat_payload["model"]
     if want_stream:
         chat_payload["stream"] = True
+        if swap:
+            record_failover(swap)
         return StreamingResponse(
-            _stream_responses(
-                state,
-                chat_payload,
-                model_override or chat_payload["model"],
-                client,
-                request,
-            ),
+            _stream_responses(state, chat_payload, served_model, client, request),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
                 "Connection": "keep-alive",
                 "X-Accel-Buffering": "no",
+                **served_headers(served_model, swap),
             },
         )
 
@@ -1557,8 +1543,9 @@ async def handle_responses(
             )
         base = "all keys failed (pool saturated)" if _live == 0 else "all keys failed"
         return JSONResponse(
-            {"error": _upstream_error_message(_outcome, base)},
+            {"error": _failure_message(_outcome, served_model, base)},
             status_code=503,
+            headers=_retry_headers(_outcome),
         )
 
     state.stats.success += 1
@@ -1570,5 +1557,7 @@ async def handle_responses(
     await resp.aclose()
     state.end_in_flight(used_key)  # release the load-balancer claim
 
-    responses_data = _chat_response_to_responses(chat_data, model_override or chat_payload["model"])
-    return JSONResponse(responses_data)
+    if swap:
+        record_failover(swap)
+    responses_data = _chat_response_to_responses(chat_data, served_model)
+    return JSONResponse(responses_data, headers=served_headers(served_model, swap))

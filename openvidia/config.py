@@ -35,6 +35,16 @@ def config_dir() -> Path:
     return d
 
 
+def data_dir() -> Path:
+    """Per-user data directory for logs the proxy writes, apart from the configuration."""
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "openvidia"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "openvidia"
+    xdg = os.environ.get("XDG_DATA_HOME", "")
+    return (Path(xdg) if xdg else Path.home() / ".local" / "share") / "openvidia"
+
+
 # ── Upstream timeouts ──────────────────────────────────────────────────
 # `read` is the wait for the FIRST byte of a streamed answer, and a
 # reasoning model emits nothing at all while it thinks. Measured on the
@@ -139,6 +149,10 @@ _MODEL_OPTIONS_DEFAULTS = {
     # "off"  = never failover, return 503 if model circuit is open
     # "on"   = always failover to next healthy preset (future use)
     "fallback": "off",
+    # Quality class per model id ("small" < "fast" < "strong" < "frontier"),
+    # overriding the built-in table in failover.py. A fallback never goes to a
+    # lower class; a model with no class is only swapped through fallback_to.
+    "model_classes": {},
     # ── Per-model hardcoded optimizations ─────────────────────────────────
     # These are defaults from NVIDIA docs — the dashboard can still override.
     # Only models the provider still serves belong here: an entry for a
@@ -148,6 +162,10 @@ _MODEL_OPTIONS_DEFAULTS = {
     #   Nemotron Ultra:  enable_thinking=False mandatory for tool calling;
     #                    temperature=1.0, top_p=0.95 per NVIDIA best practice
     "per_model": {
+        # fallback_to: ordered models that may replace this one when it is
+        # queued or down. Without it, only a model of the same or a higher
+        # class may. An empty list means "never swap".
+        "moonshotai/kimi-k3.1-pro": {"fallback_to": ["z-ai/glm-5.3-flash"]},
         "nvidia/nemotron-3-ultra-550b-a55b": {
             "thinking": "off",
             # temperature=1.0, top_p=0.95: NVIDIA recommended for Nemotron reasoning modes

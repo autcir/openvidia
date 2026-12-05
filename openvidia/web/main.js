@@ -379,7 +379,7 @@ async function fetchModels() {
     const d = await r.json()
     const models = d.data || d.models
     if (!Array.isArray(models) || models.some(m => !m || typeof m.id !== 'string')) throw new Error('Invalid model catalog')
-    allModels = models.map(m => ({ ...m, owned_by: m.owned_by || '', health: m.health || null }))
+    allModels = models.map(m => ({ ...m, owned_by: m.owned_by || '', health: m.health || null, failovers_24h: m.failovers_24h || 0 }))
     catalogMetadata = d.catalog && typeof d.catalog === 'object' ? d.catalog : {}
     catalogLoaded = true
     catalogRefreshedAt = new Date()
@@ -506,6 +506,13 @@ function renderModelList() {
         hb.title = `${h.requests} req · ${Math.round(h.failure_rate * 100)}% fail · median ttft ${Math.round(h.median_ttft)}s — upstream NVIDIA, not your keys`
         item.appendChild(hb)
       }
+    }
+    // Requests meant for this model that another model answered in the last 24h.
+    if (m.failovers_24h > 0) {
+      const fb = document.createElement('span')
+      fb.className = 'health-badge health-slow'; fb.textContent = `${m.failovers_24h} failover${m.failovers_24h === 1 ? '' : 's'} 24h`
+      fb.title = 'Requests for this model answered by another model (queue, open circuit or failed rotation). See failover.jsonl.'
+      item.appendChild(fb)
     }
     if (m.owned_by) {
       const ow = document.createElement('span'); ow.className = 'browser-owner'; ow.textContent = m.owned_by

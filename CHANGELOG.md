@@ -5,6 +5,16 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Fallback never moves a request to a weaker model. Models have a quality class (`small` < `fast` < `strong` < `frontier`, overridable with `model_classes`); the automatic target must be of the same class or higher, or come from an ordered per-model `fallback_to` list (default `moonshotai/kimi-k3.1-pro` -> `z-ai/glm-5.3-flash`). With no allowed target the proxy answers `503` with `Retry-After` and a clear message, on circuit-open, queue-deadline and failed rotation, for chat completions, Responses and Messages.
+- A gateway `503` no longer puts the key on cooldown, and a queue deadline (`queue max_wait_ms limit reached`) no longer counts against the model circuit. Equally loaded keys are ranked by their record on the requested model, and summaries wait after an upstream timeout (changes made on 4 December and first committed here).
+- `X-OpenVidia-Strict-Model: 1` is now honoured on every fallback path, including the Responses circuit check.
+
+### Added
+- Visible failover: `X-OpenVidia-Served-Model` and `X-OpenVidia-Failover: <from> -> <to>; motivo=<queue|circuit|rotation>` headers, the real model in the `model` field of Responses events, one line per swap in `failover.jsonl`, and a 24-hour failover count per model in the dashboard.
+
 ## [2.3.0] - 2026-11-20
 
 ### Fixed
