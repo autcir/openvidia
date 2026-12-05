@@ -154,3 +154,37 @@ jobs:
         run: |
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 shellcheck
+
+  cargo:
+    # The Rust port lives in rust/ and runs beside the Python runtime until cutover.
+    # Public fork code must not execute with the persistent runner's credentials.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: Cargo (fmt, clippy, test)
+    timeout-minutes: 20
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+    concurrency:
+      group: cargo-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: rustfmt
+        run: cargo fmt --all --manifest-path rust/Cargo.toml -- --check
+
+      - name: clippy
+        run: cargo clippy --all-targets --manifest-path rust/Cargo.toml -- -D warnings
+
+      - name: test
+        run: cargo test --manifest-path rust/Cargo.toml
