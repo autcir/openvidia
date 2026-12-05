@@ -20,6 +20,9 @@ def isolated_config_dir(tmp_path, monkeypatch):
     d.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(config, "config_dir", lambda: d)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    data = tmp_path / "openvidia-data"
+    monkeypatch.setattr(config, "data_dir", lambda: data)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
 
     # compaction caches learned limits in module globals, so a value written by
     # one test would otherwise be visible to the next.

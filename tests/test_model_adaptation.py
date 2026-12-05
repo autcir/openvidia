@@ -7,9 +7,10 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
+from openvidia.failover import get_fallback_model
 from openvidia.model_profiles import get_profile
 from openvidia.proxy_state import ProxyState, ProxyStats
-from openvidia.responses_shim import _rotation_phase, get_fallback_model
+from openvidia.responses_shim import _rotation_phase
 
 
 def _make_state(keys=None):
@@ -30,7 +31,7 @@ def test_get_fallback_model_prefers_starred():
     orig_presets = config.load_saved_presets
     try:
         config.load_saved_presets = lambda: ["stepfun-ai/step-5-preview"]
-        fb = get_fallback_model(state, "moonshotai/kimi-k3.1-pro", mock_store)
+        fb = get_fallback_model(state, "stepfun-ai/step-4", mock_store)
         assert fb == "stepfun-ai/step-5-preview"
     finally:
         config.load_saved_presets = orig_presets
@@ -49,7 +50,7 @@ def test_get_fallback_model_uses_validated_when_no_presets():
     orig_presets = config.load_saved_presets
     try:
         config.load_saved_presets = lambda: []
-        fb = get_fallback_model(state, "moonshotai/kimi-k3.1-pro", mock_store)
+        fb = get_fallback_model(state, "z-ai/glm-5.2", mock_store)
         assert fb == "nvidia/nemotron-3-ultra-550b-a55b"
     finally:
         config.load_saved_presets = orig_presets
@@ -76,7 +77,7 @@ def test_get_fallback_model_skips_circuit_open():
     orig_presets = config.load_saved_presets
     try:
         config.load_saved_presets = lambda: []
-        fb = get_fallback_model(state, "moonshotai/kimi-k3.1-pro", mock_store)
+        fb = get_fallback_model(state, "stepfun-ai/step-4", mock_store)
         assert fb == "stepfun-ai/step-5-preview"
     finally:
         config.load_saved_presets = orig_presets

@@ -35,7 +35,9 @@ from .responses_shim import (
     _MAX_ROTATE_ATTEMPTS,
     _MIN_LIVE_FRACTION,
     _ROTATE_SEND_TIMEOUT,
+    _failure_message,
     _live_pool_snapshot,
+    _retry_headers,
     _rotation_phase,
     _sanitize_chat_messages,
     _sse_event,
@@ -374,7 +376,7 @@ async def _stream_anthropic(
                     "type": "invalid_request_error"
                     if _outcome.get("deterministic")
                     else "api_error",
-                    "message": _upstream_error_message(_outcome, base),
+                    "message": _failure_message(_outcome, chat_payload.get("model", ""), base),
                 },
             },
         )
@@ -694,10 +696,11 @@ async def handle_anthropic_messages(
                 "type": "error",
                 "error": {
                     "type": "api_error",
-                    "message": _upstream_error_message(_outcome, base),
+                    "message": _failure_message(_outcome, chat_payload.get("model", ""), base),
                 },
             },
             status_code=503,
+            headers=_retry_headers(_outcome),
         )
 
     state.stats.success += 1

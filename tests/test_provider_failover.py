@@ -255,6 +255,9 @@ async def test_upstream_queue_timeout_stops_rotation_and_respects_model_fallback
         monkeypatch, handler, mode="healthy", fallback_mode=mode, keys_count=4
     ) as (client, state):
         monkeypatch.setattr(proxy_app, "load_provider_configs", lambda: [])
+        # Same class on both sides: a swap needs a target that is not weaker.
+        options = {"fallback": mode, "model_classes": {MODEL: "strong", backup: "strong"}}
+        monkeypatch.setattr(config, "model_options", lambda: options)
         response = await client.post(
             "/v1/chat/completions",
             json=PAYLOAD,

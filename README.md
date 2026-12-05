@@ -110,7 +110,7 @@ openvidia
 │  │  On 5xx: cooldown 10s (gateway) / 30s (other)       │    │
 │  │  On network error: no cooldown, 0.5s pause          │    │
 │  │  3 consecutive network errors → stop (network down) │    │
-│  │  Circuit open? → smart fallback to Starred/Healthy  │    │
+│  │  Circuit open / queued? → same-class fallback or 503│    │
 │  └─────────────────────────────────────────────────────┘    │
 │                          │                                  │
 │                   NVIDIA NIM API                            │
@@ -129,7 +129,7 @@ NVIDIA rate limits and shared worker availability vary by model and account. Bur
 - **Per-model dynamic adaptation** (`openvidia/model_profiles.py`) — hierarchical rules by model family (`mistralai/*`, `moonshotai/*`, `minimaxai/*`, `nvidia/*`) with per-model read timeouts (up to 180s for slow reasoning models like Kimi) and keep-alive SSE comments (`: keepalive\n\n`) to prevent client disconnection during long TTFT
 - **Payload normalization** — automatically cleans up provider-specific quirks (e.g. omitting conflicting `tool_choice` on tool-result turns for Mistral Large 4) to ensure coding agents complete tool loops without upstream hangs
 - **Transient 529 overload handling** — treats HTTP 529 (*Service temporarily overloaded*) as transient upstream cluster saturation, retrying with brief backoff without penalizing keys or tripping circuits prematurely
-- **Resilient multi-tier fallback** — when a requested model is circuit-open or failing, automatically falls back to Starred presets, then to verified healthy models (e.g. `nvidia/nemotron-3-ultra-550b-a55b`), preventing HTTP 503 agent interruptions
+- **Honest fallback** — when a requested model is circuit-open or queued on NVIDIA, a request moves only to a model of the same quality class or higher (or to an explicit `fallback_to` list), and every swap is announced in headers and logged. Otherwise the proxy answers `503` with `Retry-After` instead of quietly using a weaker model ([details](#fallback))
 - **Per-key cooldown timers** — on real 429s, trusts `Retry-After` exactly (no multiplication); distinguishes transient worker saturation (`ResourceExhausted`) from true RPM limits and never burns key cooldowns for the former
 - **Network-error circuit breaker** — `ConnectTimeout`/`ConnectError` don't trigger key cooldown (the key is fine). After 3 consecutive network errors across different keys, rotation stops entirely and returns 503 (the network is down, no key can help)
 - **Bounded gateway retries** — gateway failures cool the key for 30s and spend the attempt budget so a large pool cannot amplify an outage indefinitely
@@ -540,6 +540,42 @@ Add keys via the dashboard (**Keys** section) or edit `keys.json`:
 ```json
 ["nvapi-xxx", "nvapi-yyy", "..."]
 ```
+
+### Fallback
+
+Fallback is **off** by default. Turn it on per model in the dashboard or with
+`"fallback": "auto"` in `model_options.json`. When it is on, a request is moved to
+another model only if the requested one is queued on NVIDIA (queue deadline),
+has an open circuit, or fails every key rotation (Responses/Codex).
+
+A swap never goes to a weaker model:
+
+- Every model has a quality class: `small` < `fast` < `strong` < `frontier`. The
+  built-in table (`openvidia/failover.py`) is a conservative guess by model id;
+  override or extend it with `"model_classes": {"vendor/model": "strong"}`.
+  A model with no class is never swapped implicitly.
+- Without an explicit list, the target comes from your starred presets and the
+  models that passed the tool checks, and must be in the same class or higher.
+- `"per_model": {"vendor/model": {"fallback_to": ["a", "b"]}}` replaces that rule
+  with an ordered list. An empty list means never swap. The default is
+  `moonshotai/kimi-k3.1-pro` -> `z-ai/glm-5.3-flash`, then nothing.
+- With no allowed target the proxy answers `503` with a `Retry-After` header and a
+  message such as `moonshotai/kimi-k3.1-pro is queued on NVIDIA (queue deadline
+  reached); retry in 15 seconds`. Clients retry by themselves.
+- `X-OpenVidia-Strict-Model: 1` on a request disables every swap.
+
+A swap is always visible, and never written into the answer text:
+
+- Response headers: `X-OpenVidia-Served-Model: <model>` on every chat reply, and
+  `X-OpenVidia-Failover: <requested> -> <served>; motivo=<queue|circuit|rotation>`
+  when a swap happened (`motivo` is the reason; the name is kept for compatibility).
+  A streamed Responses reply sends its headers before rotation, so there the
+  swap is only visible in `response.completed.response.model` and in the log.
+- The `model` field in replies and streamed chunks is the model that answered.
+- One JSON line per swap in `failover.jsonl` (`~/.local/share/openvidia/` on Linux,
+  `$XDG_DATA_HOME` honoured): `ts`, `requested`, `served`, `reason`. The file is
+  rotated to `failover.jsonl.1` at 1 MB.
+- The dashboard model list shows the swaps of the last 24 hours per requested model.
 
 ### Thinking (reasoning toggle)
 

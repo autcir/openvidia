@@ -21,6 +21,18 @@ from .anthropic_shim import handle_anthropic_messages
 from .catalog import BuildCatalog
 from .config import UPSTREAM_BASE
 from .embedding_cache import EmbeddingCache
+from .failover import (
+    QUEUE_RETRY_AFTER_S,
+    Failover,
+    circuit_message,
+    circuit_retry_after,
+    fallback_allowed,
+    get_fallback_model,
+    queue_message,
+    recent_counts,
+    record_failover,
+    served_headers,
+)
 from .model_validation import ValidationStore
 from .provider_fallback import load_provider_configs, try_fallback
 from .proxy_state import ProxyState
@@ -615,11 +627,14 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
                         # traffic (ModelHealth): the dashboard uses it to flag
                         # models with an open circuit or high latency without
                         # needing a second round of API calls.
+                        swaps_24h = recent_counts(24)
                         for m in list(data.get("data") or []) + list(data.get("models") or []):
                             mid = m.get("id", "")
                             h = state.model_health.get(mid)
                             if h is not None:
                                 m["health"] = h.as_dict()
+                            if mid in swaps_24h:
+                                m["failovers_24h"] = swaps_24h[mid]
                         # Inject the "openvidia" alias at the top of both lists
                         # so the CLI pickers (Codex, opencode) show it as a
                         # selectable option. The proxy resolves it at runtime to
@@ -832,45 +847,38 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
         # Instead of spending 30s×5 attempts = 2.5min on a known-dead model,
         # check the circuit and auto-failover to the next healthy preset.
         requested_model = payload.get("model", "") if isinstance(payload, dict) else ""
+        swap: Failover | None = None
         if requested_model and state.is_model_circuit_open(requested_model):
-            # Respect user's fallback preference: "off" = never failover, return 503
-            _opts = config.model_options()
-            _fallback_mode = _opts.get("fallback", "off")
-            _per = (_opts.get("per_model") or {}).get(requested_model, {})
-            _fallback_mode = _per.get("fallback", _fallback_mode)
-            if request.headers.get("X-OpenVidia-Strict-Model") == "1":
-                _fallback_mode = "off"
-            if _fallback_mode == "off":
+            retry_after = circuit_retry_after(state, requested_model)
+            refused = ""
+            if not fallback_allowed(
+                requested_model, request.headers.get("X-OpenVidia-Strict-Model")
+            ):
                 state.log_cb(f"🔴 {requested_model} circuit OPEN, fallback=off → 503")
-                if full_path.endswith("chat/completions"):
-                    fallback_response = await provider_response(payload, request)
-                    if fallback_response is not None:
-                        return fallback_response
-                return JSONResponse(
-                    {"error": f"{requested_model} is down (circuit open), fallback disabled"},
-                    status_code=503,
-                )
-            # Try to failover to the next working preset or healthy validated model
-            from .responses_shim import get_fallback_model
-
-            fallback = get_fallback_model(state, requested_model, validations)
-            if fallback and isinstance(payload, dict):
-                state.log_cb(f"🔴 {requested_model} circuit OPEN → auto-failover to {fallback}")
-                payload["model"] = fallback
-                config.apply_model_options(payload)
-                body = json.dumps(payload).encode()
-                requested_model = fallback
-                async with state.lock:
-                    candidates = state.get_candidate_keys(fallback)
+                refused = "fallback disabled"
             else:
-                state.log_cb(f"🔴 {requested_model} circuit OPEN, no healthy fallback")
+                fallback = get_fallback_model(state, requested_model, validations)
+                if fallback and isinstance(payload, dict):
+                    state.log_cb(f"🔴 {requested_model} circuit OPEN → failover to {fallback}")
+                    swap = Failover(requested_model, fallback, "circuit")
+                    payload["model"] = fallback
+                    config.apply_model_options(payload)
+                    body = json.dumps(payload).encode()
+                    requested_model = fallback
+                    async with state.lock:
+                        candidates = state.get_candidate_keys(fallback)
+                else:
+                    state.log_cb(f"🔴 {requested_model} circuit OPEN, no allowed fallback")
+                    refused = "no equal-or-stronger fallback available"
+            if refused:
                 if full_path.endswith("chat/completions"):
                     fallback_response = await provider_response(payload, request)
                     if fallback_response is not None:
                         return fallback_response
                 return JSONResponse(
-                    {"error": f"{requested_model} is down (circuit open), no fallback available"},
+                    {"error": circuit_message(requested_model, retry_after, refused)},
                     status_code=503,
+                    headers={"Retry-After": str(retry_after)},
                 )
 
         nv_path = full_path[3:] if full_path.startswith("v1/") else full_path
@@ -953,18 +961,16 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
                 if _outcome.get("queue_timeout") and full_path.endswith("chat/completions"):
                     queued_model = _payload_for_rotation.get("model", "")
                     fallback = None
-                    if request.headers.get("X-OpenVidia-Strict-Model") != "1":
-                        opts = config.model_options()
-                        per_model = (opts.get("per_model") or {}).get(queued_model, {})
-                        if per_model.get("fallback", opts.get("fallback", "off")) != "off":
-                            from .responses_shim import get_fallback_model
-
-                            fallback = get_fallback_model(state, queued_model, validations)
+                    if fallback_allowed(
+                        queued_model, request.headers.get("X-OpenVidia-Strict-Model")
+                    ):
+                        fallback = get_fallback_model(state, queued_model, validations)
                     if fallback:
                         async with state.lock:
                             candidates = state.get_candidate_keys(fallback)
                         if candidates:
                             state.log_cb(f"⇄ {queued_model} queue deadline → {fallback}")
+                            swap = Failover(queued_model, fallback, "queue")
                             _payload_for_rotation["model"] = fallback
                             config.apply_model_options(_payload_for_rotation)
                             body = json.dumps(_payload_for_rotation).encode()
@@ -996,6 +1002,10 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
                 k: v for k, v in resp.headers.items() if k.lower() not in STRIPPED_RESPONSE_HEADERS
             }
             _sent_model = _payload_for_rotation.get("model", "")
+            if full_path.endswith("chat/completions"):
+                out_headers.update(served_headers(_sent_model, swap))
+                if swap:
+                    record_failover(swap)
             chat_ttft = resp.extensions.get("openvidia.chat_ttft")
             if chat_ttft is None:
                 state.stats.success += 1
@@ -1070,6 +1080,13 @@ def create_app(state: ProxyState, web_dir: Path | None = None) -> FastAPI:
             fallback_response = await provider_response(payload, request)
             if fallback_response is not None:
                 return fallback_response
+
+        if _outcome.get("queue_timeout"):
+            return JSONResponse(
+                {"error": queue_message(model_name), "last_upstream_status": 503},
+                status_code=503,
+                headers={"Retry-After": str(QUEUE_RETRY_AFTER_S)},
+            )
 
         if state.is_pool_throttled():
             retry_in = int(state.pool_throttle_remaining()) + 1
