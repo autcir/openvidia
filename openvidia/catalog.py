@@ -12,7 +12,6 @@ import json
 import math
 import re
 import time
-import weakref
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -309,15 +308,3 @@ class BuildCatalog:
             "stale": time.time() - self.refreshed_at >= TTL_SECONDS,
             "matched_models": matched,
         }
-
-
-_caches: weakref.WeakKeyDictionary[httpx.AsyncClient, BuildCatalog] = weakref.WeakKeyDictionary()
-
-
-async def enrich_models(client: httpx.AsyncClient, models: list[dict]) -> tuple[list[dict], dict]:
-    path = config.config_dir() / "build-catalog.json"
-    cache = _caches.get(client)
-    if cache is None or cache.path != path:
-        cache = BuildCatalog(path)
-        _caches[client] = cache
-    return await cache.enrich(client, models)

@@ -4,6 +4,7 @@ members = [
     "crates/ov-failover",
     "crates/ov-config",
     "crates/ov-models",
+    "crates/ov-catalog",
 ]
 
 [workspace.package]
