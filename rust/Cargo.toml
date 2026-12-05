@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ov-failover",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = { version = "1.0.145", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }

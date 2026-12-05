@@ -1,0 +1,3 @@
+# Build artifacts are never committed; each crate also has its own .gitignore.
+target/
+*.so
