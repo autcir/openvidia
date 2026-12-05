@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/ov-failover",
     "crates/ov-config",
+    "crates/ov-models",
 ]
 
 [workspace.package]
