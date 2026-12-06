@@ -108,6 +108,9 @@ La PR #23 punta a `main` (bozza, dichiara di dipendere dalla #22). Prima puntava
 `main`. Fino alla fusione della #22 la PR mostra anche i commit dell'ondata 0. Questa ripresa
 non cambia una riga di codice.
 
+CI della PR #23 sul ramo: sei controlli su sei verdi (Pytest 3.12 e 3.14, Ruff, Shellcheck,
+Wheel installs and serves, Cargo fmt/clippy/test; run 47599998108).
+
 ## Scelte e differenze volute (documentate)
 
 - **Jitter deterministico.** Il 429 senza `Retry-After` in Python usa
