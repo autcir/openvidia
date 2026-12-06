@@ -72,11 +72,13 @@ behavior     189/189 recorded cases match
 | `redact.rs` (4) | chiavi `nvapi-`/`sk-`, `Bearer` senza distinzione di maiuscole, `?token=`, prefisso interno |
 | `js.rs` (2) | formattazione dei numeri del ponte compatibile JS: `-0`, `Math.round`, notazione esponenziale |
 
-Ricontrollo dei file del commit attuale (6/12, toolchain 1.99.1): `rustfmt --edition 2024
---check` pulito, `cargo test -p ov-state --locked` 33/33, `cargo clippy --all-targets -- -D
-warnings` senza avvisi. Il rigioco di comportamento (189/189) e il gate completo restano
-quelli registrati su soliso; questo ricontrollo ne conferma compilazione e prove Rust sul
-commit finale.
+Ricontrollo dei file del commit attuale (6/12, toolchain 1.99.1), con il modulo `.so`
+ricostruito dai sorgenti del commit: `rustfmt --edition 2024 --check` pulito, `cargo test -p
+ov-state --locked` 33/33, `cargo clippy --all-targets -- -D warnings` senza avvisi, e
+`rust-anything diff` 189/189. Il `.so` della registrazione era fermo 30 s prima dell'ultima
+modifica dei sorgenti, quindi il rigioco di comportamento è stato rifatto sul codice finale;
+il gate completo (fmt, clippy, test, unsafe, ported, panics, build, api, behavior) resta
+quello registrato su soliso qui sopra.
 
 ## Scelte e differenze volute (documentate)
 
