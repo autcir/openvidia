@@ -68,3 +68,37 @@ async fn upstream_router_cases() {
         }
     }
 }
+
+#[test]
+fn provider_fallback_cases() {
+    use ov_http::provider::{load_provider_configs, rewrite_payload, ProviderConfig};
+    use serde_json::Map;
+    let obj = |v: &Value| v.as_object().cloned().unwrap_or_default();
+    for case in lines("provider_fallback.jsonl") {
+        match case["fn"].as_str().unwrap() {
+            "rewrite_payload" => {
+                let models = obj(&case["args"][1]["models"]);
+                let p = ProviderConfig::new("p", "https://x", "k", models);
+                let got = rewrite_payload(&obj(&case["args"][0]), &p);
+                assert_eq!(Value::Object(got), case["ok"], "{case}");
+            }
+            "load_provider_configs" => {
+                let dir = tempfile::tempdir().unwrap();
+                if let Some(f) = case["file"].as_str() {
+                    std::fs::write(dir.path().join("providers.json"), f).unwrap();
+                }
+                let env = obj(&case["env"]);
+                let lookup = |n: &str| env.get(n).and_then(|v| v.as_str()).map(str::to_string);
+                let got: Vec<Value> = load_provider_configs(dir.path(), &lookup)
+                    .into_iter()
+                    .map(|p| {
+                        let models: Map<String, Value> = p.models_map.clone();
+                        serde_json::json!({"name": p.name, "base_url": p.base_url, "models": models})
+                    })
+                    .collect();
+                assert_eq!(Value::Array(got), case["ok"], "{case}");
+            }
+            other => panic!("unknown fn {other}"),
+        }
+    }
+}
