@@ -9,6 +9,7 @@ members = [
     "crates/ov-http",
     "crates/ov-rotation",
     "crates/ov-probe",
+    "crates/ov-protocol",
 ]
 
 [workspace.package]
