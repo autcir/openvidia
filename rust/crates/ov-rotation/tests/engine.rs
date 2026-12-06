@@ -152,7 +152,7 @@ async fn worker_exhaustion_waits_without_burning_budget_or_key() {
 
 #[tokio::test(start_paused = true)]
 async fn exhaustion_has_its_own_bound() {
-    let p = pool(1);
+    let p = pool(3);
     let full = r#"{"message":"ResourceExhausted"}"#;
     let steps = (0..20).map(|_| fail(429, full)).collect();
     let r = run(&p, steps).await;

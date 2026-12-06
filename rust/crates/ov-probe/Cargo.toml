@@ -1,0 +1,22 @@
+[package]
+name = "ov-probe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Single prober: per-model proof classes, live catalog and rolling measurement"
+
+[dependencies]
+ov-rotation = { path = "../ov-rotation" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
