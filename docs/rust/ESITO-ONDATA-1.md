@@ -136,6 +136,10 @@ del ramo.
 CI della PR #23 sul ramo: sei controlli su sei verdi (Pytest 3.12 e 3.14, Ruff, Shellcheck,
 Wheel installs and serves, Cargo fmt/clippy/test; run 47599998108).
 
+Gate rilanciato alla testa `87c834b` (soliso, rustc 1.99.0, 214 GB liberi): 10 controlli su 10
+verdi, `behavior` 189/189, `.so` ricostruito dai sorgenti del commit. CI alla stessa testa: sei
+controlli su sei verdi, `Cargo (fmt, clippy, test)` compreso (run 47634654801).
+
 ## Verifica di ripresa (6 dicembre, testa `7932acd`)
 
 Ripetuta dopo il riavvio della sessione, sul solito metodo: `rsync` della cartella su soliso
