@@ -21,6 +21,19 @@ sui valori Rust nativi. `python/ov_state/__init__.py` tiene i nomi e le firme de
 originali. `src/port.rs` conserva nomi e valori di ogni costante (`MAX_RPM`, `RPM_WINDOW`,
 `DEFAULT_COOLDOWN`, `ADAPTIVE_*`, `POOL_*`, `COOLDOWN_DURATIONS`).
 
+Il ponte automatico rifiuta tutte e tre le unità con lo stesso errore, perché guarda gli import
+del pacchetto:
+
+```
+unit `openvidia/proxy_state.py` is Blocked: `fastapi` has no Rust equivalent..
+Pass --force to bridge it anyway.
+```
+
+`--force` non è stato usato: avrebbe generato il ponte di un'app FastAPI. Il crate è quindi
+scritto a mano sul modello di quelli dell'ondata 0; `src/pyconv.rs`, `src/pynum.rs` e `src/js.rs`
+sono i moduli generati riusati, il bordo PyO3 è `src/lib.rs` e i nomi Python stanno in
+`python/ov_state/__init__.py`.
+
 `sha2` (riga già approvata nella tabella della sezione 5 del piano) è l'unica dipendenza nuova.
 Nessuna libreria fuori tabella. La tabella propone anche `rand` per il jitter: il porto non la
 usa, ricava il jitter da un xorshift stabile (vedi sotto).
@@ -40,6 +53,14 @@ le 189 registrazioni sono già eseguite contro il codice Python vero.
 | 3. Shadow | ✅ modulo generato | `shadow/ov_state_shadow.py` (non cablato: criterio 5 fuori ondata) |
 | 4. Gate | ✅ verde | `rust-anything gate` sotto |
 | 5. Replay al bordo | — | fuori ondata (il piano lo fa dopo l'ondata 1) |
+
+Dei 189 casi, 29 vengono da `test-inputs.jsonl` e attraversano davvero i metodi portati:
+raffreddamenti, finestra RPM e tetto appreso, punteggi chiave×modello, circuito del modello,
+contatori, chiave `sha256`, TTL e potatura, coda Redis. I restanti 160 sono le 20 varianti di
+costruttore che `record --count 0` genera per classe: provano che il costruttore accetta gli
+stessi valori, non il comportamento dei metodi. `KeyCooldown.remaining` e `active` sono proprietà
+Python e il banco le chiama come metodi (errore identico dai due lati): non sono registrabili come
+casi; le coprono le prove di `cooldown.rs` e i casi di `ProxyState` che leggono lo stesso stato.
 
 Gate `rust-anything gate . --json` su soliso (toolchain 1.99), tutti verdi:
 
@@ -107,6 +128,10 @@ La PR #23 punta a `main` (bozza, dichiara di dipendere dalla #22). Prima puntava
 `lavoro/rust-ondata-0`, e per questo il CI non partiva: il workflow è legato alle PR verso
 `main`. Fino alla fusione della #22 la PR mostra anche i commit dell'ondata 0. Questa ripresa
 non cambia una riga di codice.
+
+Dopo `20c49da` il ramo riceve solo documenti e il README del crate: `git diff 20c49da..HEAD --
+'rust/**/*.rs' 'rust/**/Cargo.*'` è vuoto, quindi il gate qui sopra vale per il codice della testa
+del ramo.
 
 CI della PR #23 sul ramo: sei controlli su sei verdi (Pytest 3.12 e 3.14, Ruff, Shellcheck,
 Wheel installs and serves, Cargo fmt/clippy/test; run 47599998108).
