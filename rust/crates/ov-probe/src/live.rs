@@ -111,7 +111,7 @@ mod tests {
     }
 
     #[test]
-    fn bench_burst_admits_eleven_and_keeps_the_broken_out() {
+    fn bench_burst_admits_ten_and_keeps_the_broken_out() {
         let mut cat = LiveCatalog::new();
         let api: Vec<String> = BENCH.iter().map(|(m, _)| m.to_string()).collect();
         let status: HashMap<_, _> = BENCH.iter().cloned().collect();
