@@ -6,3 +6,6 @@
 pub mod upstream_utils;
 
 pub mod breaker;
+
+pub mod client;
+pub mod redact;
