@@ -98,7 +98,7 @@ async fn run(p: &Pool, steps: Vec<SendResult<&'static str>>) -> PhaseResult<&'st
 async fn first_key_success_keeps_the_claim_and_scores_ok() {
     let p = pool(3);
     let r = run(&p, vec![SendResult::Success("hi")]).await;
-    assert_eq!(r.resp.map(|(v, k, i)| (v, k, i)), Some(("hi", "k0".to_string(), 0)));
+    assert_eq!(r.resp, Some(("hi", "k0".to_string(), 0)));
     assert_eq!(*p.in_flight.lock().unwrap(), 1);
     assert!(p.model_results.lock().unwrap()[0].ok);
 }

@@ -739,6 +739,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ov-probe"
+version = "0.1.0"
+dependencies = [
+ "ov-rotation",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "ov-rotation"
+version = "0.1.0"
+dependencies = [
+ "ov-http",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ov-state"
 version = "0.1.0"
 dependencies = [
