@@ -111,6 +111,16 @@ non cambia una riga di codice.
 CI della PR #23 sul ramo: sei controlli su sei verdi (Pytest 3.12 e 3.14, Ruff, Shellcheck,
 Wheel installs and serves, Cargo fmt/clippy/test; run 47599998108).
 
+## Verifica di ripresa (6 dicembre, testa `7932acd`)
+
+Ripetuta dopo il riavvio della sessione, sul solito metodo: `rsync` della cartella su soliso
+(146 GB liberi), compilazione e gate solo lì, `cargo fmt --all -- --check` pulito,
+`cargo clippy --all-targets --locked -- -D warnings` senza avvisi, `cargo test --workspace
+--locked` 60 prove verdi (5 `ov-failover`, 2 `ov-config`, 11 `ov-models`, 9 `ov-catalog`,
+33 `ov-state`) e `rust-anything gate` con 10 controlli su 10 verdi, `behavior` 189/189.
+Fra `20c49da` e `7932acd` cambiano solo i documenti. CI della PR #23 ancora sei su sei verdi
+(run 47600352003). Il ramo locale e `origin/lavoro/rust-ondata-1` sono sullo stesso sha.
+
 ## Scelte e differenze volute (documentate)
 
 - **Jitter deterministico.** Il 429 senza `Retry-After` in Python usa
