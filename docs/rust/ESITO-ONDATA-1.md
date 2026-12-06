@@ -1,0 +1,122 @@
+# Esito ondata 1 — `ov-state` (proxy_state, embedding_cache, redis_sync)
+
+Mandato: `docs/rust/PIANO-RUST.md` ondata 1 (`ov-state` core, `embedding_cache`, `redis_sync`
+dietro feature) e i cinque criteri di «unità finita» della sezione 3. Ramo
+`lavoro/rust-ondata-1`, da `main` `188cdca` (testa dell'ondata 0). Il Python resta l'unico in
+servizio: il criterio 5 («app wire») non è in questa ondata.
+
+## Cosa c'è
+
+Il crate `rust/crates/ov-state` porta le tre unità indicate dal piano in un solo crate:
+
+| Modulo Rust | Da | Righe Python |
+| --- | --- | ---: |
+| `src/state.rs` (`ProxyState`, `ProxyStats`, `KeyState`, `KeyUsage`) | `proxy_state.py` | 1040 |
+| `src/cooldown.rs`, `rpm.rs`, `health.rs`, `redact.rs` | `proxy_state.py` | (stesse 1040) |
+| `src/embedding.rs` (`EmbeddingCache`, `embedding_key`) | `embedding_cache.py` | 69 |
+| `src/redis_sync.rs` (parte pura; client di rete fuori) | `redis_sync.py` | 93 |
+
+`src/lib.rs` è il solo bordo PyO3: espone un `NativeState` che smista `(metodo, argomenti-json)`
+sui valori Rust nativi. `python/ov_state/__init__.py` tiene i nomi e le firme delle classi
+originali. `src/port.rs` conserva nomi e valori di ogni costante (`MAX_RPM`, `RPM_WINDOW`,
+`DEFAULT_COOLDOWN`, `ADAPTIVE_*`, `POOL_*`, `COOLDOWN_DURATIONS`).
+
+`sha2` (riga già approvata nella tabella della sezione 5 del piano) è l'unica dipendenza nuova.
+Nessuna libreria fuori tabella. La tabella propone anche `rand` per il jitter: il porto non la
+usa, ricava il jitter da un xorshift stabile (vedi sotto).
+
+## Il Python non è cambiato
+
+Nessun file di `openvidia/` è stato toccato in questa ondata: il crate si aggiunge accanto al
+Python e il banco di prova rigioca contro l'originale. `pytest` non serve per questa ondata;
+le 189 registrazioni sono già eseguite contro il codice Python vero.
+
+## I cinque criteri
+
+| Criterio | Esito | Evidenza |
+| --- | --- | --- |
+| 1. Casi registrati | ✅ 189 casi | `cases.jsonl` + `test-inputs.jsonl` (classi e metodi dei tre moduli) |
+| 2. Diff zero | ✅ 189/189 | `rust-anything diff` |
+| 3. Shadow | ✅ modulo generato | `shadow/ov_state_shadow.py` (non cablato: criterio 5 fuori ondata) |
+| 4. Gate | ✅ verde | `rust-anything gate` sotto |
+| 5. Replay al bordo | — | fuori ondata (il piano lo fa dopo l'ondata 1) |
+
+Gate `rust-anything gate . --json` su soliso (toolchain 1.99), tutti verdi:
+
+```
+fmt          formatted
+clippy       no warnings
+cargo test   passed
+unsafe       0 unsafe uses, each with a `// SAFETY:` comment
+ported       nothing in port.rs is `unimplemented!`, `todo!` or only a `panic!`
+error cases  the original fails on purpose nowhere
+panics       no unwrap, expect or panic where the original returns an error
+build        built ./python/ov_state
+api          exports class KeyCooldown, RpmTracker, KeyModelHealth, ModelHealth,
+             ProxyStats, ProxyState, EmbeddingCache, RedisSync
+behavior     189/189 recorded cases match
+```
+
+## Prove Rust
+
+`cargo test` del crate esegue 33 prove (`#[test]`), oltre alle 189 rigiocate dal banco:
+
+| Modulo | Cosa fissano |
+| --- | --- |
+| `state.rs` (11) | cooldown per status e crescita adattiva, pausa d'account dopo 3 chiavi in 429, `mark_key_failed`, `restore_key`, `get_candidate_keys` least-loaded, `decay_stale_failures`, `apply_remote_event`, log buffer |
+| `rpm.rs` (5) | finestra scorrevole, tetto appreso da `Retry-After`, `can_send` con tetto osservato |
+| `health.rs` (3) | punteggio 0.6/0.4, circuito aperto dopo 3 errori e reset a 120 s |
+| `cooldown.rs` (2) | `remaining`/`active` al tempo esplicito |
+| `embedding.rs` (3) | chiave stabile a 64 hex, serializzazione `json.dumps(ensure_ascii=True)`, hit/miss e TTL |
+| `redis_sync.rs` (3) | broadcast solo se abilitato, eventi propri ignorati, frame non-`message` scartati |
+| `redact.rs` (4) | chiavi `nvapi-`/`sk-`, `Bearer` senza distinzione di maiuscole, `?token=`, prefisso interno |
+
+## Scelte e differenze volute (documentate)
+
+- **Jitter deterministico.** Il 429 senza `Retry-After` in Python usa
+  `random.Random(int(now) ^ (hash(key) & 0xFFFFFFFF)).uniform(0, 10)`. L'hash di Python è
+  salato per processo, quindi il valore esatto non è riproducibile e non è nel contratto.
+  Il porto usa un xorshift stabile con la stessa ampiezza `0..10`. La durata casuale è nei
+  casi del banco solo quando il jitter è evitabile; i casi registrati non lo attraversano.
+- **`stats` e `log_cb`.** Il `ProxyState` nativo possiede i propri contatori; l'argomento
+  `stats` resta nelle firme Python per compatibilità ma non è letto da alcun metodo
+  registrabile. `log_cb` è passato attraverso perché l'originale solleva `TypeError` dal
+  metodo che registra quando è `None`: il bordo PyO3 riproduce quel momento.
+- **Redis solo parte pura.** `RedisSync` porta canale, filtro del proprio `node_id`, coda non
+  bloccante e decodifica dei frame; il client asincrono resta dietro la feature `redis`, spenta
+  di default, e non è cablato in questa ondata (il comportamento a nodo singolo è invariato).
+  L'`uuid4` per il `node_id` è sostituito da tempo+pid mescolati: un identificativo per
+  processo non giustifica una dipendenza UUID.
+- **`redact`** è la porta delle tre `re.sub` in `ProxyState.log_cb` (chiavi, Bearer, `token=`).
+  Vive in `redact.rs` ed è esposta come funzione; non è un export nuovo in
+  `rust-anything.json` (il banco registra classi e metodi).
+
+## Size
+
+`src/*.rs` = 3302 righe (prove comprese) contro 1202 righe Python: 2.75×, sotto il tetto
+3×+50. Il controllo `size` del gate è verde.
+
+## Lacune e cosa serve per chiudere
+
+- **Criterio 5 (`app wire`)**: non in questa ondata, come per le unità dell'ondata 0. Il
+  crate non è cablato nell'app; `openvidia/` resta l'unico codice in servizio.
+- **Miglioramenti della sezione 6 (`p2c`, `KeyModelLock`, `EndpointBreaker`)**: non applicati
+  qui, che è prima parità. `get_candidate_keys` mantiene l'ordinamento completo del Python;
+  `EndpointBreaker` vive in `ov-http` (ondata 2) e il blocco per modello in `ov-rotation`
+  (ondata 3). Vanno aggiunti dietro casi registrati in una ondata successiva, non in silenzio.
+- **Loop asincroni fuori**: asyncio, listener SSE del log e ciclo del client Redis restano
+  nell'applicazione. Il crate espone il valore puro; il bordo che li collega arriva con
+  `ov-app`.
+
+## Comandi usati
+
+Compilazione, prove e gate SOLO su soliso (toolchain 1.99):
+
+```sh
+rsync -a --delete --exclude target/ --exclude .venv/ --exclude __pycache__/ \
+      --exclude '*.so' --exclude .git/ ./ soliso:~/build/openvidia-rust/
+ssh soliso 'cd ~/build/openvidia-rust/rust/crates/ov-state && \
+             nice -n 19 ~/build/rust-anything gate . --json'
+```
+
+Formattazione dei soli file propri sul PC: `rustfmt --edition 2024 --check src/*.rs build.rs`.

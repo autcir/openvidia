@@ -1,0 +1,23 @@
+[package]
+name = "ov-state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Rust port of `openvidia/proxy_state.py`, `openvidia/embedding_cache.py` and `openvidia/redis_sync.py`"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Cross-node state sync. Off by default: single-node behaviour is unchanged. The network
+# client is not wired in this wave; the flag keeps the seam for the coexistence phase.
+redis = []
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
