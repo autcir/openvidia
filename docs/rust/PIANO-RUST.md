@@ -91,6 +91,8 @@ Rationale for grouping (not one crate per Python file):
 
 ## 3. Port order in waves and per-unit done criteria
 
+> **Aggiornato il 6/12:** le righe delle ondate 2-6 sono riviste nella sezione 9.1, che prevale.
+
 Order is pure-and-testable first, network last, and inside a wave the units that fail to
 compile block nothing else. Each row lists the crate, the Python units it replaces, and
 the unit's line count from the analysis. A unit is **done** only when all five hold:
@@ -174,6 +176,8 @@ not an edit to the Python reference.
 
 ## 5. Rust dependencies to approve before use
 
+> **Aggiornato il 6/12:** le librerie nuove stanno nella tabella 9.3 «da approvare»; `redis` non è più usata nel percorso principale.
+
 No dependency is added in phase 1. Every row below is a **request to the owner**; nothing is
 used until approved. Versions are the December 2026 releases the analysis checked; the plan
 pins exact versions in `rust/Cargo.toml` at the first execution session.
@@ -240,6 +244,8 @@ quota-share engine, the persistent database, reasoning holdback, the restatement
 
 ## 7. Estimate and checkpoints
 
+> **Aggiornato il 6/12:** le stime rivedute sono nella sezione 9.4.
+
 Estimates are intentionally ranges in agent sessions, not calendar time; a session is one
 focused port of a unit or a wave's glue with its gate and replay.
 
@@ -282,3 +288,117 @@ lists the 22 strategies named in the analysis, and `docs/architecture/RESILIENCE
 `docs/routing/QUOTA_SHARE.md` exist. No OmniRoute code was installed or executed.
 
 
+
+## 9. Revisione del 6 dicembre 2026 (sera): cosa cambia dopo l'analisi ablativa
+
+Riassunto in italiano semplice:
+
+1. Le ondate 0 e 1 sono fatte e fuse (`ESITO-ONDATA-0.md`, `ESITO-ONDATA-1.md`). Restano le ondate 2-6 e il taglio.
+2. L'analisi ablativa (parte A-E in `ANALISI-ABLATIVA-2026-12.md`) cambia tre cose: `redis` esce dal percorso principale; `graph_engine` e l'aggiornatore restano fuori dal binario; nasce un **prober unico** (`ov-probe`) che porta la prova di ogni modello e il catalogo vivo.
+3. La sezione 9.2 «Ogni modello NVIDIA al massimo» è il cuore della richiesta del titolare: sei punti, ciascuno con ondata, crate e criterio di fatto.
+4. Le dipendenze nuove stanno solo nella tabella 9.3 «da approvare». Finché il titolare non risponde, non si usa nulla di nuovo.
+5. L'ondata 2 è pronta a partire (9.5), con 10 criteri numerati.
+
+Questa sezione **prevale** sulle righe delle ondate 2-6 nella sezione 3 e sulla stima della sezione 7. Il resto del piano (layout, coesistenza, criteri di «unità finita», sezione 6) resta valido.
+
+### 9.1 Ondate 2-6 rivedute
+
+| Ondata | Crate | Contenuto | Cambiamento rispetto alla sezione 3 e perché |
+| ---: | --- | --- | --- |
+| 2 | `ov-http` | `_upstream_utils` (semaforo da 14, rilevamento di «worker esaurito»), `upstream_router` (da lista nera 60 s a `EndpointBreaker`), `provider_fallback` | Invariata. Sola aggiunta: il client `reqwest` unico e le sue scadenze (primo byte, tra pezzi) vivono qui, perché `ov-probe` li riusa |
+| 3 | `ov-rotation` | motore di rotazione fuori da `responses_shim`, tassonomia dei guasti, **scala chiave × modello** | Aggiunto: il guasto «modello non servito» (404) e «richiesta rifiutata» (400/422) non aprono più il circuito del modello (`proxy_state.py:269`); vedi analisi C.2 |
+| 3 | `ov-probe` | prober unico: risposta, streaming, strumenti, contesto vero, uscita massima, visione, velocità; catalogo vivo | **Anticipato** dall'ondata 6: serve prima dei protocolli, perché dà la prova su cui il resto instrada. Dipende solo da `ov-http` e `ov-models` |
+| 3 | `ov-state` (estensione) | misura continua per modello e chiave (TTFT, errori, 429) | Nuovo. Funzione pura sopra `ov-state` già fuso |
+| 4 | `ov-protocol` | un solo relay SSE; `responses`; `messages`; parte pura di `compaction` | Aggiunto: `messages` passa le immagini ai modelli con prova «visione: sì» (oggi le toglie sempre: `anthropic_shim.py:129-132`). Il contesto per la compattazione si legge dalla prova, non dalla tabella a mano |
+| 5 | `ov-app` | `server_manager`, `webui`, `proxy_app`, `__main__`; endpoint `embeddings`, `rerank`, `vision`; lettura di `instradamento.json`; due viste del cruscotto | Aggiunti gli endpoint e le viste; `redis` non entra |
+| 6 | `ov-probe` (banco) + packaging | banco dei compiti veri in continuo (scrive la qualità per tipo di lavoro), `cargo-dist`, documenti | Il prober è già in ondata 3; qui resta il **banco di qualità**, che è più lento e più caro |
+| — | tolti dal binario | `redis_sync` (client di rete), `graph_engine`, `updater`, `psutil` | Vedi analisi C.4, C.7, C.10. La parte pura di `redis_sync` già portata resta dietro la feature, senza altro lavoro |
+
+### 9.2 «Ogni modello NVIDIA al massimo»
+
+Premessa: tutto si fonda su **prove**, non sul catalogo. Cosa non è ancora noto (tetto per modello, campi di `/v1/models`, percorsi ospitati di embedding e rerank, visione) è in `research/nvidia-free-tier-2026-12.md`, sezione 6: i criteri qui sotto includono le prove vive necessarie, con limiti espliciti.
+
+**Punto 1. Catalogo scoperto da solo ogni giorno, con prova di ogni modello.**
+- Ondata 3, crate `ov-probe` (usa `ov-http`, `ov-models`, `ov-catalog`).
+- Ogni giorno, e a ogni avvio se la prova è scaduta, il prober prende gli ID da `/v1/models`, poi per ogni modello di chat prova: (a) risposta breve, (b) streaming, (c) chiamata strumento forzata e ritorno del risultato, (d) **contesto vero** (salita a gradini fino al primo rifiuto, con tetto di spesa), (e) **uscita massima** (richiesta crescente fino al limite dichiarato dall'errore), (f) **visione** (immagine piccola incorporata), (g) velocità (TTFT e token al secondo).
+- Scrive in `model-validation.json` (stesso schema esteso, scadenza 6 ore come oggi: `model_validation.py:14`).
+- **Criterio di fatto:** su una raffica registrata di 14 modelli (il banco del 6/12 come fixture) il prober classifica `gemma-3-12b-it` e `cosmos-reason2-8b` come «non servito (404)» e `mistral-large-4-1t-a52b` come «richiesta rifiutata (400)», e `kimi-k3.1-pro` come «guasto del fornitore (503)», **senza** averli contati come guasti del circuito; i test usano trasporto simulato; una prova viva separata (con limite di 1 chiamata per prova e per modello, riportata in un documento) conferma almeno un caso reale per classe.
+
+**Punto 2. I modelli rotti si tolgono da soli, i nuovi entrano da soli.**
+- Ondata 3, `ov-probe` + `ov-catalog`.
+- Regola: un modello entra nel catalogo vivo dopo una prova superata; esce dopo N prove fallite consecutive di classe «non servito» o «rifiutato»; i guasti temporanei (5xx, timeout) non lo tolgono, aprono il circuito. Ogni ingresso e uscita è scritto nel registro (`failover.jsonl`-stile) con il motivo. Nessun file di configurazione dell'utente viene riscritto.
+- **Criterio di fatto:** prova a tempo simulato (`tokio::time::pause`): un modello nuovo nel catalogo compare in `/v1/models` entro un ciclo; uno che passa da 200 a 404 sparisce entro N cicli (N dichiarato in `ov-probe`, proposto 2) e ricompare se torna a 200; uno che dà 503 resta e apre il circuito.
+
+**Punto 3. Il banco dei compiti veri si collega all'instradamento.**
+- Ondata 5 (lettura in `ov-app`) e ondata 6 (banco in continuo); formato del file di er0s.
+- `instradamento.json` (decisione 0065 di er0s: rotte tipo × livello × durata) **non è in questo repo**: la sua forma esatta è **da confermare con er0s prima di scrivere codice**. Il piano assume solo: una rotta nomina un tipo di lavoro, un livello e una durata, e dà un elenco ordinato di modelli. OpenVidia **legge** il file; non lo riscrive.
+- Regola: il proxy sceglie il primo modello della rotta che ha prova valida; se nessuno ce l'ha, applica il ripiego onesto già in vigore (`failover.py`), con `503` + `Retry-After` se non c'è un modello pari o più forte.
+- Il banco (oggi `scripts/banco_partenza.py` sul ramo `lavoro/banco-partenza`) diventa un comando che produce un file di **proposta** `instradamento.proposto.json`; chi lo applica è l'umano o er0s.
+- **Criterio di fatto:** con un `instradamento.json` di prova e il banco del 6/12 come fixture, una richiesta `tipo=codice` va a Inkling 2 small e `tipo=veloce` a Nemotron 3.5 Super VL; se il primo ha prova scaduta, il ripiego sceglie un modello pari o più forte oppure risponde 503 (mai uno più debole in silenzio). **Prima** va riletta la colonna `rust` del banco (analisi B: cinque Nemotron sbagliano con 6 token).
+
+**Punto 4. Le 30 chiavi per modello, con il tetto vero di ognuna.**
+- Ondata 3, `ov-rotation` e `ov-state`.
+- Il tetto appreso (oggi per chiave: `proxy_state.py:151-154`) passa a una scala chiave × modello. Il valore 28 su 40 resta il punto di partenza finché la prova viva (research §6.4) non dice se il tetto è per modello. Se la prova dice «per account», la scala resta quella di oggi e questo punto si chiude con «nessun guadagno»: nessuna promessa di moltiplicare i 840/min.
+- **Criterio di fatto:** test che registra: 429 su chiave A + modello X non impedisce a A di servire Y; il tetto di A su X scende a 14 e risale di +10 per successo (`ADAPTIVE_*`); le tracce registrate dell'ondata 1 passano ancora al 100%.
+
+**Punto 5. Embedding, rerank e visione come endpoint per er0s e Kepler.**
+- Ondata 5, `ov-app` (rotte) con `ov-http` (rotazione già a posto).
+- `/v1/embeddings` esiste già (con cache: `embedding_cache.py`). Si aggiungono `/v1/rerank` e la visione sul chat (immagini nei messaggi). I percorsi ospitati esatti sono **non verificati**: si fissano dopo la prova viva (research §6.2-6.3).
+- **Criterio di fatto:** per ciascun endpoint, una prova con il trasporto simulato più una chiamata viva documentata; la risposta mantiene lo schema NVIDIA; le chiavi non compaiono mai nella risposta; la cache degli embedding resta (`sha256(modello ␟ input)`).
+
+**Punto 6. Misura continua (TTFT, errori, 429) e uso della misura per scegliere.**
+- Ondata 3 (misura, `ov-state`) e ondata 5 (uso nel proxy e nel cruscotto).
+- Per ogni modello e chiave: TTFT, tempo totale, errori per classe, 429; finestra mobile; senza database. Il proxy usa la misura per **ordinare i candidati equivalenti** (stesso livello nella rotta), mai per scavalcare la prova di capacità o la regola di onestà.
+- **Criterio di fatto:** a tempo simulato, tra due modelli equivalenti il più veloce nella finestra viene scelto prima e l'ordine si inverte se i dati si invertono; il cruscotto mostra TTFT p50 e tasso di errore; nessuna scelta dipende da un solo campione (soglia minima dichiarata).
+
+### 9.3 Dipendenze: già approvate e da approvare
+
+**Già approvate** nella sezione 5 e usate dalle ondate 0-1: `serde`, `serde_json`, `sha2`. **Da verificare:** `pyo3`. `ESITO-ONDATA-0.md` la elenca tra le librerie «nella tabella», ma la tabella della sezione 5 non la contiene; serve solo al banco di prova Python↔Rust e sparisce al taglio. Chiedere al titolare di ratificarla in questa stessa tabella.
+
+**Non più usata:** `redis` (vedi analisi C.10; resta dietro la feature, nessun client di rete).
+
+**Da approvare** (nessuna è usata prima del sì del titolare):
+
+| Libreria | Uso | Motivo | Alternativa senza libreria |
+| --- | --- | --- | --- |
+| `base64` | `ov-probe` (immagine di prova per la visione), `ov-app` (immagini nei messaggi) | I messaggi con immagini usano `data:` URL in base64 | scrivere un codificatore a mano: 30 righe ma rischio di errore, sconsigliato |
+| `time` (solo `formatting`, `parsing`) | `ov-probe`, `ov-config` | Date RFC 3339 per scadenze e registri compatibili con i file esistenti | usare `std::time` e un formattatore a mano |
+| `wiremock` (solo dev) | prove di `ov-http`, `ov-probe` | Upstream finto reale per 404/400/503, scadenze, SSE a pezzi | server `tokio` scritto nei test: più lavoro e più errori |
+| `tempfile` (solo dev) | tutti i crate | Cartelle di configurazione isolate per prova (la regola di `AGENTS.md`: i test non toccano la configurazione vera) | cartelle in `std::env::temp_dir()` con pulizia a mano |
+
+Respinte (non riproporre): `governor` (GCRA, non finestra con tetto appreso: confermato da Helicone, che usa GCRA per rifiutare o spianare: `research/rust-llm-gateways-2026-12.md`), `hdrhistogram` (la finestra mobile per TTFT si fa con un anello di campioni: meno codice che una nuova libreria), `cron` (basta `tokio::time::interval`), qualunque libreria di instradamento multi-fornitore.
+
+### 9.4 Stime (sessioni d'agente, non tempo di calendario)
+
+| Lavoro | Stima del 5/12 | Stima rivista | Nota |
+| --- | ---: | ---: | --- |
+| Ondata 0 | 3-4 | fatta | `ESITO-ONDATA-0.md` |
+| Ondata 1 | 3-4 | fatta | `ESITO-ONDATA-1.md` |
+| Ondata 2 (`ov-http`) | 2 | 2 | pronta (9.5) |
+| Ondata 3 (`ov-rotation` + `ov-probe` + misura) | 3 | 6-7 | il prober, il catalogo vivo e la scala chiave × modello sono nuovi; la tassonomia dei guasti era già prevista |
+| Ondata 4 (relay, protocolli, compattazione pura) | 4-5 | 5-6 | + visione nei messaggi |
+| Ondata 5 (`ov-app`, endpoint, instradamento, viste) | 4-5 | 6-7 | + rerank/visione, lettura di `instradamento.json` (da confermare con er0s) |
+| Ondata 6 (banco in continuo, pacchetto) | 2-3 | 3-4 | banco di qualità + `cargo-dist` |
+| Taglio e fine del Python come runtime | 2-3 | 2-3 | invariato |
+| **Resto da fare** | — | **24-30** | più le ondate 0-1 già fatte |
+
+I rischi più grandi restano due: il relay SSE unico e la compattazione. Se ne aggiunge un terzo: la **spesa di chiamate del prober** sul gratuito (ogni modello × 7 prove × 30 chiavi non è accettabile): il prober usa **una sola chiave a rotazione**, con tetto giornaliero dichiarato, e salta i modelli già provati e non scaduti.
+
+### 9.5 Ondata 2 pronta a partire
+
+**Perimetro:** crate `rust/crates/ov-http` (nuovo), dalle unità Python `_upstream_utils.py` (61), `upstream_router.py` (50), `provider_fallback.py` (107); il Python non si modifica. Dipende da `ov-config` e `ov-models` (già fusi). Nessuna libreria nuova oltre la tabella approvata della sezione 5 (`tokio`, `reqwest`, `serde`, `serde_json`, `bytes`, `futures-util` e simili); `base64`, `time`, `wiremock`, `tempfile` solo dopo il sì del titolare. Se `reqwest`/`tokio` non sono ancora approvati dal titolare per l'uso, **si ferma qui** e si chiede; non si aggira.
+
+**Criteri di «ondata 2 fatta»** (numerati; i cinque criteri di unità della sezione 3 valgono per ciascuna unità e sono i criteri 1-3):
+
+1. **Casi registrati.** Per ogni unità, casi dalle prove Python esistenti (`tests/test_failover.py`, `tests/test_provider_failover.py`, le prove del router) più ingressi per i casi che le prove non toccano. Elenco dei casi mancanti scritto nell'esito.
+2. **Diff zero.** `rust-anything diff` N/N su `_upstream_utils` (`is_queue_timeout`, `is_resource_exhausted`: corpi JSON e non-JSON, `ResourceExhausted` in `message` e in `error`), `upstream_router` (`healthy_endpoints`, `mark_failure`, `mark_success`, `as_dict`) e `provider_fallback` (`load_provider_configs`, `rewrite_payload`).
+3. **Ombra e gate.** Ombra attiva dove Python carica l'unità; `gate` verde (fmt, clippy `-D warnings`, test, niente `unwrap`/`panic!` su percorsi che in Python restituiscono errore).
+4. **Semaforo come campo.** Il semaforo da 14 è un campo (`Arc<Semaphore>`) passato al motore, non un globale; una prova mostra che 15 invii insieme ne tengono 14 in volo e uno in attesa.
+5. **`EndpointBreaker`.** Stati `Closed`/`Degraded`/`Open`/`HalfOpen`, rientro pigro (una lettura dopo la scadenza dà `HalfOpen`, una prova decide), nessun task di sfondo. Prove a tempo simulato con `tokio::time::pause`. Con un solo endpoint il comportamento equivale a oggi (nessun host alternativo, 503 con `Retry-After`).
+6. **LKGP degli endpoint.** L'ultimo endpoint riuscito va per primo, mai uno in `Open`.
+7. **Ripiego dei fornitori.** `provider_fallback` riscrive il payload e legge la chiave dall'ambiente come in Python; **mai un nuovo tentativo dopo che un byte di risposta è arrivato al client** (regola di `AGENTS.md`); prova con trasporto simulato che spezza lo stream dopo il primo pezzo.
+8. **Client unico.** Un solo `reqwest::Client` per processo, scadenza primo byte e tra pezzi dichiarate come costanti in un solo posto (`ov-models`, già approvato), nessuna scadenza nuova inventata.
+9. **Nessun segreto.** Prova che né il registro né i messaggi di errore contengono chiavi (stessa maschera di `config.mask_key`: `config.py:284`).
+10. **Esito scritto.** `docs/rust/ESITO-ONDATA-2.md` come i due precedenti: casi, diff, gate, cosa **non** è fatto (il criterio 5 «app wire» resta fuori ondata, come nelle ondate 0-1), librerie usate e se sono nella tabella, e il numero di casi di `diff`.
+
+**Prima di partire, chiedere al titolare:** (a) il sì per `reqwest`/`tokio` se non già dato per l'uso; (b) ratificare `pyo3` (9.3); (c) le quattro librerie della tabella da approvare, se si vogliono già in ondata 2 (`wiremock` e `tempfile` servono per i criteri 5-7).
