@@ -87,6 +87,27 @@ Il `.so` della registrazione era fermo 30 s prima dell'ultima modifica dei sorge
 rigioco di comportamento è stato rifatto sul codice finale; il gate completo è quello qui
 sopra, rilanciato sulla testa del ramo.
 
+## Verifica di ripresa (6 dicembre, testa `20c49da`)
+
+Rilanciata da zero sulla testa del ramo. L'unica differenza fra `0f4caa5` e `20c49da` sono i
+documenti: `git diff 0f4caa5..HEAD -- rust/` è vuoto. Copia nuova per `rsync` su soliso,
+toolchain 1.99.0, 185 GB liberi:
+
+- `cargo fmt --all -- --check`: pulito.
+- `cargo clippy --all-targets --locked -- -D warnings`: nessun avviso. Il primo tentativo è
+  caduto con `sccache: failed to send data to or receive data from server` (il demone di
+  sccache di `autcir` su soliso era morto); dopo `sccache --stop-server` cargo ne ha avviato
+  uno nuovo e clippy è passato.
+- `cargo test --workspace --locked`: 60 prove verdi, 0 fallite (5 `ov-failover`, 2
+  `ov-config`, 11 `ov-models`, 9 `ov-catalog`, 33 `ov-state`).
+- `rust-anything gate . --json` su `crates/ov-state`: 10 controlli su 10 verdi, `.so`
+  ricostruito dai sorgenti della testa, `behavior` 189/189.
+
+La PR #23 punta a `main` (bozza, dichiara di dipendere dalla #22). Prima puntava a
+`lavoro/rust-ondata-0`, e per questo il CI non partiva: il workflow è legato alle PR verso
+`main`. Fino alla fusione della #22 la PR mostra anche i commit dell'ondata 0. Questa ripresa
+non cambia una riga di codice.
+
 ## Scelte e differenze volute (documentate)
 
 - **Jitter deterministico.** Il 429 senza `Retry-After` in Python usa
