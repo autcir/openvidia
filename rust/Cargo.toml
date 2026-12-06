@@ -10,6 +10,7 @@ members = [
     "crates/ov-rotation",
     "crates/ov-probe",
     "crates/ov-protocol",
+    "crates/ov-app",
 ]
 
 [workspace.package]
@@ -32,3 +33,8 @@ base64 = "0.22"
 time = { version = "0.3", default-features = false, features = ["formatting", "parsing"] }
 tempfile = "3"
 wiremock = "0.6"
+# axum 0.8.9 and tower-http 0.6.11 are what the local registry cache holds (the plan said tower-http 0.7).
+axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1"] }
+tower = { version = "0.5", features = ["util"] }
+subtle = "2.6"
+http-body-util = "0.1"

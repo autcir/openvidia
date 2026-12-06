@@ -1,0 +1,27 @@
+[package]
+name = "ov-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Front door pieces: loopback listeners, control-plane guard, routing file reader, embedding cache"
+
+[dependencies]
+ov-protocol = { path = "../ov-protocol" }
+axum = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true }
+http-body-util = { workspace = true }
+tempfile = { workspace = true }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
