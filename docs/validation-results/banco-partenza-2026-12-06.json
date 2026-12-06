@@ -1,0 +1,700 @@
+{
+ "started": 1796580229.0170434,
+ "minutes": 12.3,
+ "results": [
+  {
+   "model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "tasks": {
+    "python": {
+     "pass": true,
+     "ok": true,
+     "s": 14.4,
+     "tok": 363,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 7.5,
+     "tok": 88,
+     "err": null
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 1.3,
+     "tok": 6,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 1.5,
+     "tok": 32,
+     "err": null
+    },
+    "italiano": {
+     "pass": true,
+     "ok": true,
+     "s": 1.6,
+     "tok": 39,
+     "err": null
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 3.3,
+     "tok": 66,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "thinkingmachines/inkling-2-small",
+   "tasks": {
+    "python": {
+     "pass": true,
+     "ok": true,
+     "s": 55.1,
+     "tok": 200,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 17.8,
+     "tok": 100,
+     "err": null
+    },
+    "rust": {
+     "pass": true,
+     "ok": true,
+     "s": 20.8,
+     "tok": 195,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 8.1,
+     "tok": 57,
+     "err": null
+    },
+    "italiano": {
+     "pass": true,
+     "ok": true,
+     "s": 3.7,
+     "tok": 51,
+     "err": null
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 7.9,
+     "tok": 126,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "moonshotai/kimi-k3.1-pro",
+   "tasks": {
+    "python": {
+     "pass": true,
+     "ok": true,
+     "s": 41.0,
+     "tok": 142,
+     "err": null
+    },
+    "sql": {
+     "pass": false,
+     "ok": false,
+     "s": 15.2,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "rust": {
+     "pass": false,
+     "ok": false,
+     "s": 15.2,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 22.9,
+     "tok": 54,
+     "err": null
+    },
+    "italiano": {
+     "pass": false,
+     "ok": false,
+     "s": 15.3,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": false,
+     "s": 15.3,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    }
+   }
+  },
+  {
+   "model": "stepfun-ai/step-5-preview",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": true,
+     "s": 78.5,
+     "tok": 2000,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 33.3,
+     "tok": 416,
+     "err": null
+    },
+    "rust": {
+     "pass": true,
+     "ok": true,
+     "s": 44.2,
+     "tok": 394,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 37.0,
+     "tok": 256,
+     "err": null
+    },
+    "italiano": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 32.8,
+     "tok": 98,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "minimaxai/minimax-m3.1-flash",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    },
+    "sql": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 79.5,
+     "tok": 4,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 79.0,
+     "tok": 65,
+     "err": null
+    },
+    "italiano": {
+     "pass": true,
+     "ok": true,
+     "s": 73.8,
+     "tok": 47,
+     "err": null
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    }
+   }
+  },
+  {
+   "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "tasks": {
+    "python": {
+     "pass": true,
+     "ok": true,
+     "s": 2.1,
+     "tok": 212,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 1.6,
+     "tok": 78,
+     "err": null
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 0.5,
+     "tok": 6,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 0.9,
+     "tok": 26,
+     "err": null
+    },
+    "italiano": {
+     "pass": true,
+     "ok": true,
+     "s": 0.6,
+     "tok": 31,
+     "err": null
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 1.0,
+     "tok": 66,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "tasks": {
+    "python": {
+     "pass": true,
+     "ok": true,
+     "s": 5.7,
+     "tok": 593,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 1.7,
+     "tok": 88,
+     "err": null
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 0.3,
+     "tok": 6,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 0.5,
+     "tok": 31,
+     "err": null
+    },
+    "italiano": {
+     "pass": false,
+     "ok": true,
+     "s": 0.5,
+     "tok": 38,
+     "err": null
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 0.6,
+     "tok": 66,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "tasks": {
+    "python": {
+     "pass": true,
+     "ok": true,
+     "s": 2.3,
+     "tok": 233,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 2.0,
+     "tok": 117,
+     "err": null
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 0.4,
+     "tok": 7,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 0.7,
+     "tok": 33,
+     "err": null
+    },
+    "italiano": {
+     "pass": true,
+     "ok": true,
+     "s": 0.7,
+     "tok": 48,
+     "err": null
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 1.0,
+     "tok": 65,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "nvidia/nemotron-3.5-bolt-e4b",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": true,
+     "s": 15.3,
+     "tok": 1407,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 1.5,
+     "tok": 115,
+     "err": null
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 0.2,
+     "tok": 6,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 0.2,
+     "tok": 4,
+     "err": null
+    },
+    "italiano": {
+     "pass": false,
+     "ok": true,
+     "s": 0.6,
+     "tok": 41,
+     "err": null
+    },
+    "strumenti": {
+     "pass": true,
+     "ok": true,
+     "s": 0.7,
+     "tok": 48,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "mistralai/mistral-large-4-1t-a52b",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": false,
+     "s": 39.8,
+     "tok": null,
+     "err": "HTTP Error 400: Bad Request"
+    },
+    "sql": {
+     "pass": false,
+     "ok": false,
+     "s": 29.7,
+     "tok": null,
+     "err": "HTTP Error 400: Bad Request"
+    },
+    "rust": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "revisione": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "italiano": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    }
+   }
+  },
+  {
+   "model": "z-ai/glm-5.3-flash",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    },
+    "sql": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    },
+    "rust": {
+     "pass": false,
+     "ok": false,
+     "s": 150.1,
+     "tok": null,
+     "err": "timed out"
+    },
+    "revisione": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "italiano": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    }
+   }
+  },
+  {
+   "model": "poolside/laguna-xs-2.1",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": true,
+     "s": 2.3,
+     "tok": 162,
+     "err": null
+    },
+    "sql": {
+     "pass": true,
+     "ok": true,
+     "s": 1.3,
+     "tok": 77,
+     "err": null
+    },
+    "rust": {
+     "pass": false,
+     "ok": true,
+     "s": 0.4,
+     "tok": 6,
+     "err": null
+    },
+    "revisione": {
+     "pass": true,
+     "ok": true,
+     "s": 0.7,
+     "tok": 38,
+     "err": null
+    },
+    "italiano": {
+     "pass": false,
+     "ok": true,
+     "s": 0.6,
+     "tok": 50,
+     "err": null
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": true,
+     "s": 2.4,
+     "tok": 192,
+     "err": null
+    }
+   }
+  },
+  {
+   "model": "google/gemma-3-12b-it",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": false,
+     "s": 0.3,
+     "tok": null,
+     "err": "HTTP Error 404: Not Found"
+    },
+    "sql": {
+     "pass": false,
+     "ok": false,
+     "s": 0.2,
+     "tok": null,
+     "err": "HTTP Error 404: Not Found"
+    },
+    "rust": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "revisione": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "italiano": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    }
+   }
+  },
+  {
+   "model": "nvidia/cosmos-reason2-8b",
+   "tasks": {
+    "python": {
+     "pass": false,
+     "ok": false,
+     "s": 0.4,
+     "tok": null,
+     "err": "HTTP Error 404: Not Found"
+    },
+    "sql": {
+     "pass": false,
+     "ok": false,
+     "s": 0.2,
+     "tok": null,
+     "err": "HTTP Error 404: Not Found"
+    },
+    "rust": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "revisione": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "italiano": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    },
+    "strumenti": {
+     "pass": false,
+     "ok": false,
+     "s": 0.0,
+     "tok": null,
+     "err": "HTTP Error 503: Service Unavailable"
+    }
+   }
+  }
+ ],
+ "concurrency": {
+  "nvidia/nemotron-3-ultra-550b-a55b": [
+   {
+    "n": 10,
+    "ok": 10,
+    "p50_s": 0.8
+   },
+   {
+    "n": 30,
+    "ok": 30,
+    "p50_s": 1.6
+   },
+   {
+    "n": 60,
+    "ok": 60,
+    "p50_s": 2.3
+   }
+  ],
+  "thinkingmachines/inkling-2-small": [
+   {
+    "n": 10,
+    "ok": 10,
+    "p50_s": 0.6
+   },
+   {
+    "n": 30,
+    "ok": 30,
+    "p50_s": 1.9
+   },
+   {
+    "n": 60,
+    "ok": 60,
+    "p50_s": 2.3
+   }
+  ]
+ }
+}
