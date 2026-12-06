@@ -1,0 +1,20 @@
+{"fn":"is_queue_timeout","args":[null],"ok":false}
+{"fn":"is_queue_timeout","args":[""],"ok":false}
+{"fn":"is_queue_timeout","args":["Queue MAX_WAIT_MS limit reached"],"ok":true}
+{"fn":"is_queue_timeout","args":["{\"error\":\"queue max_wait_ms limit reached for model\"}"],"ok":true}
+{"fn":"is_queue_timeout","args":["queue max wait"],"ok":false}
+{"fn":"is_resource_exhausted","args":[null],"ok":false}
+{"fn":"is_resource_exhausted","args":[""],"ok":false}
+{"fn":"is_resource_exhausted","args":["{\"message\":\"ResourceExhausted: Worker local total request limit reached (32/32)\"}"],"ok":true}
+{"fn":"is_resource_exhausted","args":["{\"error\":{\"message\":\"ResourceExhausted: Worker local total request limit reached (48/48)\"}}"],"ok":true}
+{"fn":"is_resource_exhausted","args":["{\"error\":{\"detail\":\"Request Limit Reached\"}}"],"ok":true}
+{"fn":"is_resource_exhausted","args":["{\"detail\":\"request limit reached\"}"],"ok":true}
+{"fn":"is_resource_exhausted","args":["{\"message\":\"Too many requests\"}"],"ok":false}
+{"fn":"is_resource_exhausted","args":["{\"error\":\"ResourceExhausted\"}"],"ok":false}
+{"fn":"is_resource_exhausted","args":["{\"message\":\"\",\"error\":{\"message\":\"ResourceExhausted\"}}"],"ok":true}
+{"fn":"is_resource_exhausted","args":["{\"message\":0,\"detail\":\"request limit reached\"}"],"ok":true}
+{"fn":"is_resource_exhausted","args":["not json: ResourceExhausted"],"ok":true}
+{"fn":"is_resource_exhausted","args":["not json: request limit reached"],"ok":false}
+{"fn":"is_resource_exhausted","args":["[\"ResourceExhausted\"]"],"ok":true}
+{"fn":"is_resource_exhausted","args":["null"],"ok":false}
+{"fn":"is_resource_exhausted","args":["{\"error\":\"x\",\"message\":\"ok\"}"],"ok":false}

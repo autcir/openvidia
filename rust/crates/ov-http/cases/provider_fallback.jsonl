@@ -1,0 +1,17 @@
+{"fn":"rewrite_payload","args":[{"model":"vendor/primary","stream":true},{"models":{"vendor/primary":"backup-model"}}],"ok":{"model":"backup-model","stream":true}}
+{"fn":"rewrite_payload","args":[{"model":"other"},{"models":{"a":"first","b":"second"}}],"ok":{"model":"first"}}
+{"fn":"rewrite_payload","args":[{"model":"other"},{"models":{}}],"ok":{"model":"other"}}
+{"fn":"rewrite_payload","args":[{},{"models":{"a":"first"}}],"ok":{"model":"first"}}
+{"fn":"rewrite_payload","args":[{"model":7},{"models":{"a":"first"}}],"ok":{"model":"first"}}
+{"fn":"rewrite_payload","args":[{"messages":[]},{"models":{}}],"ok":{"messages":[]}}
+{"fn":"load_provider_configs","file":null,"env":{},"ok":[]}
+{"fn":"load_provider_configs","file":"{broken","env":{},"ok":[]}
+{"fn":"load_provider_configs","file":"{\"name\":\"x\"}","env":{},"ok":[]}
+{"fn":"load_provider_configs","file":"[1,\"a\",null]","env":{},"ok":[]}
+{"fn":"load_provider_configs","file":"[{\"name\":\"d\",\"base_url\":\"https://api.example/v1/\",\"api_key_env\":\"K\",\"models\":{\"m\":\"n\"}}]","env":{"K":"secret"},"ok":[{"name":"d","base_url":"https://api.example/v1","models":{"m":"n"}}]}
+{"fn":"load_provider_configs","file":"[{\"name\":\"d\",\"base_url\":\"https://api.example/v1\",\"api_key_env\":\"K\"}]","env":{},"ok":[]}
+{"fn":"load_provider_configs","file":"[{\"name\":\"d\",\"base_url\":\"https://api.example/v1\",\"api_key_env\":\"K\"}]","env":{"K":""},"ok":[]}
+{"fn":"load_provider_configs","file":"[{\"name\":\"d\",\"base_url\":\"http://evil.example/v1\",\"api_key_env\":\"K\"}]","env":{"K":"s"},"ok":[]}
+{"fn":"load_provider_configs","file":"[{\"name\":\"l\",\"base_url\":\"http://localhost:8000/v1\",\"api_key_env\":\"K\",\"models\":[1]}]","env":{"K":"s"},"ok":[{"name":"l","base_url":"http://localhost:8000/v1","models":{}}]}
+{"fn":"load_provider_configs","file":"[{\"name\":\"l\",\"base_url\":\"http://[::1]:9/v1\",\"api_key_env\":\"K\"},{\"name\":\"m\",\"base_url\":\"http://127.0.0.1:9\",\"api_key_env\":\"K\"}]","env":{"K":"s"},"ok":[{"name":"l","base_url":"http://[::1]:9/v1","models":{}},{"name":"m","base_url":"http://127.0.0.1:9","models":{}}]}
+{"fn":"load_provider_configs","file":"[{\"name\":3,\"base_url\":\"https://a\",\"api_key_env\":\"K\"}]","env":{"K":"s"},"ok":[]}
