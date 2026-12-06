@@ -1,0 +1,252 @@
+//! Rotation phase against a fake pool and a scripted sender, on paused time.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::{HashSet, VecDeque};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use ov_rotation::engine::*;
+use ov_rotation::taxonomy::{FailureClass, classify};
+
+#[derive(Default)]
+struct Pool {
+    keys: Vec<String>,
+    throttled: bool,
+    model_results: Mutex<Vec<ModelResult>>,
+    failed: Mutex<Vec<(String, Option<u16>)>>,
+    in_flight: Mutex<i64>,
+    exhausted: Mutex<u32>,
+    logs: Mutex<Vec<String>>,
+}
+
+impl KeyPool for Pool {
+    fn candidates(&self, _m: &str) -> Vec<(usize, String)> {
+        self.keys.iter().cloned().enumerate().collect()
+    }
+    fn is_pool_throttled(&self) -> bool {
+        self.throttled
+    }
+    fn key_can_send_rpm(&self, _k: &str) -> bool {
+        true
+    }
+    fn is_key_on_cooldown(&self, k: &str) -> bool {
+        self.failed.lock().unwrap().iter().any(|(f, _)| f == k)
+    }
+    fn record_request(&self, _k: &str) {}
+    fn begin_in_flight(&self, _k: &str) {
+        *self.in_flight.lock().unwrap() += 1;
+    }
+    fn end_in_flight(&self, _k: &str) {
+        *self.in_flight.lock().unwrap() -= 1;
+    }
+    fn record_model_result(&self, _m: &str, r: ModelResult) {
+        self.model_results.lock().unwrap().push(r);
+    }
+    fn record_key_model_result(&self, _k: &str, _m: &str, _ok: bool, _t: Option<f64>) {}
+    fn mark_key_failed(&self, k: &str, s: Option<u16>, _b: Option<&str>, _r: Option<&str>) {
+        self.failed.lock().unwrap().push((k.to_string(), s));
+    }
+    fn record_key_exhausted(&self, _k: &str) {
+        *self.exhausted.lock().unwrap() += 1;
+    }
+    fn note_deterministic(&self, _m: &str, _b: &str) -> Option<u64> {
+        None
+    }
+    fn log(&self, l: &str) {
+        self.logs.lock().unwrap().push(l.to_string());
+    }
+}
+
+struct Script(Mutex<VecDeque<SendResult<&'static str>>>);
+
+impl Sender for Script {
+    type Resp = &'static str;
+    async fn send(&self, _k: &str, _i: usize, _t: Duration) -> SendResult<&'static str> {
+        self.0
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(SendResult::Other("script empty".into()))
+    }
+}
+
+fn fail(status: u16, body: &str) -> SendResult<&'static str> {
+    SendResult::Failure {
+        status,
+        body: body.as_bytes().to_vec(),
+        retry_after: None,
+    }
+}
+
+fn cfg() -> PhaseConfig {
+    PhaseConfig {
+        max_attempts: 7,
+        read_timeout: Duration::from_secs(180),
+        probe_timeout: None,
+        max_529_retries: 2,
+        backoff_529: Duration::from_secs(2),
+    }
+}
+
+fn pool(n: usize) -> Pool {
+    Pool {
+        keys: (0..n).map(|i| format!("k{i}")).collect(),
+        ..Pool::default()
+    }
+}
+
+fn eligible(p: &Pool) -> HashSet<String> {
+    p.keys.iter().cloned().collect()
+}
+
+async fn run(p: &Pool, steps: Vec<SendResult<&'static str>>) -> PhaseResult<&'static str> {
+    let s = Script(Mutex::new(steps.into()));
+    rotation_phase(p, &s, "vendor/m", &eligible(p), &cfg(), "t").await
+}
+
+#[tokio::test(start_paused = true)]
+async fn first_key_success_keeps_the_claim_and_scores_ok() {
+    let p = pool(3);
+    let r = run(&p, vec![SendResult::Success("hi")]).await;
+    assert_eq!(r.resp, Some(("hi", "k0".to_string(), 0)));
+    assert_eq!(*p.in_flight.lock().unwrap(), 1);
+    assert!(p.model_results.lock().unwrap()[0].ok);
+}
+
+#[tokio::test(start_paused = true)]
+async fn auth_failure_marks_the_key_and_rotates() {
+    let p = pool(3);
+    let r = run(&p, vec![fail(401, "bad key"), SendResult::Success("hi")]).await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k1".to_string()));
+    assert_eq!(p.failed.lock().unwrap()[0], ("k0".to_string(), Some(401)));
+    assert_eq!(*p.in_flight.lock().unwrap(), 1);
+}
+
+/// Bench classes: 404 and 400 stop the phase and never score the model circuit.
+#[tokio::test(start_paused = true)]
+async fn not_served_and_rejected_do_not_open_the_circuit() {
+    for status in [404u16, 400, 422] {
+        let p = pool(3);
+        let r = run(&p, vec![fail(status, r#"{"detail":"nope"}"#)]).await;
+        assert!(r.resp.is_none());
+        assert_eq!(r.outcome.status, Some(status));
+        assert_eq!(r.outcome.class, Some(FailureClassTag::Deterministic));
+        assert!(
+            p.model_results.lock().unwrap().is_empty(),
+            "status {status}"
+        );
+        assert!(p.failed.lock().unwrap().is_empty());
+        assert_eq!(*p.in_flight.lock().unwrap(), 0);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn gateway_failure_scores_the_model_but_not_the_key() {
+    let p = pool(2);
+    let r = run(&p, vec![fail(503, "down"), SendResult::Success("ok")]).await;
+    assert!(r.resp.is_some());
+    let results = p.model_results.lock().unwrap();
+    assert_eq!(results[0].status, 503);
+    assert!(p.failed.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn worker_exhaustion_waits_without_burning_budget_or_key() {
+    let p = pool(1);
+    let full = r#"{"error":{"message":"ResourceExhausted: Worker local total request limit reached (48/48)"}}"#;
+    let started = tokio::time::Instant::now();
+    let r = run(
+        &p,
+        vec![fail(503, full), fail(429, full), SendResult::Success("ok")],
+    )
+    .await;
+    assert!(r.resp.is_some());
+    assert!(p.model_results.lock().unwrap().iter().all(|m| m.ok));
+    assert!(p.failed.lock().unwrap().is_empty());
+    assert_eq!(*p.exhausted.lock().unwrap(), 2);
+    assert!(started.elapsed() >= Duration::from_millis(1600));
+}
+
+#[tokio::test(start_paused = true)]
+async fn exhaustion_has_its_own_bound() {
+    let p = pool(3);
+    let full = r#"{"message":"ResourceExhausted"}"#;
+    let steps = (0..20).map(|_| fail(429, full)).collect();
+    let r = run(&p, steps).await;
+    assert!(r.resp.is_none());
+    assert_eq!(*p.exhausted.lock().unwrap(), 6);
+}
+
+#[tokio::test(start_paused = true)]
+async fn read_timeout_stops_the_phase_without_cooling_keys() {
+    let p = pool(3);
+    let r = run(
+        &p,
+        vec![SendResult::ReadTimeout, SendResult::Success("never")],
+    )
+    .await;
+    assert!(r.resp.is_none());
+    assert_eq!(r.outcome.status, Some(504));
+    assert!(p.model_results.lock().unwrap()[0].too_slow);
+    assert!(p.failed.lock().unwrap().is_empty());
+    assert_eq!(*p.in_flight.lock().unwrap(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn three_network_errors_report_503_and_spare_the_keys() {
+    let p = pool(5);
+    let steps = (0..5)
+        .map(|_| SendResult::Connect("refused".into()))
+        .collect();
+    let r = run(&p, steps).await;
+    assert!(r.resp.is_none());
+    assert_eq!(r.outcome.status, Some(503));
+    assert!(p.failed.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn pool_throttle_stops_before_sending() {
+    let p = Pool {
+        throttled: true,
+        ..pool(3)
+    };
+    let r = run(&p, vec![SendResult::Success("never")]).await;
+    assert!(r.resp.is_none());
+    assert_eq!(r.outcome.status, Some(429));
+}
+
+#[tokio::test(start_paused = true)]
+async fn attempt_budget_is_bounded() {
+    let p = pool(30);
+    let steps = (0..40).map(|_| fail(401, "x")).collect();
+    let r = run(&p, steps).await;
+    assert!(r.resp.is_none());
+    assert_eq!(p.failed.lock().unwrap().len(), 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn overload_529_retries_the_same_key_then_succeeds() {
+    let p = pool(2);
+    let r = run(
+        &p,
+        vec![
+            fail(529, "busy"),
+            fail(529, "busy"),
+            SendResult::Success("ok"),
+        ],
+    )
+    .await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k0".to_string()));
+    assert_eq!(*p.in_flight.lock().unwrap(), 1);
+    let m = p.model_results.lock().unwrap();
+    assert!(
+        m.iter().all(|x| x.ok),
+        "529 is not scored against the model"
+    );
+}
+
+#[test]
+fn taxonomy_agrees_with_the_engine() {
+    assert_eq!(classify(529, None), FailureClass::Overloaded);
+}

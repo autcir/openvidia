@@ -1,0 +1,19 @@
+//! Front-door pieces (wave 5). Not yet a running proxy: see `docs/rust/ESITO-ONDATA-5.md`.
+
+#![forbid(unsafe_code)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+pub mod app;
+pub mod config;
+pub mod embeddings;
+pub mod forward;
+pub mod guard;
+pub mod logbuf;
+pub mod pool;
+pub mod proxy;
+pub mod route;
+pub mod routing;
+pub mod server;
+pub mod shims;
+pub mod upstream;
+pub mod webui;

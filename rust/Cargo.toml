@@ -6,6 +6,11 @@ members = [
     "crates/ov-models",
     "crates/ov-catalog",
     "crates/ov-state",
+    "crates/ov-http",
+    "crates/ov-rotation",
+    "crates/ov-probe",
+    "crates/ov-protocol",
+    "crates/ov-app",
 ]
 
 [workspace.package]
@@ -19,3 +24,15 @@ publish = false
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.145", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 sha2 = "0.10"
+bytes = "1.12"
+futures-util = "0.3"
+tokio = { version = "1.54", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal"] }
+# Pinned to 0.12: it is the line present in the local registry cache; 0.13 was not verifiable offline.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "stream"] }
+tempfile = "3"
+wiremock = "0.6"
+# axum 0.8.9 and tower-http 0.6.11 are what the local registry cache holds (the plan said tower-http 0.7).
+axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1"] }
+tower = { version = "0.5", features = ["util"] }
+subtle = "2.6"
+http-body-util = "0.1"

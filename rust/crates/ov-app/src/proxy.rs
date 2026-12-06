@@ -1,0 +1,387 @@
+//! axum front door: `/health`, `/ready`, `/v1/models`, the `/v1/*` catch-all and
+//! the guarded `/ops/*` routes. Port of the route layer of `proxy_app.py`.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{Path, Request as AxReq, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::middleware::from_fn_with_state;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use bytes::Bytes;
+use futures_util::stream;
+use ov_rotation::engine::{KeyPool, ModelResult};
+use serde_json::{Value, json};
+
+use crate::forward::{AppState, Failure, Forwarded, MAX_BODY_BYTES, Request};
+use crate::guard::{Guard, guard_middleware};
+use crate::upstream::{OpenedBody, STRIPPED_RESPONSE_HEADERS, StreamError, stream_error};
+
+pub fn json_response(status: u16, body: Value) -> Response {
+    (
+        StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
+        axum::Json(body),
+    )
+        .into_response()
+}
+
+pub fn failure_response(f: Failure) -> Response {
+    let mut r = json_response(f.status, f.body);
+    if let Some(s) = f.retry_after {
+        if let Ok(v) = HeaderValue::from_str(&s.to_string()) {
+            r.headers_mut().insert("retry-after", v);
+        }
+    }
+    r
+}
+
+struct BodyState {
+    body: Option<OpenedBody>,
+    #[allow(dead_code)]
+    claim: crate::forward::Claim,
+    st: Arc<AppState>,
+    model: String,
+}
+
+/// Stream a forwarded response to the client. The key claim is released when the
+/// stream ends or the client leaves (the stream is dropped).
+pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, String)]) -> Response {
+    let mut headers = HeaderMap::new();
+    for (k, v) in f.opened.headers.iter() {
+        if STRIPPED_RESPONSE_HEADERS.contains(&k.as_str()) {
+            continue;
+        }
+        headers.insert(k.clone(), v.clone());
+    }
+    for (k, v) in extra {
+        if let (Ok(n), Ok(v)) = (
+            HeaderName::from_bytes(k.as_bytes()),
+            HeaderValue::from_str(v),
+        ) {
+            headers.insert(n, v);
+        }
+    }
+    if let Some(p) = &f.provider {
+        if let Ok(v) = HeaderValue::from_str(p) {
+            headers.insert("x-openvidia-provider", v);
+        }
+    }
+    let Forwarded {
+        opened,
+        claim,
+        model,
+        provider: _,
+    } = f;
+    let state = BodyState {
+        body: Some(opened.body),
+        claim,
+        st: st.clone(),
+        model,
+    };
+    let body_stream = stream::unfold(state, |mut s| async move {
+        let body = s.body.as_mut()?;
+        let next: Result<Option<Bytes>, &'static str> = match body {
+            OpenedBody::Chat { first, rest } => match first.take() {
+                Some(h) => Ok(Some(h)),
+                None => rest.next().await.map_err(|e| match e {
+                    StreamError::Interrupted => "upstream stream interrupted",
+                    StreamError::TooLarge => "upstream stream event too large",
+                }),
+            },
+            OpenedBody::Raw(resp) => resp
+                .chunk()
+                .await
+                .map_err(|_| "upstream stream interrupted"),
+        };
+        match next {
+            Ok(Some(b)) => Some((Ok::<Bytes, std::io::Error>(b), s)),
+            Ok(None) => None,
+            Err(msg) => {
+                // The client already has a 200 and some bytes: say so in the stream.
+                s.st.pool.record_model_result(
+                    &s.model,
+                    ModelResult {
+                        status: 502,
+                        ..Default::default()
+                    },
+                );
+                s.st.log(&format!("stream interrupted: {msg}"));
+                s.body = None;
+                Some((Ok(stream_error(msg)), s))
+            }
+        }
+    });
+    let mut resp = Response::new(Body::from_stream(body_stream));
+    *resp.headers_mut() = headers;
+    resp
+}
+
+fn not_running() -> Response {
+    json_response(503, json!({"error": "proxy stopped"}))
+}
+
+async fn health(State(st): State<Arc<AppState>>) -> Response {
+    json_response(
+        200,
+        json!({"service": "openvidia", "status": "ok", "keys": st.pool.key_count(), "port": st.port}),
+    )
+}
+
+async fn ready(State(st): State<Arc<AppState>>) -> Response {
+    let (live, total) = st.pool.count_live();
+    let ready_now = st.running.load(Ordering::Relaxed) && live > 0 && !st.pool.is_pool_throttled();
+    json_response(
+        if ready_now { 200 } else { 503 },
+        json!({
+            "service": "openvidia",
+            "ready": ready_now,
+            "running": st.running.load(Ordering::Relaxed),
+            "healthy_keys": total,
+            "available_keys": live,
+        }),
+    )
+}
+
+/// `GET /v1/models`: the upstream list with the `openvidia` alias on top, in both
+/// the OpenAI (`data`) and the compatibility (`models`) shapes. Build-catalog
+/// enrichment and local validation evidence are not ported yet.
+async fn models(State(st): State<Arc<AppState>>) -> Response {
+    if !st.running.load(Ordering::Relaxed) {
+        return not_running();
+    }
+    if st.pool.key_count() == 0 {
+        return json_response(503, json!({"error": "no keys"}));
+    }
+    let headers = HeaderMap::new();
+    let res = crate::forward::forward(
+        &st,
+        Request {
+            method: reqwest::Method::GET,
+            path: "models",
+            payload: None,
+            raw_body: None,
+            headers: &headers,
+            strict_model: true,
+        },
+    )
+    .await;
+    let f = match res {
+        Ok(f) => f,
+        Err(_) => return json_response(503, json!({"error": "all keys failed"})),
+    };
+    let bytes = match f.opened.body {
+        OpenedBody::Raw(r) => r.bytes().await.unwrap_or_default(),
+        OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
+    };
+    let Ok(Value::Object(mut data)) = serde_json::from_slice::<Value>(&bytes) else {
+        return json_response(503, json!({"error": "all keys failed"}));
+    };
+    let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "OpenVidia (dashboard auto-select)"});
+    if let Some(Value::Array(list)) = data.get("data").cloned() {
+        let mut compat: Vec<Value> = list
+            .iter()
+            .map(|m| {
+                let mut m = m.clone();
+                let id = m.get("id").cloned().unwrap_or_else(|| json!(""));
+                m["slug"] = id.clone();
+                m["display_name"] = id;
+                m
+            })
+            .collect();
+        let mut dat = list;
+        dat.insert(0, alias.clone());
+        compat.insert(0, alias);
+        data.insert("data".into(), Value::Array(dat));
+        data.insert("models".into(), Value::Array(compat));
+    }
+    json_response(200, Value::Object(data))
+}
+
+async fn ops_keys(State(st): State<Arc<AppState>>) -> Response {
+    let views = st.pool.key_views();
+    let (live, total) = st.pool.count_live();
+    json_response(
+        200,
+        json!({
+            "keys": views.iter().map(|v| json!({
+                "index": v.index,
+                "in_flight": v.in_flight,
+                "consecutive_failures": v.failures,
+                "cooldown_remaining": (v.cooldown_remaining_s * 10.0).round() / 10.0,
+                "cooldown_reason": v.cooldown_reason,
+                "rpm": v.rpm,
+                "rpm_ceiling": v.rpm_ceiling,
+                "requests": v.requests, "success": v.success, "failed": v.failed,
+            })).collect::<Vec<_>>(),
+            "n_keys": total,
+            "n_live_rpm": live,
+            "aggregate_rpm": views.iter().map(|v| v.rpm).sum::<usize>(),
+            "aggregate_rpm_ceiling": total * 28,
+        }),
+    )
+}
+
+async fn ops_health(State(st): State<Arc<AppState>>) -> Response {
+    let models: Vec<Value> = st
+        .pool
+        .model_stats()
+        .into_iter()
+        .map(|(m, requests, success)| {
+            json!({
+                "model": m, "requests": requests, "success": success,
+                "median_ttft_s": st.pool.model_ttft_p50(&m),
+                "circuit_open": st.pool.is_model_circuit_open(&m),
+                "circuit_reset_in_s": st.pool.circuit_retry_after_s(&m),
+            })
+        })
+        .collect();
+    let (live, total) = st.pool.count_live();
+    let all = st.logs.snapshot();
+    let logs: Vec<String> = all
+        .iter()
+        .skip(all.len().saturating_sub(50))
+        .map(|e| e.msg.clone())
+        .collect();
+    json_response(
+        200,
+        json!({
+            "pool": {"n_keys": total, "n_live_rpm": live},
+            "endpoints": st.breaker.as_dict(),
+            "embedding_cache": st.emb.lock().map(|e| json!({"entries": e.len(), "hits": e.hits, "misses": e.misses})).unwrap_or(Value::Null),
+            "models": models,
+            "logs": logs,
+        }),
+    )
+}
+
+/// `/v1/{path}`: chat completions, embeddings and every other upstream path.
+async fn catch_all(
+    State(st): State<Arc<AppState>>,
+    Path(path): Path<String>,
+    req: AxReq,
+) -> Response {
+    if !st.running.load(Ordering::Relaxed) {
+        return not_running();
+    }
+    st.requests.fetch_add(1, Ordering::Relaxed);
+    let (parts, body) = req.into_parts();
+    let raw = match axum::body::to_bytes(body, MAX_BODY_BYTES).await {
+        Ok(b) => b,
+        Err(_) => return json_response(413, json!({"error": "payload too large"})),
+    };
+    let mut payload: Option<Value> = serde_json::from_slice(&raw).ok().filter(Value::is_object);
+    let mut raw_body = (!raw.is_empty()).then(|| raw.clone());
+
+    if let Some(p) = payload.as_mut() {
+        let model = p
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        if model == "openvidia" || model.is_empty() {
+            let resolved = st.default_model();
+            if resolved.is_empty() {
+                return json_response(
+                    400,
+                    json!({"error": "no model selected — pick one in the dashboard"}),
+                );
+            }
+            p["model"] = json!(resolved);
+            raw_body = None;
+        }
+        match crate::route::choose(&st, &parts.headers) {
+            Ok(Some(chosen)) => {
+                p["model"] = json!(chosen);
+                raw_body = None;
+            }
+            Ok(None) => {}
+            Err(fail) => return failure_response(fail),
+        }
+    }
+
+    let is_embeddings = path.ends_with("embeddings")
+        && payload
+            .as_ref()
+            .and_then(|p| p.get("input"))
+            .is_some_and(|i| i.is_string() || i.is_array());
+    let model_name = payload
+        .as_ref()
+        .and_then(|p| p.get("model"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let input = payload.as_ref().and_then(|p| p.get("input")).cloned();
+    if is_embeddings {
+        if let Some(inp) = &input {
+            let hit = st.emb.lock().ok().and_then(|mut c| c.get(&model_name, inp));
+            if let Some(body) = hit {
+                let mut r = Response::new(Body::from(body));
+                r.headers_mut()
+                    .insert("content-type", HeaderValue::from_static("application/json"));
+                return r;
+            }
+        }
+    }
+
+    let strict = parts
+        .headers
+        .get("x-openvidia-strict-model")
+        .and_then(|v| v.to_str().ok())
+        == Some("1");
+    let res = crate::forward::forward(
+        &st,
+        Request {
+            method: parts.method.clone(),
+            path: &path,
+            payload,
+            raw_body,
+            headers: &parts.headers,
+            strict_model: strict,
+        },
+    )
+    .await;
+    let f = match res {
+        Ok(f) => f,
+        Err(fail) => return failure_response(fail),
+    };
+    if is_embeddings {
+        let model = f.model.clone();
+        let body = match f.opened.body {
+            OpenedBody::Raw(r) => r.bytes().await.unwrap_or_default(),
+            OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
+        };
+        if let (Some(inp), false) = (&input, model.is_empty()) {
+            if let Ok(mut c) = st.emb.lock() {
+                c.set(&model, inp, body.to_vec());
+            }
+        }
+        let mut r = Response::new(Body::from(body));
+        r.headers_mut()
+            .insert("content-type", HeaderValue::from_static("application/json"));
+        return r;
+    }
+    let mut extra: Vec<(&str, String)> = Vec::new();
+    if path.ends_with("chat/completions") {
+        extra.push(("x-openvidia-served-model", f.model.clone()));
+    }
+    forwarded_response(&st, f, &extra)
+}
+
+/// Port of `LocalOnlyMiddleware` + the routes above. Dashboard and shims attach in `app`.
+pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/ready", get(ready))
+        .route("/v1/models", get(models))
+        .route("/ops/keys", get(ops_keys))
+        .route("/ops/health", get(ops_health))
+        .route("/v1/messages", post(crate::shims::messages_handler))
+        .route("/v1/responses", post(crate::shims::responses_handler))
+        .route("/v1/{*path}", any(catch_all))
+        .merge(crate::webui::routes())
+        .with_state(st)
+        .layer(from_fn_with_state(guard, guard_middleware))
+}
