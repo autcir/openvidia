@@ -148,7 +148,8 @@ Ripetuta dopo il riavvio della sessione, sul solito metodo: `rsync` della cartel
 --locked` 60 prove verdi (5 `ov-failover`, 2 `ov-config`, 11 `ov-models`, 9 `ov-catalog`,
 33 `ov-state`) e `rust-anything gate` con 10 controlli su 10 verdi, `behavior` 189/189.
 Fra `20c49da` e `7932acd` cambiano solo i documenti. CI della PR #23 ancora sei su sei verdi
-(run 47600352003). Il ramo locale e `origin/lavoro/rust-ondata-1` sono sullo stesso sha.
+sulla testa `85b75080` (run 47634999132). Il ramo locale e `origin/lavoro/rust-ondata-1` sono
+sullo stesso sha.
 
 ## Scelte e differenze volute (documentate)
 
