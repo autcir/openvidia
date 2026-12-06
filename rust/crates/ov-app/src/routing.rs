@@ -75,6 +75,7 @@ impl Routing {
 
     /// First route model with a valid proof, after `order` ranks equivalent candidates.
     /// `order` may only reorder; it can never admit a model without proof.
+    #[allow(clippy::too_many_arguments)]
     pub fn select(
         &self,
         tipo: &str,
