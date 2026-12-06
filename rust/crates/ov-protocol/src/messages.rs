@@ -79,10 +79,20 @@ pub fn to_chat_messages(
         messages.push(json!({"role": "system", "content": system}));
     }
     let empty = Vec::new();
-    let list = body.get("messages").and_then(Value::as_array).unwrap_or(&empty);
+    let list = body
+        .get("messages")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty);
     for msg in list {
-        let role = msg.get("role").and_then(Value::as_str).unwrap_or("user").to_string();
-        let content = msg.get("content").cloned().unwrap_or_else(|| Value::String(String::new()));
+        let role = msg
+            .get("role")
+            .and_then(Value::as_str)
+            .unwrap_or("user")
+            .to_string();
+        let content = msg
+            .get("content")
+            .cloned()
+            .unwrap_or_else(|| Value::String(String::new()));
         let blocks = match content {
             Value::String(s) => {
                 messages.push(json!({"role": role, "content": s}));
@@ -175,22 +185,37 @@ pub fn to_chat_messages(
 
 /// `json.dumps(value)` with Python's default separators (`", "`, `": "`).
 pub fn py_json_dumps(v: &Value) -> String {
+    dumps(v, true)
+}
+
+/// `json.dumps(value, ensure_ascii=False)`.
+pub fn py_json_dumps_utf8(v: &Value) -> String {
+    dumps(v, false)
+}
+
+fn dumps(v: &Value, ascii: bool) -> String {
     match v {
-        Value::Array(a) => format!("[{}]", a.iter().map(py_json_dumps).collect::<Vec<_>>().join(", ")),
-        Value::Object(o) => format!(
-            "{{{}}}",
-            o.iter()
-                .map(|(k, v)| format!("{}: {}", escape_ascii(k), py_json_dumps(v)))
+        Value::Array(a) => format!(
+            "[{}]",
+            a.iter()
+                .map(|x| dumps(x, ascii))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        Value::String(s) => escape_ascii(s),
+        Value::Object(o) => format!(
+            "{{{}}}",
+            o.iter()
+                .map(|(k, v)| format!("{}: {}", escape(k, ascii), dumps(v, ascii)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::String(s) => escape(s, ascii),
         other => other.to_string(),
     }
 }
 
 /// A JSON string with `ensure_ascii=True` escaping.
-fn escape_ascii(s: &str) -> String {
+fn escape(s: &str, ascii: bool) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {
@@ -201,7 +226,7 @@ fn escape_ascii(s: &str) -> String {
             '\t' => out.push_str("\\t"),
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 || (c as u32) > 0x7e => {
+            c if (c as u32) < 0x20 || (ascii && (c as u32) > 0x7e) => {
                 let mut buf = [0u16; 2];
                 for unit in c.encode_utf16(&mut buf) {
                     out.push_str(&format!("\\u{unit:04x}"));
@@ -223,7 +248,10 @@ pub fn to_chat_tools(tools: &[Value]) -> Vec<Value> {
             Some(_) => false,
         })
         .filter_map(|t| {
-            let name = t.get("name").and_then(Value::as_str).filter(|n| !n.is_empty())?;
+            let name = t
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|n| !n.is_empty())?;
             Some(json!({
                 "type": "function",
                 "function": {
@@ -259,10 +287,16 @@ mod tests {
     #[test]
     fn image_is_forwarded_only_with_a_vision_proof() {
         let with = conv(image_body(), true);
-        assert_eq!(with[0]["content"][1]["image_url"]["url"], "data:image/png;base64,AAAA");
+        assert_eq!(
+            with[0]["content"][1]["image_url"]["url"],
+            "data:image/png;base64,AAAA"
+        );
         assert_eq!(with[0]["content"][0]["text"], "what is this?");
         let without = conv(image_body(), false);
-        assert_eq!(without[0]["content"], format!("what is this?\n{IMAGE_PLACEHOLDER}"));
+        assert_eq!(
+            without[0]["content"],
+            format!("what is this?\n{IMAGE_PLACEHOLDER}")
+        );
     }
 
     #[test]
@@ -276,7 +310,10 @@ mod tests {
     fn system_string_and_blocks() {
         let a = conv(json!({"system": "be brief", "messages": []}), false);
         assert_eq!(a, [json!({"role": "system", "content": "be brief"})]);
-        let b = conv(json!({"system": [{"type":"text","text":"a"},{"type":"x"},{"type":"text","text":"b"}], "messages": []}), false);
+        let b = conv(
+            json!({"system": [{"type":"text","text":"a"},{"type":"x"},{"type":"text","text":"b"}], "messages": []}),
+            false,
+        );
         assert_eq!(b[0]["content"], "a\nb");
     }
 
@@ -291,9 +328,15 @@ mod tests {
                 {"type": "text", "text": "go on"}]}]});
         let out = conv(body, false);
         assert_eq!(out[0]["content"], Value::Null);
-        assert_eq!(out[0]["tool_calls"][0]["function"]["arguments"], r#"{"path": "é.md"}"#);
+        assert_eq!(
+            out[0]["tool_calls"][0]["function"]["arguments"],
+            "{\"path\": \"\\u00e9.md\"}"
+        );
         assert_eq!(out[0]["tool_calls"][1]["id"], "call_1");
-        assert_eq!(out[1], json!({"role": "tool", "tool_call_id": "t1", "content": "x\ny"}));
+        assert_eq!(
+            out[1],
+            json!({"role": "tool", "tool_call_id": "t1", "content": "x\ny"})
+        );
         assert_eq!(out[2], json!({"role": "user", "content": "go on"}));
     }
 
@@ -307,12 +350,18 @@ mod tests {
         ];
         let out = to_chat_tools(&tools);
         assert_eq!(out.len(), 2);
-        assert_eq!(out[1]["function"]["parameters"], json!({"type":"object","properties":{}}));
+        assert_eq!(
+            out[1]["function"]["parameters"],
+            json!({"type":"object","properties":{}})
+        );
     }
 
     #[test]
     fn python_dumps_separators() {
-        assert_eq!(py_json_dumps(&json!({"a": [1, 2], "b": "x"})), r#"{"a": [1, 2], "b": "x"}"#);
-        assert_eq!(py_json_dumps(&json!("😀")), r#""😀""#);
+        assert_eq!(
+            py_json_dumps(&json!({"a": [1, 2], "b": "x"})),
+            r#"{"a": [1, 2], "b": "x"}"#
+        );
+        assert_eq!(py_json_dumps(&json!("😀")), "\"\\ud83d\\ude00\"");
     }
 }

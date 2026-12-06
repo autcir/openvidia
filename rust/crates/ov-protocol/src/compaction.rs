@@ -63,7 +63,10 @@ fn tokens_sum(ms: &[Value]) -> usize {
 
 /// Leading system messages, then the rest.
 pub fn split(messages: &[Value]) -> (&[Value], &[Value]) {
-    let i = messages.iter().take_while(|m| role(m) == Some("system")).count();
+    let i = messages
+        .iter()
+        .take_while(|m| role(m) == Some("system"))
+        .count();
     messages.split_at(i)
 }
 
@@ -89,7 +92,12 @@ fn notice() -> Value {
 
 /// Deterministic fallback: system + first message + as many recent as fit.
 /// The result never exceeds `budget` tokens (unless only the notice fits).
-pub fn trim(system_block: &[Value], rest: &[Value], budget: usize, keep_recent: usize) -> Vec<Value> {
+pub fn trim(
+    system_block: &[Value],
+    rest: &[Value],
+    budget: usize,
+    keep_recent: usize,
+) -> Vec<Value> {
     let notice = notice();
     let notice_t = msg_tokens(&notice);
     let sys_t = tokens_sum(system_block);
@@ -192,7 +200,10 @@ pub fn parse_context_limit(body: &str) -> Option<u64> {
     let mut from = 0;
     while let Some(pos) = body[from..].find(NEEDLE) {
         let start = from + pos + NEEDLE.len();
-        let digits: String = body[start..].chars().take_while(char::is_ascii_digit).collect();
+        let digits: String = body[start..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
         if !digits.is_empty() {
             return digits.parse().ok();
         }
@@ -248,10 +259,16 @@ mod tests {
 
     #[test]
     fn orphan_tool_results_are_dropped_from_the_front_only() {
-        let msgs = vec![m("tool", "r"), m("tool", "r2"), m("user", "q"), m("tool", "kept")];
+        let msgs = vec![
+            m("tool", "r"),
+            m("tool", "r2"),
+            m("user", "q"),
+            m("tool", "kept"),
+        ];
         assert_eq!(orphan_free(&msgs).len(), 2);
         assert_eq!(safe_cut(&msgs, 0), 2);
-        assert_eq!(safe_cut(&msgs, 3), 3);
+        assert_eq!(safe_cut(&msgs, 2), 2);
+        assert_eq!(safe_cut(&msgs, 3), 4);
         assert_eq!(safe_cut(&msgs, 99), 4);
     }
 
@@ -260,7 +277,10 @@ mod tests {
         let sys = vec![m("system", "rules")];
         let mut rest = vec![m("user", "first")];
         for i in 0..40 {
-            rest.push(m(if i % 2 == 0 { "assistant" } else { "user" }, &"w".repeat(200)));
+            rest.push(m(
+                if i % 2 == 0 { "assistant" } else { "user" },
+                &"w".repeat(200),
+            ));
         }
         let out = trim(&sys, &rest, 400, 2);
         assert!(estimate_tokens(&out) <= 400);
@@ -287,7 +307,10 @@ mod tests {
             m("user", "next"),
         ];
         let out = trim(&sys, &rest, 130, 1);
-        let after_notice = out.iter().skip_while(|x| x["content"] != OMITTED_NOTICE).nth(1);
+        let after_notice = out
+            .iter()
+            .skip_while(|x| x["content"] != OMITTED_NOTICE)
+            .nth(1);
         assert_ne!(after_notice.and_then(role), Some("tool"));
     }
 
@@ -301,7 +324,11 @@ mod tests {
 
     #[test]
     fn assemble_drops_oldest_remainder_with_its_tool_results() {
-        let remainder = vec![m("assistant", &"a".repeat(400)), m("tool", &"t".repeat(400)), m("user", "keep")];
+        let remainder = vec![
+            m("assistant", &"a".repeat(400)),
+            m("tool", &"t".repeat(400)),
+            m("user", "keep"),
+        ];
         let tail = vec![m("user", "recent")];
         let out = assemble(&[], "sum", &remainder, &tail, 120);
         assert!(out.iter().all(|x| role(x) != Some("tool")));
@@ -311,8 +338,14 @@ mod tests {
 
     #[test]
     fn context_limit_is_read_from_the_rejection() {
-        assert_eq!(parse_context_limit("This model's maximum context length is 131072 tokens"), Some(131072));
-        assert_eq!(parse_context_limit("maximum context length is x, maximum context length is 8192"), Some(8192));
+        assert_eq!(
+            parse_context_limit("This model's maximum context length is 131072 tokens"),
+            Some(131072)
+        );
+        assert_eq!(
+            parse_context_limit("maximum context length is x, maximum context length is 8192"),
+            Some(8192)
+        );
         assert_eq!(parse_context_limit("nothing"), None);
     }
 
