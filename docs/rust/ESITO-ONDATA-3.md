@@ -15,7 +15,7 @@ l'ondata 2: **nulla è stato compilato né provato** (mandato: niente cargo, Pyt
 - **Punto 1, classi.** `bench_burst_is_classified_without_opening_circuits`: `gemma-3-12b-it` e
   `cosmos-reason2-8b` → non servito, `mistral-large-4-1t-a52b` → rifiutato, `kimi-k3.1-pro` →
   guasto del fornitore; nessuno conta sul circuito (`ov-rotation/tests/engine.rs`). Dei 14 modelli
-  del banco ho scritto solo i quattro nomi reali citati dal piano; **gli altri dieci ID sono segnaposto**,
+  del banco ho scritto solo i quattro nomi reali citati dal piano; **gli altri dieci ID, prima segnaposto, ora vengono da `banco-partenza-2026-12-06.json`**,
   da sostituire con la raffica vera. **Non fatto:** il prober di rete (le 7 prove su NVIDIA), la
   scrittura di `model-validation.json`, la prova viva (1 chiamata per classe) e il tetto di spesa.
 - **Punto 2.** `live.rs`: entra dopo una prova, esce dopo `REMOVE_AFTER = 2` prove di classe

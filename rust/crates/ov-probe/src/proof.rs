@@ -75,15 +75,15 @@ pub(crate) mod tests {
         ("mistralai/mistral-large-4-1t-a52b", 400),
         ("moonshotai/kimi-k3.1-pro", 503),
         ("nvidia/nemotron-3-ultra-550b-a55b", 200),
-        ("nvidia/nemotron-3.5-super-vl", 200),
+        ("nvidia/nemotron-3.5-super-vl-120b-a12b", 200),
         ("thinkingmachines/inkling-2-small", 200),
         ("z-ai/glm-5.3-flash", 200),
-        ("meta/llama-3.1-8b-instruct", 200),
-        ("deepseek/deepseek-v4", 200),
-        ("qwen/qwen3.5-coder", 200),
-        ("minimax/minimax-m2.5", 200),
-        ("openai/gpt-oss-120b", 200),
-        ("microsoft/phi-5", 200),
+        ("stepfun-ai/step-5-preview", 200),
+        ("minimaxai/minimax-m3.1-flash", 200),
+        ("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", 200),
+        ("nvidia/nemotron-3.5-bolt-e4b", 200),
+        ("nvidia/nemotron-3.5-lightning-30b-a3b", 200),
+        ("poolside/laguna-xs-2.1", 200),
     ];
 
     #[test]
@@ -96,7 +96,7 @@ pub(crate) mod tests {
         assert_eq!(class("nvidia/cosmos-reason2-8b"), ProbeClass::NotServed);
         assert_eq!(class("mistralai/mistral-large-4-1t-a52b"), ProbeClass::Rejected);
         assert_eq!(class("moonshotai/kimi-k3.1-pro"), ProbeClass::ProviderFault);
-        assert_eq!(class("microsoft/phi-5"), ProbeClass::Passed);
+        assert_eq!(class("poolside/laguna-xs-2.1"), ProbeClass::Passed);
         let removal = BENCH
             .iter()
             .filter(|(_, s)| class_of_status(*s, None).is_removal_signal())
