@@ -55,7 +55,11 @@ impl LiveCatalog {
             .collect();
         for m in gone {
             self.members.remove(&m);
-            self.events.push(Event { model: m, change: Change::Left, reason: "absent from the API".into() });
+            self.events.push(Event {
+                model: m,
+                change: Change::Left,
+                reason: "absent from the API".into(),
+            });
         }
         for id in api_ids {
             let class = probe(id);
@@ -67,7 +71,11 @@ impl LiveCatalog {
                         self.members.insert(id.clone(), 0);
                     } else {
                         self.members.insert(id.clone(), 0);
-                        self.events.push(Event { model: id.clone(), change: Change::Entered, reason: "probe passed".into() });
+                        self.events.push(Event {
+                            model: id.clone(),
+                            change: Change::Entered,
+                            reason: "probe passed".into(),
+                        });
                     }
                 }
                 c if c.is_removal_signal() => {
@@ -101,8 +109,8 @@ impl LiveCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::proof::tests::BENCH;
     use crate::proof::class_of_status;
+    use crate::proof::tests::BENCH;
     use std::collections::HashMap;
     use std::time::Duration;
 
@@ -118,7 +126,10 @@ mod tests {
         cat.apply_cycle(&api, &mut |m| class_of_status(status[m], None));
         assert_eq!(cat.models().len(), 10);
         assert!(!cat.contains("google/gemma-3-12b-it"));
-        assert!(!cat.contains("moonshotai/kimi-k3.1-pro"), "503 never admits a new model");
+        assert!(
+            !cat.contains("moonshotai/kimi-k3.1-pro"),
+            "503 never admits a new model"
+        );
     }
 
     #[test]
@@ -136,7 +147,13 @@ mod tests {
         state = 200;
         cat.apply_cycle(&api, &mut |_| class_of_status(state, None));
         assert!(cat.contains("a/x"), "comes back on a 200");
-        assert_eq!(cat.events.iter().filter(|e| e.change == Change::Left).count(), 1);
+        assert_eq!(
+            cat.events
+                .iter()
+                .filter(|e| e.change == Change::Left)
+                .count(),
+            1
+        );
         assert!(cat.events.iter().all(|e| !e.reason.is_empty()));
     }
 

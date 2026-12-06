@@ -103,7 +103,14 @@ mod tests {
 
     fn feed(m: &mut Measure, model: &str, ttft: f64, n: usize) {
         for _ in 0..n {
-            m.record(model, Sample { ttft_s: Some(ttft), error: false, rate_limited: false });
+            m.record(
+                model,
+                Sample {
+                    ttft_s: Some(ttft),
+                    error: false,
+                    rate_limited: false,
+                },
+            );
         }
     }
 
@@ -127,7 +134,11 @@ mod tests {
         let mut m = Measure::new();
         feed(&mut m, "slow/x", 3.0, MIN_SAMPLES - 1);
         feed(&mut m, "fast/y", 1.0, MIN_SAMPLES - 1);
-        assert_eq!(m.order_equivalent(&pair()), ["slow/x", "fast/y"], "given order kept");
+        assert_eq!(
+            m.order_equivalent(&pair()),
+            ["slow/x", "fast/y"],
+            "given order kept"
+        );
         feed(&mut m, "fast/y", 1.0, 1);
         assert_eq!(m.order_equivalent(&pair()), ["fast/y", "slow/x"]);
     }
@@ -136,7 +147,11 @@ mod tests {
     fn ring_is_bounded_and_reports_rates() {
         let mut s = Series::default();
         for i in 0..50 {
-            s.push(Sample { ttft_s: Some(i as f64), error: i % 2 == 0, rate_limited: i == 49 });
+            s.push(Sample {
+                ttft_s: Some(i as f64),
+                error: i % 2 == 0,
+                rate_limited: i == 49,
+            });
         }
         assert_eq!(s.len(), WINDOW);
         assert_eq!(s.rate_limited(), 1);

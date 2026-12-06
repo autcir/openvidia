@@ -131,18 +131,23 @@ mod tests {
 
     #[test]
     fn exhausted_reads_both_shapes() {
-        let flat = br#"{"message":"ResourceExhausted: Worker local total request limit reached (32/32)"}"#;
+        let flat =
+            br#"{"message":"ResourceExhausted: Worker local total request limit reached (32/32)"}"#;
         let nested = br#"{"error":{"message":"ResourceExhausted: x (48/48)"}}"#;
         assert!(is_resource_exhausted(Some(flat)));
         assert!(is_resource_exhausted(Some(nested)));
-        assert!(!is_resource_exhausted(Some(br#"{"message":"Too many requests"}"#)));
+        assert!(!is_resource_exhausted(Some(
+            br#"{"message":"Too many requests"}"#
+        )));
         assert!(!is_resource_exhausted(None));
     }
 
     #[test]
     fn exhausted_falls_back_to_text_for_non_objects() {
         assert!(is_resource_exhausted(Some(b"not json: ResourceExhausted")));
-        assert!(!is_resource_exhausted(Some(b"not json: request limit reached")));
+        assert!(!is_resource_exhausted(Some(
+            b"not json: request limit reached"
+        )));
         assert!(is_resource_exhausted(Some(br#"["ResourceExhausted"]"#)));
         assert!(!is_resource_exhausted(Some(b"null")));
     }
