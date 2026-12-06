@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(out[0]["content"], Value::Null);
         assert_eq!(
             out[0]["tool_calls"][0]["function"]["arguments"],
-            r#"{"path": "é.md"}"#
+            "{\"path\": \"\\u00e9.md\"}"
         );
         assert_eq!(out[0]["tool_calls"][1]["id"], "call_1");
         assert_eq!(
@@ -362,6 +362,6 @@ mod tests {
             py_json_dumps(&json!({"a": [1, 2], "b": "x"})),
             r#"{"a": [1, 2], "b": "x"}"#
         );
-        assert_eq!(py_json_dumps(&json!("😀")), r#""😀""#);
+        assert_eq!(py_json_dumps(&json!("😀")), "\"\\ud83d\\ude00\"");
     }
 }

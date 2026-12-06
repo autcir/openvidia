@@ -26,14 +26,19 @@ pub struct BenchRow {
 /// too few tasks, or a pass rate below `min_pass`, are left out.
 pub fn propose(rows: &[BenchRow], min_pass: f64) -> Value {
     let mut by_kind: BTreeMap<&str, Vec<&BenchRow>> = BTreeMap::new();
-    for r in rows.iter().filter(|r| r.tasks >= MIN_TASKS && r.pass_rate >= min_pass) {
+    for r in rows
+        .iter()
+        .filter(|r| r.tasks >= MIN_TASKS && r.pass_rate >= min_pass)
+    {
         by_kind.entry(r.tipo.as_str()).or_default().push(r);
     }
     let routes: Vec<Value> = by_kind
         .into_iter()
         .map(|(tipo, mut v)| {
             v.sort_by(|a, b| {
-                b.pass_rate.total_cmp(&a.pass_rate).then(a.median_s.total_cmp(&b.median_s))
+                b.pass_rate
+                    .total_cmp(&a.pass_rate)
+                    .then(a.median_s.total_cmp(&b.median_s))
             });
             json!({"tipo": tipo, "modelli": v.iter().map(|r| r.model.clone()).collect::<Vec<_>>()})
         })
@@ -46,7 +51,13 @@ mod tests {
     use super::*;
 
     fn row(model: &str, tipo: &str, tasks: u32, pass: f64, t: f64) -> BenchRow {
-        BenchRow { model: model.into(), tipo: tipo.into(), tasks, pass_rate: pass, median_s: t }
+        BenchRow {
+            model: model.into(),
+            tipo: tipo.into(),
+            tasks,
+            pass_rate: pass,
+            median_s: t,
+        }
     }
 
     #[test]
@@ -60,7 +71,10 @@ mod tests {
             row("f", "veloce", 4, 0.7, 2.0),
         ];
         let p = propose(&rows, 0.5);
-        assert_eq!(p["routes"][0], json!({"tipo": "codice", "modelli": ["b", "c", "a"]}));
+        assert_eq!(
+            p["routes"][0],
+            json!({"tipo": "codice", "modelli": ["b", "c", "a"]})
+        );
         assert_eq!(p["routes"][1], json!({"tipo": "veloce", "modelli": ["f"]}));
         assert_eq!(p["da_applicare_da_un_umano"], true);
     }

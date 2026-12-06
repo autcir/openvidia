@@ -7,5 +7,5 @@
 
 pub mod live;
 pub mod measure;
-pub mod proposal;
 pub mod proof;
+pub mod proposal;
