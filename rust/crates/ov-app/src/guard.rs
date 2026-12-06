@@ -126,16 +126,31 @@ impl Guard {
     }
 }
 
+/// The parts of a request the guard looks at, copied so nothing borrowed from
+/// the request is held across an `.await` (a `Request` is `Send` but not `Sync`).
+struct Seen {
+    path: String,
+    origin: Option<String>,
+    host: Option<String>,
+    token: Option<String>,
+    query: Option<String>,
+}
+
+fn seen(req: &Request) -> Seen {
+    let h = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    Seen {
+        path: req.uri().path().to_string(),
+        origin: h("origin"),
+        host: h("host"),
+        token: h(TOKEN_HEADER),
+        query: req.uri().query().map(str::to_string),
+    }
+}
+
 /// axum middleware: `from_fn_with_state(guard, guard_middleware)`.
 pub async fn guard_middleware(State(guard): State<Guard>, req: Request, next: Next) -> Response {
-    let h = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
-    let verdict = guard.check(
-        req.uri().path(),
-        h("origin").as_deref(),
-        h("host").as_deref(),
-        h(TOKEN_HEADER).as_deref(),
-        req.uri().query(),
-    );
+    let s = seen(&req);
+    let verdict = guard.check(&s.path, s.origin.as_deref(), s.host.as_deref(), s.token.as_deref(), s.query.as_deref());
     match verdict {
         Ok(()) => next.run(req).await,
         Err(d) => {
