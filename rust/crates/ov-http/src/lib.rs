@@ -2,3 +2,5 @@
 //! and `provider_fallback`. Pure Rust: no Python bridge (see `docs/rust/ESITO-ONDATA-2.md`).
 
 #![forbid(unsafe_code)]
+
+pub mod upstream_utils;
