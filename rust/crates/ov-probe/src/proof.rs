@@ -89,12 +89,19 @@ pub(crate) mod tests {
     #[test]
     fn bench_burst_is_classified_without_opening_circuits() {
         let class = |m: &str| {
-            let s = BENCH.iter().find(|(id, _)| *id == m).map(|(_, s)| *s).unwrap_or(0);
+            let s = BENCH
+                .iter()
+                .find(|(id, _)| *id == m)
+                .map(|(_, s)| *s)
+                .unwrap_or(0);
             class_of_status(s, None)
         };
         assert_eq!(class("google/gemma-3-12b-it"), ProbeClass::NotServed);
         assert_eq!(class("nvidia/cosmos-reason2-8b"), ProbeClass::NotServed);
-        assert_eq!(class("mistralai/mistral-large-4-1t-a52b"), ProbeClass::Rejected);
+        assert_eq!(
+            class("mistralai/mistral-large-4-1t-a52b"),
+            ProbeClass::Rejected
+        );
         assert_eq!(class("moonshotai/kimi-k3.1-pro"), ProbeClass::ProviderFault);
         assert_eq!(class("poolside/laguna-xs-2.1"), ProbeClass::Passed);
         let removal = BENCH
@@ -106,7 +113,10 @@ pub(crate) mod tests {
 
     #[test]
     fn proof_expires_after_six_hours() {
-        let p = Proof { checked_at: 1000, ..Proof::default() };
+        let p = Proof {
+            checked_at: 1000,
+            ..Proof::default()
+        };
         assert!(!p.expired(1000 + PROOF_TTL_SECS - 1));
         assert!(p.expired(1000 + PROOF_TTL_SECS));
     }

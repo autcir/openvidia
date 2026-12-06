@@ -30,3 +30,29 @@ Questa ondata è **molto parziale**: non c'è ancora un proxy che gira.
 
 `axum 0.8` (senza feature di default: `json`, `tokio`, `http1`), `tower 0.5` (`util`, solo prove), `subtle`, `sha2`, `http-body-util` (prove). **`tower-http` e `clap`, `rust-embed`, `toml_edit`, `dirs`, `tracing` non sono ancora usate.** `tower-http` sarebbe la 0.6.11 (nella cache locale), non la 0.7 del piano.
 `Cargo.lock` da rigenerare su soliso.
+
+## Seguito: il proxy ora è un binario (non compilato)
+
+`ov-app` contiene adesso un percorso completo, scritto ma mai compilato né provato:
+
+| Modulo | Cosa fa |
+| --- | --- |
+| `config.rs` | cartelle, `keys.json`, token di controllo 0600, endpoint, modello attivo, HTTP/2 e proxy in uscita; stessi file del Python |
+| `pool.rs` | pool di chiavi nativo (cooldown, finestra RPM, tetto adattivo, pausa d'account, circuito del modello). **Non è `ov-state`**: quello è un'estensione PyO3 e non si collega a un binario. Mancano Redis, buffer dei log del Python e storico per chiave |
+| `upstream.rs` | un invio reqwest per chiave (`Sender`), flusso chat che conferma solo eventi completi |
+| `forward.rs` | endpoint (`EndpointBreaker`) → rotazione (`rotation_phase`) → ripiego fornitori; messaggi d'errore come in Python |
+| `proxy.rs`, `route.rs` | `/health`, `/ready`, `/v1/models`, `/v1/*`, `/ops/*`, cache embedding, rotte da `instradamento.json` |
+| `shims.rs` | `/v1/messages` e `/v1/responses`, in flusso e no, con keepalive durante l'attesa |
+| `webui.rs` | pannello (file statici incorporati) e le rotte `/api/*` che non servono opzioni modello né prober |
+| `logbuf.rs`, `app.rs`, `main.rs` | log con mascheratura, assemblaggio, comando `openvidia-rs foreground|serve [--port N]` |
+
+### Scelte e lacune dichiarate
+
+- **Niente cambio di modello automatico.** `get_fallback_model` sta in `ov-failover` (PyO3): un circuito aperto risponde 503 con `Retry-After`, come `fallback=off` del Python. Il cambio verso un modello pari o più forte va portato in un crate puro.
+- **Niente compattazione** nel percorso della richiesta, **niente** `model_options.json` (interruttore del pensiero): `/api/thinking`, `/api/reasoning-effort`, `/api/fallback` rispondono col valore di default, i POST dicono «not available in this build».
+- **`/api/test-model`** e i controlli di strumenti non ci sono: serve il prober di rete.
+- **Visione:** `AppState.vision` è un insieme vuoto; finché una prova non lo riempie, `messages` toglie le immagini come oggi.
+- **Rotte per tipo:** `x-openvidia-route: tipo:difficoltà:durata` e `x-openvidia-agent` sono una **mia ipotesi** su come un client dichiara il lavoro, e `instradamento.json` è letto dalla cartella di configurazione. Da confermare.
+- `setup` e `run` non esistono nel binario; il binario non apre il browser.
+- `rerank` e visione sul chat restano senza rotta (percorsi ospitati non verificati).
+- `tower-http` e `rust-embed` non servono: i file del pannello entrano con `include_bytes!`.

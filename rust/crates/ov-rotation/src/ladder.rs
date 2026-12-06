@@ -33,7 +33,8 @@ impl CeilingLadder {
     pub fn on_429(&mut self, key: &str, model: &str) {
         let cur = self.ceiling(key, model);
         let next = ((cur as f64 * ADAPTIVE_429_FACTOR) as i64).max(ADAPTIVE_FLOOR_RPM);
-        self.max_rpm.insert((key.to_string(), model.to_string()), next);
+        self.max_rpm
+            .insert((key.to_string(), model.to_string()), next);
     }
 
     pub fn on_success(&mut self, key: &str, model: &str) {

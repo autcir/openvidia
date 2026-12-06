@@ -92,7 +92,10 @@ pub fn load_provider_configs_from_env(config_dir: &Path) -> Vec<ProviderConfig> 
 }
 
 /// Port of `rewrite_payload`: map the requested model onto the provider's own id.
-pub fn rewrite_payload(payload: &Map<String, Value>, provider: &ProviderConfig) -> Map<String, Value> {
+pub fn rewrite_payload(
+    payload: &Map<String, Value>,
+    provider: &ProviderConfig,
+) -> Map<String, Value> {
     let mut copied = payload.clone();
     let mapped = match copied.get("model") {
         Some(Value::String(m)) if provider.models_map.contains_key(m) => {
@@ -123,7 +126,10 @@ pub async fn try_fallback(
         .header("Content-Type", "application/json")
         .body(body)
         .send();
-    let resp = tokio::time::timeout(PROVIDER_TIMEOUT, send).await.ok()?.ok()?;
+    let resp = tokio::time::timeout(PROVIDER_TIMEOUT, send)
+        .await
+        .ok()?
+        .ok()?;
     resp.status().is_success().then_some(resp)
 }
 
@@ -141,7 +147,12 @@ mod tests {
 
     #[test]
     fn debug_never_shows_the_key() {
-        let p = ProviderConfig::new("b", "https://x/v1", "sk-supersecretkeyvalue1234", Map::new());
+        let p = ProviderConfig::new(
+            "b",
+            "https://x/v1",
+            "sk-supersecretkeyvalue1234",
+            Map::new(),
+        );
         let text = format!("{p:?}");
         assert!(!text.contains("supersecret"));
         assert!(text.contains("sk-su…1234"));
@@ -150,11 +161,20 @@ mod tests {
     #[test]
     fn rewrite_uses_map_then_first_value() {
         let p = ProviderConfig::new("b", "https://x", "k", obj(json!({"a":"A","b":"B"})));
-        assert_eq!(rewrite_payload(&obj(json!({"model":"b"})), &p)["model"], "B");
-        assert_eq!(rewrite_payload(&obj(json!({"model":"z"})), &p)["model"], "A");
+        assert_eq!(
+            rewrite_payload(&obj(json!({"model":"b"})), &p)["model"],
+            "B"
+        );
+        assert_eq!(
+            rewrite_payload(&obj(json!({"model":"z"})), &p)["model"],
+            "A"
+        );
         assert_eq!(rewrite_payload(&obj(json!({"model":7})), &p)["model"], "A");
         let empty = ProviderConfig::new("b", "https://x", "k", Map::new());
-        assert_eq!(rewrite_payload(&obj(json!({"model":"z"})), &empty)["model"], "z");
+        assert_eq!(
+            rewrite_payload(&obj(json!({"model":"z"})), &empty)["model"],
+            "z"
+        );
     }
 
     #[test]

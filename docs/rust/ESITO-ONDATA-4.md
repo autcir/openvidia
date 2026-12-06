@@ -26,3 +26,13 @@ Ramo `lavoro/rust-ondata-4`, creato da `lavoro/rust-ondata-3` (PR #26). **Niente
 - Il contesto per la compattazione si legge ancora dalla funzione `resolve_budget`, non dalla prova: quel collegamento è dell'ondata 5.
 
 Librerie: nessuna nuova. `Cargo.lock` da rigenerare su soliso.
+
+## Seguito (stesso giorno, sul ramo dell'ondata 5)
+
+Aggiunti in `ov-protocol`, sempre non compilati:
+
+- `anthropic.rs`: richiesta → chat (compreso `tool_choice`, `stop_sequences`, visione), risposta chat → Messages, traduttore del flusso (blocchi da 0, terminatore unico, uso reale).
+- `responses.rs`: `input` → messaggi, strumenti piatti e annidati, `tool_choice`, `max_output_tokens`, `text.format`, sforzo di ragionamento, risposta non in flusso, traduttore del flusso (`response.created`, `in_progress`, elementi, `completed` con uso finale, `failed`).
+- `sanitize.rs`: `_sanitize_chat_messages`, con le immagini conservate solo se serve la visione.
+
+Ancora non portata: la compattazione di rete e il suo uso nel percorso della richiesta.

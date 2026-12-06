@@ -17,7 +17,10 @@ pub fn embedding_key(model: &str, inputs: &Value) -> String {
         Value::String(s) => format!("{model}{SEP}{s}"),
         other => format!("{model}{SEP}{}", py_json_dumps(other)),
     };
-    Sha256::digest(raw.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(raw.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[derive(Debug)]
@@ -31,7 +34,13 @@ pub struct EmbeddingCache {
 
 impl EmbeddingCache {
     pub fn new(max_entries: usize, ttl: Duration) -> Self {
-        Self { max_entries, ttl, entries: HashMap::new(), hits: 0, misses: 0 }
+        Self {
+            max_entries,
+            ttl,
+            entries: HashMap::new(),
+            hits: 0,
+            misses: 0,
+        }
     }
 
     pub fn get(&mut self, model: &str, inputs: &Value) -> Option<Vec<u8>> {
@@ -55,14 +64,18 @@ impl EmbeddingCache {
 
     pub fn set(&mut self, model: &str, inputs: &Value, body: Vec<u8>) {
         if self.entries.len() >= self.max_entries {
-            let mut by_age: Vec<(String, Instant)> =
-                self.entries.iter().map(|(k, (t, _))| (k.clone(), *t)).collect();
+            let mut by_age: Vec<(String, Instant)> = self
+                .entries
+                .iter()
+                .map(|(k, (t, _))| (k.clone(), *t))
+                .collect();
             by_age.sort_by_key(|(_, t)| *t);
             for (k, _) in by_age.into_iter().take((self.max_entries / 10).max(1)) {
                 self.entries.remove(&k);
             }
         }
-        self.entries.insert(embedding_key(model, inputs), (Instant::now(), body));
+        self.entries
+            .insert(embedding_key(model, inputs), (Instant::now(), body));
     }
 
     pub fn clear(&mut self) {
@@ -91,9 +104,15 @@ mod tests {
         assert_eq!(a.len(), 64);
         assert_eq!(a, embedding_key("m", &json!(["x", "y"])));
         assert_ne!(a, embedding_key("m", &json!(["y", "x"])));
-        assert_ne!(embedding_key("m", &json!("x")), embedding_key("n", &json!("x")));
+        assert_ne!(
+            embedding_key("m", &json!("x")),
+            embedding_key("n", &json!("x"))
+        );
         // A string input and a one-item list differ: the list is serialized as JSON.
-        assert_ne!(embedding_key("m", &json!("x")), embedding_key("m", &json!(["x"])));
+        assert_ne!(
+            embedding_key("m", &json!("x")),
+            embedding_key("m", &json!(["x"]))
+        );
     }
 
     #[tokio::test(start_paused = true)]
