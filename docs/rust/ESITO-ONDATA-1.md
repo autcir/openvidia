@@ -94,7 +94,8 @@ behavior     189/189 recorded cases match
 ## Size
 
 `src/*.rs` = 3302 righe (prove comprese) contro 1202 righe Python: 2.75×, sotto il tetto
-3×+50. Il controllo `size` del gate è verde.
+3×+50 del piano (misurato a mano: il `gate` 2.0.2 non riporta un controllo `size` tra quelli
+elencati nell'esito JSON).
 
 ## Lacune e cosa serve per chiudere
 
