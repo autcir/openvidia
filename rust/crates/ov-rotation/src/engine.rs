@@ -1,0 +1,361 @@
+//! The bounded rotation phase of `responses_shim._rotation_phase`, over two traits
+//! (`KeyPool`, `Sender`) so it runs with no network and no Python state.
+//!
+//! Intended differences from the Python, each to be pinned by a recorded case:
+//! - a read timeout stops the whole phase (the Python comment says so, but its
+//!   `break` only left the candidate loop and the next pass resent the request);
+//! - 404 and request rejections do not score the model circuit (see `taxonomy`);
+//! - a successful 529 retry re-takes the in-flight claim the failed attempt released.
+
+use std::collections::HashSet;
+use std::time::Duration;
+
+use ov_http::upstream_utils::{is_queue_timeout, is_resource_exhausted};
+use tokio::time::{Instant, sleep};
+
+use crate::taxonomy::{
+    FailureClass, GATEWAY_TIMEOUTS, MAX_EXHAUSTED_WAITS, MAX_NETWORK_ERRORS, classify,
+};
+
+pub const PASSES: usize = 3;
+pub const PASS_PAUSE: Duration = Duration::from_secs(1);
+pub const NETWORK_PAUSE: Duration = Duration::from_millis(500);
+pub const EXHAUSTED_PAUSE: Duration = Duration::from_millis(800);
+
+/// What one send produced.
+#[derive(Debug)]
+pub enum SendResult<R> {
+    /// HTTP 200; the caller keeps the in-flight claim until the body ends.
+    Success(R),
+    Failure {
+        status: u16,
+        body: Vec<u8>,
+        retry_after: Option<String>,
+    },
+    /// No first byte before the read timeout.
+    ReadTimeout,
+    /// Connect timeout or connect error.
+    Connect(String),
+    Other(String),
+}
+
+pub trait Sender {
+    type Resp;
+    fn send(
+        &self,
+        key: &str,
+        idx: usize,
+        timeout: Duration,
+    ) -> impl std::future::Future<Output = SendResult<Self::Resp>>;
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ModelResult {
+    pub ok: bool,
+    pub status: u16,
+    pub ttft: Option<f64>,
+    pub too_slow: bool,
+}
+
+/// The slice of `ProxyState` the phase needs. Implementations use interior mutability.
+pub trait KeyPool {
+    fn candidates(&self, model: &str) -> Vec<(usize, String)>;
+    fn is_pool_throttled(&self) -> bool;
+    fn key_can_send_rpm(&self, key: &str) -> bool;
+    fn is_key_on_cooldown(&self, key: &str) -> bool;
+    fn record_request(&self, key: &str);
+    fn begin_in_flight(&self, key: &str);
+    fn end_in_flight(&self, key: &str);
+    fn record_model_result(&self, model: &str, r: ModelResult);
+    fn record_key_model_result(&self, key: &str, model: &str, ok: bool, ttft: Option<f64>);
+    fn mark_key_failed(
+        &self,
+        key: &str,
+        status: Option<u16>,
+        body: Option<&str>,
+        retry_after: Option<&str>,
+    );
+    fn record_key_exhausted(&self, key: &str);
+    /// A deterministic rejection that may state the model's real context window.
+    fn note_deterministic(&self, model: &str, body: &str) -> Option<u64>;
+    fn log(&self, line: &str);
+}
+
+#[derive(Clone, Debug)]
+pub struct PhaseConfig {
+    pub max_attempts: usize,
+    pub read_timeout: Duration,
+    /// First attempt only: detect dead models quickly.
+    pub probe_timeout: Option<Duration>,
+    pub max_529_retries: u32,
+    pub backoff_529: Duration,
+}
+
+/// Last upstream outcome, for answering with what the provider said.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Outcome {
+    pub status: Option<u16>,
+    pub body: String,
+    pub class: Option<FailureClassTag>,
+}
+
+/// Mirror of the Python outcome flags.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailureClassTag {
+    Deterministic,
+    Exhausted,
+    QueueTimeout,
+}
+
+#[derive(Debug)]
+pub struct PhaseResult<R> {
+    /// `(response, key, index)` on success.
+    pub resp: Option<(R, String, usize)>,
+    pub outcome: Outcome,
+}
+
+fn lossy(body: &[u8]) -> String {
+    String::from_utf8_lossy(body).chars().take(500).collect()
+}
+
+pub async fn rotation_phase<P: KeyPool, S: Sender>(
+    pool: &P,
+    sender: &S,
+    model: &str,
+    eligible: &HashSet<String>,
+    cfg: &PhaseConfig,
+    log_tag: &str,
+) -> PhaseResult<S::Resp> {
+    let mut attempts = 0usize;
+    let mut exhausted_waits = 0u32;
+    let mut network_errors = 0u32;
+    let mut outcome = Outcome::default();
+    macro_rules! stop {
+        () => {
+            return PhaseResult {
+                resp: None,
+                outcome,
+            }
+        };
+    }
+    'passes: for pass in 0..PASSES {
+        if pass > 0 {
+            sleep(PASS_PAUSE).await;
+        }
+        for (idx, key) in pool.candidates(model) {
+            if !eligible.contains(&key) {
+                continue;
+            }
+            if attempts >= cfg.max_attempts {
+                stop!();
+            }
+            if pool.is_pool_throttled() {
+                outcome = Outcome {
+                    status: Some(429),
+                    body: "account-wide rate limit".into(),
+                    class: None,
+                };
+                stop!();
+            }
+            if !pool.key_can_send_rpm(&key) || pool.is_key_on_cooldown(&key) {
+                continue;
+            }
+            attempts += 1;
+            pool.record_request(&key);
+            pool.begin_in_flight(&key);
+            let t0 = Instant::now();
+            let timeout = match cfg.probe_timeout {
+                Some(p) if attempts == 1 => p,
+                _ => cfg.read_timeout,
+            };
+            let res = sender.send(&key, idx, timeout).await;
+            let (mut status, mut body_bytes, mut retry_after) = match res {
+                SendResult::Success(resp) => {
+                    let ttft = t0.elapsed().as_secs_f64();
+                    pool.record_model_result(
+                        model,
+                        ModelResult {
+                            ok: true,
+                            ttft: Some(ttft),
+                            ..ModelResult::default()
+                        },
+                    );
+                    pool.record_key_model_result(&key, model, true, Some(ttft));
+                    return PhaseResult {
+                        resp: Some((resp, key, idx)),
+                        outcome,
+                    };
+                }
+                SendResult::ReadTimeout => {
+                    pool.log(&format!(
+                        "  {log_tag}: key[{idx}] no first byte in {:.0}s — model too slow, not a key fault",
+                        timeout.as_secs_f64()
+                    ));
+                    pool.record_model_result(
+                        model,
+                        ModelResult {
+                            too_slow: true,
+                            ..ModelResult::default()
+                        },
+                    );
+                    pool.record_key_model_result(&key, model, false, None);
+                    pool.end_in_flight(&key);
+                    outcome = Outcome {
+                        status: Some(504),
+                        body: "model produced no first byte".into(),
+                        class: None,
+                    };
+                    break 'passes;
+                }
+                SendResult::Connect(msg) => {
+                    network_errors += 1;
+                    pool.log(&format!("  {log_tag}: key[{idx}] {msg} (network — not a key fault)"));
+                    pool.end_in_flight(&key);
+                    if network_errors >= MAX_NETWORK_ERRORS {
+                        pool.log(&format!(
+                            "  {log_tag}: {network_errors} consecutive network errors — network appears down, stopping rotation"
+                        ));
+                        outcome = Outcome {
+                            status: Some(503),
+                            body: "network unreachable".into(),
+                            class: None,
+                        };
+                        stop!();
+                    }
+                    sleep(NETWORK_PAUSE).await;
+                    outcome = Outcome {
+                        status: None,
+                        body: msg,
+                        class: None,
+                    };
+                    continue;
+                }
+                SendResult::Other(msg) => {
+                    pool.log(&format!("  {log_tag}: key[{idx}] {msg} (rotating)"));
+                    pool.end_in_flight(&key);
+                    pool.mark_key_failed(&key, None, None, None);
+                    outcome = Outcome {
+                        status: None,
+                        body: msg,
+                        class: None,
+                    };
+                    continue;
+                }
+                SendResult::Failure {
+                    status,
+                    body,
+                    retry_after,
+                } => {
+                    pool.end_in_flight(&key);
+                    (status, body, retry_after)
+                }
+            };
+            pool.log(&format!("  {log_tag}: key[{idx}] HTTP {status}"));
+            let mut class = classify(status, Some(&body_bytes));
+            if class == FailureClass::QueueTimeout {
+                pool.record_model_result(model, ModelResult { status, ..ModelResult::default() });
+                outcome = Outcome {
+                    status: Some(503),
+                    body: lossy(&body_bytes),
+                    class: Some(FailureClassTag::QueueTimeout),
+                };
+                stop!();
+            }
+            if class.counts_against_model() {
+                pool.record_model_result(model, ModelResult { status, ..ModelResult::default() });
+                pool.record_key_model_result(&key, model, false, None);
+            }
+            outcome = Outcome {
+                status: Some(status),
+                body: lossy(&body_bytes),
+                class: (class == FailureClass::WorkerExhausted).then_some(FailureClassTag::Exhausted),
+            };
+
+            if class == FailureClass::Overloaded {
+                let mut left_529 = false;
+                for retry in 1..=cfg.max_529_retries {
+                    pool.log(&format!(
+                        "  {log_tag}: key[{idx}] HTTP 529 overload — pausing {:.1}s (retry {retry}/{})",
+                        cfg.backoff_529.as_secs_f64(),
+                        cfg.max_529_retries
+                    ));
+                    sleep(cfg.backoff_529).await;
+                    match sender.send(&key, idx, timeout).await {
+                        SendResult::Success(resp) => {
+                            let ttft = t0.elapsed().as_secs_f64();
+                            pool.record_model_result(
+                                model,
+                                ModelResult { ok: true, ttft: Some(ttft), ..ModelResult::default() },
+                            );
+                            pool.record_key_model_result(&key, model, true, Some(ttft));
+                            pool.begin_in_flight(&key);
+                            return PhaseResult { resp: Some((resp, key, idx)), outcome };
+                        }
+                        SendResult::Failure { status: s, body: b, retry_after: r } => {
+                            status = s;
+                            body_bytes = b;
+                            retry_after = r;
+                            if s != 529 {
+                                left_529 = true;
+                                break;
+                            }
+                        }
+                        _ => break,
+                    }
+                }
+                if !left_529 && status == 529 {
+                    pool.log(&format!("  {log_tag}: key[{idx}] HTTP 529 overload retries exhausted"));
+                    continue;
+                }
+                class = classify(status, Some(&body_bytes));
+                outcome.status = Some(status);
+                outcome.body = lossy(&body_bytes);
+            }
+
+            if class.is_deterministic() {
+                pool.log(&format!("  {log_tag}: HTTP {status} is a request error — not rotating"));
+                outcome = Outcome {
+                    status: Some(status),
+                    body: lossy(&body_bytes),
+                    class: Some(FailureClassTag::Deterministic),
+                };
+                if !outcome.body.is_empty() {
+                    if let Some(n) = pool.note_deterministic(model, &outcome.body) {
+                        pool.log(&format!("⧉ learned {model} context window = {n} tokens"));
+                    }
+                }
+                stop!();
+            }
+
+            let exhausted = matches!(status, 429 | 503)
+                && is_resource_exhausted(Some(&body_bytes))
+                && !is_queue_timeout(Some(&body_bytes));
+            if exhausted {
+                exhausted_waits += 1;
+                if exhausted_waits > MAX_EXHAUSTED_WAITS {
+                    pool.log(&format!("  {log_tag}: upstream workers full — giving up"));
+                    stop!();
+                }
+                attempts -= 1;
+                pool.log(&format!(
+                    "  {log_tag}: key[{idx}] ResourceExhausted (worker full) — pausing 0.8s"
+                ));
+                pool.record_key_exhausted(&key);
+                sleep(EXHAUSTED_PAUSE).await;
+                continue;
+            }
+            if GATEWAY_TIMEOUTS.contains(&status) {
+                pool.log(&format!("  {log_tag}: HTTP {status} gateway failure"));
+                continue;
+            }
+            let text = lossy(&body_bytes);
+            pool.mark_key_failed(
+                &key,
+                Some(status),
+                (!text.is_empty()).then_some(text.as_str()),
+                retry_after.as_deref(),
+            );
+        }
+    }
+    stop!()
+}

@@ -7,6 +7,7 @@ members = [
     "crates/ov-catalog",
     "crates/ov-state",
     "crates/ov-http",
+    "crates/ov-rotation",
 ]
 
 [workspace.package]
