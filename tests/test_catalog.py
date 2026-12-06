@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from openvidia.catalog import SOURCE, BuildCatalog, enrich_models, parse_build_metadata
+from openvidia.catalog import SOURCE, BuildCatalog, parse_build_metadata
 
 FIXTURE = Path(__file__).parent / "fixtures/nvidia-build-latest.html"
 MISTRAL = "mistralai/mistral-large-4-1t-a52b"
@@ -108,18 +108,23 @@ async def test_failure_does_not_hide_existing_api_models(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_default_cache_is_scoped_to_client_and_config(isolated_config_dir):
+async def test_cache_is_scoped_to_its_path_and_reused_from_disk(isolated_config_dir):
+    # The old module-global ``enrich_models`` cache keyed by client is gone. Two
+    # ``BuildCatalog`` instances on the same path each load from disk and do not
+    # share an async lock, so the second one reuses the file without a refetch.
     seen = []
 
     def respond(request):
         seen.append(request)
         return httpx.Response(200, text=FIXTURE.read_text())
 
+    path = isolated_config_dir / "build-catalog.json"
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as first:
-        await enrich_models(first, [{"id": MISTRAL}])
+        await BuildCatalog(path).enrich(first, [{"id": MISTRAL}])
+    assert len(seen) == 2  # listing + detail on the first, cold cache
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as second:
-        enriched, _info = await enrich_models(second, [{"id": MISTRAL}])
-    assert len(seen) == 2  # listing + detail; second client loads disk, no shared async lock
+        enriched, _info = await BuildCatalog(path).enrich(second, [{"id": MISTRAL}])
+    assert len(seen) == 2  # second instance loads the cached file, no new fetch
     assert "catalog" in enriched[0]
 
 
