@@ -5,11 +5,21 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Front door pieces: loopback listeners, control-plane guard, routing file reader, embedding cache"
+description = "Front door: listeners, guard, rotation glue, shims, dashboard and CLI"
+
+[[bin]]
+name = "openvidia-rs"
+path = "src/main.rs"
 
 [dependencies]
+ov-http = { path = "../ov-http" }
+ov-probe = { path = "../ov-probe" }
 ov-protocol = { path = "../ov-protocol" }
+ov-rotation = { path = "../ov-rotation" }
 axum = { workspace = true }
+bytes = { workspace = true }
+futures-util = { workspace = true }
+reqwest = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 subtle = { workspace = true }
@@ -20,6 +30,7 @@ tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true }
 http-body-util = { workspace = true }
 tempfile = { workspace = true }
+wiremock = { workspace = true }
 
 [lints.clippy]
 unwrap_used = "deny"

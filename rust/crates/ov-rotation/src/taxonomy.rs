@@ -82,7 +82,11 @@ pub fn detail_from_body(body: &str) -> String {
     };
     let mut detail = text("detail").or(text("message")).or(text("title"));
     if let Some(serde_json::Value::Object(e)) = parsed.get("error") {
-        if let Some(m) = e.get("message").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+        if let Some(m) = e
+            .get("message")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+        {
             detail = Some(m);
         }
     }
@@ -102,7 +106,10 @@ mod tests {
         assert_eq!(classify(404, None), FailureClass::NotServed);
         assert_eq!(classify(400, None), FailureClass::RequestRejected);
         assert_eq!(classify(422, None), FailureClass::RequestRejected);
-        assert_eq!(classify(503, Some(b"upstream down")), FailureClass::ProviderFault);
+        assert_eq!(
+            classify(503, Some(b"upstream down")),
+            FailureClass::ProviderFault
+        );
         assert!(!classify(404, None).counts_against_model());
         assert!(!classify(400, None).counts_against_model());
         assert!(classify(503, None).counts_against_model());
@@ -125,7 +132,10 @@ mod tests {
 
     #[test]
     fn detail_prefers_nested_error_message() {
-        assert_eq!(detail_from_body(r#"{"detail":"a","error":{"message":"b"}}"#), "b");
+        assert_eq!(
+            detail_from_body(r#"{"detail":"a","error":{"message":"b"}}"#),
+            "b"
+        );
         assert_eq!(detail_from_body(r#"{"title":" t "}"#), "t");
         assert_eq!(detail_from_body("plain"), "plain");
         assert_eq!(detail_from_body("  "), "");

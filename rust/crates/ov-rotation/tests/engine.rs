@@ -63,12 +63,20 @@ struct Script(Mutex<VecDeque<SendResult<&'static str>>>);
 impl Sender for Script {
     type Resp = &'static str;
     async fn send(&self, _k: &str, _i: usize, _t: Duration) -> SendResult<&'static str> {
-        self.0.lock().unwrap().pop_front().unwrap_or(SendResult::Other("script empty".into()))
+        self.0
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(SendResult::Other("script empty".into()))
     }
 }
 
 fn fail(status: u16, body: &str) -> SendResult<&'static str> {
-    SendResult::Failure { status, body: body.as_bytes().to_vec(), retry_after: None }
+    SendResult::Failure {
+        status,
+        body: body.as_bytes().to_vec(),
+        retry_after: None,
+    }
 }
 
 fn cfg() -> PhaseConfig {
@@ -82,7 +90,10 @@ fn cfg() -> PhaseConfig {
 }
 
 fn pool(n: usize) -> Pool {
-    Pool { keys: (0..n).map(|i| format!("k{i}")).collect(), ..Pool::default() }
+    Pool {
+        keys: (0..n).map(|i| format!("k{i}")).collect(),
+        ..Pool::default()
+    }
 }
 
 fn eligible(p: &Pool) -> HashSet<String> {
@@ -121,7 +132,10 @@ async fn not_served_and_rejected_do_not_open_the_circuit() {
         assert!(r.resp.is_none());
         assert_eq!(r.outcome.status, Some(status));
         assert_eq!(r.outcome.class, Some(FailureClassTag::Deterministic));
-        assert!(p.model_results.lock().unwrap().is_empty(), "status {status}");
+        assert!(
+            p.model_results.lock().unwrap().is_empty(),
+            "status {status}"
+        );
         assert!(p.failed.lock().unwrap().is_empty());
         assert_eq!(*p.in_flight.lock().unwrap(), 0);
     }
@@ -142,7 +156,11 @@ async fn worker_exhaustion_waits_without_burning_budget_or_key() {
     let p = pool(1);
     let full = r#"{"error":{"message":"ResourceExhausted: Worker local total request limit reached (48/48)"}}"#;
     let started = tokio::time::Instant::now();
-    let r = run(&p, vec![fail(503, full), fail(429, full), SendResult::Success("ok")]).await;
+    let r = run(
+        &p,
+        vec![fail(503, full), fail(429, full), SendResult::Success("ok")],
+    )
+    .await;
     assert!(r.resp.is_some());
     assert!(p.model_results.lock().unwrap().iter().all(|m| m.ok));
     assert!(p.failed.lock().unwrap().is_empty());
@@ -163,7 +181,11 @@ async fn exhaustion_has_its_own_bound() {
 #[tokio::test(start_paused = true)]
 async fn read_timeout_stops_the_phase_without_cooling_keys() {
     let p = pool(3);
-    let r = run(&p, vec![SendResult::ReadTimeout, SendResult::Success("never")]).await;
+    let r = run(
+        &p,
+        vec![SendResult::ReadTimeout, SendResult::Success("never")],
+    )
+    .await;
     assert!(r.resp.is_none());
     assert_eq!(r.outcome.status, Some(504));
     assert!(p.model_results.lock().unwrap()[0].too_slow);
@@ -174,7 +196,9 @@ async fn read_timeout_stops_the_phase_without_cooling_keys() {
 #[tokio::test(start_paused = true)]
 async fn three_network_errors_report_503_and_spare_the_keys() {
     let p = pool(5);
-    let steps = (0..5).map(|_| SendResult::Connect("refused".into())).collect();
+    let steps = (0..5)
+        .map(|_| SendResult::Connect("refused".into()))
+        .collect();
     let r = run(&p, steps).await;
     assert!(r.resp.is_none());
     assert_eq!(r.outcome.status, Some(503));
@@ -183,7 +207,10 @@ async fn three_network_errors_report_503_and_spare_the_keys() {
 
 #[tokio::test(start_paused = true)]
 async fn pool_throttle_stops_before_sending() {
-    let p = Pool { throttled: true, ..pool(3) };
+    let p = Pool {
+        throttled: true,
+        ..pool(3)
+    };
     let r = run(&p, vec![SendResult::Success("never")]).await;
     assert!(r.resp.is_none());
     assert_eq!(r.outcome.status, Some(429));
@@ -201,11 +228,22 @@ async fn attempt_budget_is_bounded() {
 #[tokio::test(start_paused = true)]
 async fn overload_529_retries_the_same_key_then_succeeds() {
     let p = pool(2);
-    let r = run(&p, vec![fail(529, "busy"), fail(529, "busy"), SendResult::Success("ok")]).await;
+    let r = run(
+        &p,
+        vec![
+            fail(529, "busy"),
+            fail(529, "busy"),
+            SendResult::Success("ok"),
+        ],
+    )
+    .await;
     assert_eq!(r.resp.map(|x| x.1), Some("k0".to_string()));
     assert_eq!(*p.in_flight.lock().unwrap(), 1);
     let m = p.model_results.lock().unwrap();
-    assert!(m.iter().all(|x| x.ok), "529 is not scored against the model");
+    assert!(
+        m.iter().all(|x| x.ok),
+        "529 is not scored against the model"
+    );
 }
 
 #[test]

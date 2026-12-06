@@ -178,7 +178,9 @@ mod tests {
     #[test]
     fn handles_crlf_and_multiline_data() {
         let mut s = FrameSplitter::new();
-        let f = s.push(b"event: x\r\ndata: a\r\ndata: b\r\n\r\n").unwrap_or_default();
+        let f = s
+            .push(b"event: x\r\ndata: a\r\ndata: b\r\n\r\n")
+            .unwrap_or_default();
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].event.as_deref(), Some("x"));
         assert_eq!(f[0].data.as_deref(), Some("a\nb"));

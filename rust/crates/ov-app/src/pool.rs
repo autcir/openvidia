@@ -1,0 +1,591 @@
+//! Native key pool: the slice of `ProxyState` the front door needs, implementing
+//! `ov_rotation::engine::KeyPool`. Constants and rules follow `proxy_state.py`
+//! (cooldown table, adaptive 429 ceiling, account-wide throttle, model circuit).
+//!
+//! This is a compact re-implementation, not the `ov-state` crate: that one is built
+//! as a PyO3 extension and cannot be linked into a plain binary. It does not include
+//! Redis sync, the log fan-out buffers or the per-key usage history.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use ov_rotation::engine::{KeyPool, ModelResult};
+use tokio::time::Instant;
+
+pub const MAX_RPM: usize = 28;
+pub const RPM_WINDOW: Duration = Duration::from_secs(60);
+pub const DEFAULT_COOLDOWN: f64 = 30.0;
+pub const ADAPTIVE_COOLDOWN_MAX: f64 = 1.5;
+pub const ADAPTIVE_429_FACTOR: f64 = 0.5;
+pub const ADAPTIVE_FLOOR_RPM: usize = 14;
+pub const ADAPTIVE_REHAB_STEP: usize = 10;
+pub const POOL_429_WINDOW: Duration = Duration::from_secs(10);
+pub const POOL_429_DISTINCT_KEYS: usize = 3;
+pub const POOL_THROTTLE_PAUSE: Duration = Duration::from_secs(15);
+pub const CIRCUIT_OPEN_AFTER: u32 = 3;
+pub const CIRCUIT_RESET_AFTER: Duration = Duration::from_secs(120);
+const COOLDOWNS: [(u16, f64); 5] = [
+    (400, 60.0),
+    (401, 3600.0),
+    (403, 3600.0),
+    (404, 60.0),
+    (429, 45.0),
+];
+
+#[derive(Debug)]
+struct KeyState {
+    in_flight: u32,
+    failures: u32,
+    cooldown_until: Option<Instant>,
+    cooldown_reason: String,
+    sent: VecDeque<Instant>,
+    /// 0 = inherit `MAX_RPM`.
+    max_rpm: usize,
+    requests: u64,
+    success: u64,
+    failed: u64,
+}
+
+#[derive(Debug, Default, Clone)]
+struct Pair {
+    requests: u32,
+    success: u32,
+}
+
+#[derive(Debug, Default)]
+struct ModelState {
+    failures: u32,
+    opened_at: Option<Instant>,
+    requests: u64,
+    success: u64,
+    ttfts: VecDeque<f64>,
+}
+
+struct Inner {
+    keys: Vec<String>,
+    states: HashMap<String, KeyState>,
+    models: HashMap<String, ModelState>,
+    pairs: HashMap<(String, String), Pair>,
+    recent_429: VecDeque<(Instant, String)>,
+    throttled_until: Option<Instant>,
+    jitter: u64,
+}
+
+pub struct NativePool {
+    inner: Mutex<Inner>,
+    log: Box<dyn Fn(&str) + Send + Sync>,
+}
+
+/// One key as shown by `/ops/keys`.
+#[derive(Clone, Debug)]
+pub struct KeyView {
+    pub index: usize,
+    pub in_flight: u32,
+    pub failures: u32,
+    pub cooldown_remaining_s: f64,
+    pub cooldown_reason: String,
+    pub rpm: usize,
+    pub rpm_ceiling: Option<usize>,
+    pub requests: u64,
+    pub success: u64,
+    pub failed: u64,
+}
+
+impl NativePool {
+    pub fn new(keys: Vec<String>, log: Box<dyn Fn(&str) + Send + Sync>) -> Self {
+        let states = keys
+            .iter()
+            .map(|k| {
+                (
+                    k.clone(),
+                    KeyState {
+                        in_flight: 0,
+                        failures: 0,
+                        cooldown_until: None,
+                        cooldown_reason: String::new(),
+                        sent: VecDeque::new(),
+                        max_rpm: 0,
+                        requests: 0,
+                        success: 0,
+                        failed: 0,
+                    },
+                )
+            })
+            .collect();
+        Self {
+            inner: Mutex::new(Inner {
+                keys,
+                states,
+                models: HashMap::new(),
+                pairs: HashMap::new(),
+                recent_429: VecDeque::new(),
+                throttled_until: None,
+                jitter: 0x9e37_79b9_7f4a_7c15,
+            }),
+            log,
+        }
+    }
+
+    fn g(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Replace the key list, keeping the state of keys that stay (dashboard add/remove).
+    pub fn set_keys(&self, keys: Vec<String>) {
+        let mut g = self.g();
+        let mut old = std::mem::take(&mut g.states);
+        for k in &keys {
+            let st = old.remove(k).unwrap_or(KeyState {
+                in_flight: 0,
+                failures: 0,
+                cooldown_until: None,
+                cooldown_reason: String::new(),
+                sent: VecDeque::new(),
+                max_rpm: 0,
+                requests: 0,
+                success: 0,
+                failed: 0,
+            });
+            g.states.insert(k.clone(), st);
+        }
+        g.keys = keys;
+    }
+
+    pub fn keys(&self) -> Vec<String> {
+        self.g().keys.clone()
+    }
+
+    pub fn key_count(&self) -> usize {
+        self.g().keys.len()
+    }
+
+    pub fn is_model_circuit_open(&self, model: &str) -> bool {
+        let mut g = self.g();
+        let Some(m) = g.models.get_mut(model) else {
+            return false;
+        };
+        if m.failures < CIRCUIT_OPEN_AFTER {
+            return false;
+        }
+        match m.opened_at {
+            Some(t) if t.elapsed() <= CIRCUIT_RESET_AFTER => true,
+            _ => {
+                m.failures = 0;
+                m.opened_at = None;
+                false
+            }
+        }
+    }
+
+    /// Whole seconds until an open circuit resets (0 when closed).
+    pub fn circuit_retry_after_s(&self, model: &str) -> u64 {
+        let g = self.g();
+        g.models
+            .get(model)
+            .filter(|m| m.failures >= CIRCUIT_OPEN_AFTER)
+            .and_then(|m| m.opened_at)
+            .map(|t| CIRCUIT_RESET_AFTER.saturating_sub(t.elapsed()).as_secs() + 1)
+            .unwrap_or(0)
+    }
+
+    /// `(live, total)`: keys with no cooldown and RPM headroom, and all keys.
+    pub fn count_live(&self) -> (usize, usize) {
+        let g = self.g();
+        let now = Instant::now();
+        let live = g
+            .keys
+            .iter()
+            .filter(|k| {
+                g.states
+                    .get(*k)
+                    .is_some_and(|s| s.cooldown_until.is_none_or(|u| u <= now) && rpm_ok(s, now))
+            })
+            .count();
+        (live, g.keys.len())
+    }
+
+    pub fn key_views(&self) -> Vec<KeyView> {
+        let g = self.g();
+        let now = Instant::now();
+        g.keys
+            .iter()
+            .enumerate()
+            .filter_map(|(i, k)| {
+                let s = g.states.get(k)?;
+                Some(KeyView {
+                    index: i,
+                    in_flight: s.in_flight,
+                    failures: s.failures,
+                    cooldown_remaining_s: s
+                        .cooldown_until
+                        .map_or(0.0, |u| u.saturating_duration_since(now).as_secs_f64()),
+                    cooldown_reason: s.cooldown_reason.clone(),
+                    rpm: s
+                        .sent
+                        .iter()
+                        .filter(|t| now.duration_since(**t) < RPM_WINDOW)
+                        .count(),
+                    rpm_ceiling: (s.max_rpm > 0).then_some(s.max_rpm),
+                    requests: s.requests,
+                    success: s.success,
+                    failed: s.failed,
+                })
+            })
+            .collect()
+    }
+
+    pub fn record_success_stat(&self, key: &str) {
+        if let Some(s) = self.g().states.get_mut(key) {
+            s.success += 1;
+        }
+    }
+
+    pub fn model_ttft_p50(&self, model: &str) -> Option<f64> {
+        let g = self.g();
+        let mut v: Vec<f64> = g.models.get(model)?.ttfts.iter().copied().collect();
+        if v.is_empty() {
+            return None;
+        }
+        v.sort_by(|a, b| a.total_cmp(b));
+        v.get(v.len() / 2).copied()
+    }
+
+    pub fn model_stats(&self) -> Vec<(String, u64, u64)> {
+        let g = self.g();
+        let mut out: Vec<_> = g
+            .models
+            .iter()
+            .map(|(m, s)| (m.clone(), s.requests, s.success))
+            .collect();
+        out.sort();
+        out
+    }
+}
+
+fn rpm_ok(s: &KeyState, now: Instant) -> bool {
+    let ceiling = if s.max_rpm > 0 {
+        s.max_rpm.min(MAX_RPM)
+    } else {
+        MAX_RPM
+    };
+    s.sent
+        .iter()
+        .filter(|t| now.duration_since(**t) < RPM_WINDOW)
+        .count()
+        < ceiling
+}
+
+fn score(p: &Pair) -> f64 {
+    if p.requests == 0 {
+        0.0
+    } else {
+        f64::from(p.success) / f64::from(p.requests)
+    }
+}
+
+impl KeyPool for NativePool {
+    fn candidates(&self, model: &str) -> Vec<(usize, String)> {
+        let g = self.g();
+        let now = Instant::now();
+        let mut scored: Vec<(f64, f64, usize, String)> = Vec::new();
+        let mut cooling: Vec<(f64, usize, String)> = Vec::new();
+        for (i, k) in g.keys.iter().enumerate() {
+            let Some(s) = g.states.get(k) else { continue };
+            if let Some(u) = s.cooldown_until.filter(|u| *u > now) {
+                cooling.push((u.saturating_duration_since(now).as_secs_f64(), i, k.clone()));
+                continue;
+            }
+            let rpm = s
+                .sent
+                .iter()
+                .filter(|t| now.duration_since(**t) < RPM_WINDOW)
+                .count();
+            let cost = f64::from(s.in_flight) * 4.0 + rpm as f64 + f64::from(s.failures) * 8.0;
+            let ms = g
+                .pairs
+                .get(&(k.clone(), model.to_string()))
+                .map_or(0.0, score);
+            scored.push((cost, -ms, i, k.clone()));
+        }
+        scored.sort_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then(a.1.total_cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+        });
+        if scored.is_empty() && !cooling.is_empty() {
+            cooling.sort_by(|a, b| a.0.total_cmp(&b.0));
+            return cooling.into_iter().map(|(_, i, k)| (i, k)).collect();
+        }
+        scored.into_iter().map(|(_, _, i, k)| (i, k)).collect()
+    }
+
+    fn is_pool_throttled(&self) -> bool {
+        self.g().throttled_until.is_some_and(|u| u > Instant::now())
+    }
+
+    fn key_can_send_rpm(&self, key: &str) -> bool {
+        let g = self.g();
+        g.states.get(key).is_none_or(|s| rpm_ok(s, Instant::now()))
+    }
+
+    fn is_key_on_cooldown(&self, key: &str) -> bool {
+        let g = self.g();
+        g.states
+            .get(key)
+            .and_then(|s| s.cooldown_until)
+            .is_some_and(|u| u > Instant::now())
+    }
+
+    fn record_request(&self, key: &str) {
+        let mut g = self.g();
+        let now = Instant::now();
+        if let Some(s) = g.states.get_mut(key) {
+            while s
+                .sent
+                .front()
+                .is_some_and(|t| now.duration_since(*t) >= RPM_WINDOW)
+            {
+                s.sent.pop_front();
+            }
+            s.sent.push_back(now);
+            s.requests += 1;
+        }
+    }
+
+    fn begin_in_flight(&self, key: &str) {
+        if let Some(s) = self.g().states.get_mut(key) {
+            s.in_flight += 1;
+        }
+    }
+
+    fn end_in_flight(&self, key: &str) {
+        if let Some(s) = self.g().states.get_mut(key) {
+            s.in_flight = s.in_flight.saturating_sub(1);
+        }
+    }
+
+    fn record_model_result(&self, model: &str, r: ModelResult) {
+        if model.is_empty() {
+            return;
+        }
+        let mut g = self.g();
+        let m = g.models.entry(model.to_string()).or_default();
+        m.requests += 1;
+        if r.ok {
+            m.success += 1;
+            m.failures = 0;
+            m.opened_at = None;
+            if let Some(t) = r.ttft {
+                if m.ttfts.len() == 20 {
+                    m.ttfts.pop_front();
+                }
+                m.ttfts.push_back(t);
+            }
+            return;
+        }
+        m.failures += 1;
+        if m.failures == CIRCUIT_OPEN_AFTER {
+            m.opened_at = Some(Instant::now());
+        }
+    }
+
+    fn record_key_model_result(&self, key: &str, model: &str, ok: bool, _ttft: Option<f64>) {
+        if key.is_empty() || model.is_empty() {
+            return;
+        }
+        let mut g = self.g();
+        let p = g
+            .pairs
+            .entry((key.to_string(), model.to_string()))
+            .or_default();
+        p.requests += 1;
+        if ok {
+            p.success += 1;
+            if let Some(s) = g.states.get_mut(key) {
+                s.failures = 0;
+                if s.max_rpm > 0 {
+                    s.max_rpm = (s.max_rpm + ADAPTIVE_REHAB_STEP).min(MAX_RPM);
+                    if s.max_rpm >= MAX_RPM {
+                        s.max_rpm = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    fn mark_key_failed(
+        &self,
+        key: &str,
+        status: Option<u16>,
+        body: Option<&str>,
+        retry_after: Option<&str>,
+    ) {
+        let mut g = self.g();
+        let now = Instant::now();
+        g.jitter ^= g.jitter << 13;
+        g.jitter ^= g.jitter >> 7;
+        g.jitter ^= g.jitter << 17;
+        let jitter = (g.jitter % 10_000) as f64 / 1000.0;
+        let Some(s) = g.states.get_mut(key) else {
+            return;
+        };
+        s.failures += 1;
+        s.failed += 1;
+        let status = status.unwrap_or(0);
+        let explicit = retry_after.and_then(|r| r.trim().parse::<f64>().ok());
+        let table = COOLDOWNS
+            .iter()
+            .find(|(c, _)| *c == status)
+            .map(|(_, d)| *d);
+        let mut note_429 = false;
+        let (duration, reason) = if status == 429 {
+            let mult = if s.failures <= 1 {
+                1.0
+            } else {
+                ADAPTIVE_COOLDOWN_MAX
+            };
+            let d = explicit.unwrap_or(45.0 + jitter) * if explicit.is_some() { 1.0 } else { mult };
+            let cur = if s.max_rpm > 0 { s.max_rpm } else { MAX_RPM };
+            s.max_rpm = ((cur as f64 * ADAPTIVE_429_FACTOR) as usize).max(ADAPTIVE_FLOOR_RPM);
+            note_429 = true;
+            (d, "429 rate-limited".to_string())
+        } else if let Some(d) = explicit {
+            (d, format!("HTTP {status}"))
+        } else if let Some(base) = table {
+            let mult = if !matches!(status, 401 | 403) && s.failures > 1 {
+                ADAPTIVE_COOLDOWN_MAX
+            } else {
+                1.0
+            };
+            (base * mult, format!("HTTP {status}"))
+        } else {
+            (
+                DEFAULT_COOLDOWN,
+                if status == 0 {
+                    "network".to_string()
+                } else {
+                    format!("HTTP {status}")
+                },
+            )
+        };
+        s.cooldown_until = Some(now + Duration::from_secs_f64(duration.max(0.0)));
+        s.cooldown_reason = reason;
+        let _ = body; // bodies are never stored: they can echo request content
+        if note_429 {
+            g.recent_429.push_back((now, key.to_string()));
+            while g
+                .recent_429
+                .front()
+                .is_some_and(|(t, _)| now.duration_since(*t) > POOL_429_WINDOW)
+            {
+                g.recent_429.pop_front();
+            }
+            let distinct: HashSet<&String> = g.recent_429.iter().map(|(_, k)| k).collect();
+            let already = g.throttled_until.is_some_and(|u| u > now);
+            if !already && distinct.len() >= POOL_429_DISTINCT_KEYS {
+                let n = distinct.len();
+                g.throttled_until = Some(now + POOL_THROTTLE_PAUSE);
+                drop(g);
+                (self.log)(&format!(
+                    "⏸ {n} keys rate-limited within 10s — account-wide limit, pausing 15s"
+                ));
+            }
+        }
+    }
+
+    fn record_key_exhausted(&self, _key: &str) {}
+
+    fn note_deterministic(&self, _model: &str, body: &str) -> Option<u64> {
+        ov_protocol::compaction::parse_context_limit(body)
+    }
+
+    fn log(&self, line: &str) {
+        (self.log)(line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pool(n: usize) -> NativePool {
+        NativePool::new((0..n).map(|i| format!("k{i}")).collect(), Box::new(|_| {}))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn least_loaded_key_goes_first() {
+        let p = pool(3);
+        p.begin_in_flight("k0");
+        p.record_request("k1");
+        let order: Vec<String> = p.candidates("m").into_iter().map(|(_, k)| k).collect();
+        assert_eq!(order, ["k2", "k1", "k0"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn failure_cools_a_key_down_and_it_returns_after() {
+        let p = pool(2);
+        p.mark_key_failed("k0", Some(401), None, None);
+        assert!(p.is_key_on_cooldown("k0"));
+        assert_eq!(p.candidates("m")[0].1, "k1");
+        tokio::time::advance(Duration::from_secs(3601)).await;
+        assert!(!p.is_key_on_cooldown("k0"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn three_keys_in_429_throttle_the_whole_pool_and_halve_ceilings() {
+        let p = pool(4);
+        for k in ["k0", "k1", "k2"] {
+            p.mark_key_failed(k, Some(429), None, None);
+        }
+        assert!(p.is_pool_throttled());
+        assert_eq!(p.key_views()[0].rpm_ceiling, Some(14));
+        tokio::time::advance(Duration::from_secs(16)).await;
+        assert!(!p.is_pool_throttled());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rpm_window_blocks_at_the_ceiling() {
+        let p = pool(1);
+        for _ in 0..MAX_RPM {
+            p.record_request("k0");
+        }
+        assert!(!p.key_can_send_rpm("k0"));
+        tokio::time::advance(Duration::from_secs(61)).await;
+        assert!(p.key_can_send_rpm("k0"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn model_circuit_opens_after_three_failures_and_resets() {
+        let p = pool(1);
+        for _ in 0..3 {
+            p.record_model_result(
+                "m",
+                ModelResult {
+                    status: 503,
+                    ..ModelResult::default()
+                },
+            );
+        }
+        assert!(p.is_model_circuit_open("m"));
+        assert!(p.circuit_retry_after_s("m") > 0);
+        tokio::time::advance(Duration::from_secs(121)).await;
+        assert!(!p.is_model_circuit_open("m"));
+        p.record_model_result(
+            "m",
+            ModelResult {
+                ok: true,
+                ..ModelResult::default()
+            },
+        );
+        assert!(!p.is_model_circuit_open("m"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn all_cooling_keys_are_reused_soonest_first() {
+        let p = pool(2);
+        p.mark_key_failed("k0", Some(401), None, None);
+        p.mark_key_failed("k1", Some(429), None, Some("5"));
+        assert_eq!(p.candidates("m")[0].1, "k1");
+    }
+}

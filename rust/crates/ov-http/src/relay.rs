@@ -33,7 +33,11 @@ where
     let mut stream = std::pin::pin!(stream);
     let mut committed = false;
     loop {
-        let limit = if committed { between_chunks } else { first_byte };
+        let limit = if committed {
+            between_chunks
+        } else {
+            first_byte
+        };
         let failed = if committed {
             RelayOutcome::FailedAfterOutput
         } else {

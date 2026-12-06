@@ -46,7 +46,7 @@ pub trait Sender {
         key: &str,
         idx: usize,
         timeout: Duration,
-    ) -> impl std::future::Future<Output = SendResult<Self::Resp>>;
+    ) -> impl std::future::Future<Output = SendResult<Self::Resp>> + Send;
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -209,7 +209,9 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 SendResult::Connect(msg) => {
                     network_errors += 1;
-                    pool.log(&format!("  {log_tag}: key[{idx}] {msg} (network — not a key fault)"));
+                    pool.log(&format!(
+                        "  {log_tag}: key[{idx}] {msg} (network — not a key fault)"
+                    ));
                     pool.end_in_flight(&key);
                     if network_errors >= MAX_NETWORK_ERRORS {
                         pool.log(&format!(
@@ -253,7 +255,13 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             pool.log(&format!("  {log_tag}: key[{idx}] HTTP {status}"));
             let mut class = classify(status, Some(&body_bytes));
             if class == FailureClass::QueueTimeout {
-                pool.record_model_result(model, ModelResult { status, ..ModelResult::default() });
+                pool.record_model_result(
+                    model,
+                    ModelResult {
+                        status,
+                        ..ModelResult::default()
+                    },
+                );
                 outcome = Outcome {
                     status: Some(503),
                     body: lossy(&body_bytes),
@@ -262,13 +270,20 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 stop!();
             }
             if class.counts_against_model() {
-                pool.record_model_result(model, ModelResult { status, ..ModelResult::default() });
+                pool.record_model_result(
+                    model,
+                    ModelResult {
+                        status,
+                        ..ModelResult::default()
+                    },
+                );
                 pool.record_key_model_result(&key, model, false, None);
             }
             outcome = Outcome {
                 status: Some(status),
                 body: lossy(&body_bytes),
-                class: (class == FailureClass::WorkerExhausted).then_some(FailureClassTag::Exhausted),
+                class: (class == FailureClass::WorkerExhausted)
+                    .then_some(FailureClassTag::Exhausted),
             };
 
             if class == FailureClass::Overloaded {
@@ -285,13 +300,24 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                             let ttft = t0.elapsed().as_secs_f64();
                             pool.record_model_result(
                                 model,
-                                ModelResult { ok: true, ttft: Some(ttft), ..ModelResult::default() },
+                                ModelResult {
+                                    ok: true,
+                                    ttft: Some(ttft),
+                                    ..ModelResult::default()
+                                },
                             );
                             pool.record_key_model_result(&key, model, true, Some(ttft));
                             pool.begin_in_flight(&key);
-                            return PhaseResult { resp: Some((resp, key, idx)), outcome };
+                            return PhaseResult {
+                                resp: Some((resp, key, idx)),
+                                outcome,
+                            };
                         }
-                        SendResult::Failure { status: s, body: b, retry_after: r } => {
+                        SendResult::Failure {
+                            status: s,
+                            body: b,
+                            retry_after: r,
+                        } => {
                             status = s;
                             body_bytes = b;
                             retry_after = r;
@@ -304,7 +330,9 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     }
                 }
                 if !left_529 && status == 529 {
-                    pool.log(&format!("  {log_tag}: key[{idx}] HTTP 529 overload retries exhausted"));
+                    pool.log(&format!(
+                        "  {log_tag}: key[{idx}] HTTP 529 overload retries exhausted"
+                    ));
                     continue;
                 }
                 class = classify(status, Some(&body_bytes));
@@ -313,7 +341,9 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             }
 
             if class.is_deterministic() {
-                pool.log(&format!("  {log_tag}: HTTP {status} is a request error — not rotating"));
+                pool.log(&format!(
+                    "  {log_tag}: HTTP {status} is a request error — not rotating"
+                ));
                 outcome = Outcome {
                     status: Some(status),
                     body: lossy(&body_bytes),

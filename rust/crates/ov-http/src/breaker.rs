@@ -164,7 +164,9 @@ impl EndpointBreaker {
             if state_of(e, &self.cfg, now) != BreakerState::Open {
                 return None;
             }
-            let left = e.open_until.map_or(Duration::ZERO, |u| u.saturating_duration_since(now));
+            let left = e
+                .open_until
+                .map_or(Duration::ZERO, |u| u.saturating_duration_since(now));
             soonest = Some(soonest.map_or(left, |s| s.min(left)));
         }
         soonest.map(|d| d.as_secs() + u64::from(d.subsec_nanos() > 0))

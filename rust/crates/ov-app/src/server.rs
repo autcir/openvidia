@@ -37,7 +37,9 @@ fn serve(listener: TcpListener, app: Router, mut rx: watch::Receiver<bool>) -> J
         let stop = async move {
             let _ = rx.wait_for(|v| *v).await;
         };
-        let _ = axum::serve(listener, app).with_graceful_shutdown(stop).await;
+        let _ = axum::serve(listener, app)
+            .with_graceful_shutdown(stop)
+            .await;
     })
 }
 
@@ -48,14 +50,21 @@ pub async fn start(port: u16, app: Router) -> Result<ProxyServer, String> {
         .await
         .map_err(|e| format!("proxy failed to bind :{port} (IPv4 loopback): {e}"))?;
     let actual = v4.local_addr().map_err(|e| e.to_string())?.port();
-    let v6 = TcpListener::bind(SocketAddr::from((Ipv6Addr::LOCALHOST, actual))).await.ok();
+    let v6 = TcpListener::bind(SocketAddr::from((Ipv6Addr::LOCALHOST, actual)))
+        .await
+        .ok();
     let (tx, rx) = watch::channel(false);
     let mut tasks = vec![serve(v4, app.clone(), rx.clone())];
     let ipv6 = v6.is_some();
     if let Some(l) = v6 {
         tasks.push(serve(l, app, rx));
     }
-    Ok(ProxyServer { shutdown: tx, tasks, port: actual, ipv6 })
+    Ok(ProxyServer {
+        shutdown: tx,
+        tasks,
+        port: actual,
+        ipv6,
+    })
 }
 
 #[cfg(test)]
@@ -67,7 +76,9 @@ mod tests {
 
     async fn get_health(addr: SocketAddr) -> String {
         let mut s = TcpStream::connect(addr).await.unwrap();
-        s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await.unwrap();
+        s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
         let mut out = String::new();
         s.read_to_string(&mut out).await.unwrap();
         out

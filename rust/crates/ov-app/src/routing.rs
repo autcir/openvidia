@@ -52,7 +52,11 @@ pub fn parse(text: &str) -> Routing {
                 .iter()
                 .filter_map(|e| {
                     Some(Entry {
-                        agente: e.get("agente").and_then(Value::as_str).unwrap_or_default().to_string(),
+                        agente: e
+                            .get("agente")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
                         modello: e.get("modello")?.as_str()?.to_string(),
                         punti: number(e.get("punti")),
                         secondi: number(e.get("secondi")),
@@ -63,11 +67,18 @@ pub fn parse(text: &str) -> Routing {
         })
         .collect();
     Routing {
-        creato: root.get("creato").and_then(Value::as_str).map(str::to_string),
+        creato: root
+            .get("creato")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         fonti: root
             .get("fonti")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| s.as_str().map(str::to_string))
+                    .collect()
+            })
             .unwrap_or_default(),
         rotte,
     }
@@ -95,7 +106,10 @@ pub struct Rules<'a> {
 
 impl Routing {
     pub fn entries(&self, key: &str) -> Option<&[Entry]> {
-        self.rotte.iter().find(|(k, _)| k == key).map(|(_, e)| e.as_slice())
+        self.rotte
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, e)| e.as_slice())
     }
 
     /// `agente` filters entries when given (an entry with an empty agent matches any).
@@ -105,19 +119,29 @@ impl Routing {
         };
         let usable: Vec<&Entry> = entries
             .iter()
-            .filter(|e| agente.is_none() || e.agente.is_empty() || Some(e.agente.as_str()) == agente)
+            .filter(|e| {
+                agente.is_none() || e.agente.is_empty() || Some(e.agente.as_str()) == agente
+            })
             .collect();
         let proven: Vec<String> = usable
             .iter()
             .filter(|e| (rules.has_proof)(&e.modello))
             .map(|e| e.modello.clone())
             .collect();
-        if let Some(first) = (rules.order)(proven.clone()).into_iter().find(|m| proven.contains(m)) {
+        if let Some(first) = (rules.order)(proven.clone())
+            .into_iter()
+            .find(|m| proven.contains(m))
+        {
             return Selection::Model(first);
         }
-        match usable.first().and_then(|e| (rules.equal_or_stronger)(&e.modello)) {
+        match usable
+            .first()
+            .and_then(|e| (rules.equal_or_stronger)(&e.modello))
+        {
             Some(m) => Selection::Fallback(m),
-            None => Selection::Unavailable { retry_after_s: rules.retry_after_s },
+            None => Selection::Unavailable {
+                retry_after_s: rules.retry_after_s,
+            },
         }
     }
 }
@@ -135,7 +159,13 @@ mod tests {
         "storta:facile:breve": [{"agente": "x"}]
     }}"#;
 
-    fn pick(r: &Routing, key: &str, agente: Option<&str>, proof: &[&str], stronger: Option<&str>) -> Selection {
+    fn pick(
+        r: &Routing,
+        key: &str,
+        agente: Option<&str>,
+        proof: &[&str],
+        stronger: Option<&str>,
+    ) -> Selection {
         let proof: Vec<String> = proof.iter().map(|s| s.to_string()).collect();
         let stronger = stronger.map(str::to_string);
         r.select(
@@ -173,19 +203,41 @@ mod tests {
     #[test]
     fn code_goes_to_inkling_and_fast_to_nemotron() {
         let r = parse(FILE);
-        let all = ["thinkingmachines/inkling-2-small", "z-ai/glm-5.3-flash", "nvidia/nemotron-3.5-super-vl-120b-a12b"];
-        assert_eq!(pick(&r, "codice:medio:breve", None, &all, None), Selection::Model("thinkingmachines/inkling-2-small".into()));
-        assert_eq!(pick(&r, "veloce:facile:breve", None, &all, None), Selection::Model("nvidia/nemotron-3.5-super-vl-120b-a12b".into()));
-        assert_eq!(pick(&r, "altro:facile:lunga", None, &all, None), Selection::NoRoute);
+        let all = [
+            "thinkingmachines/inkling-2-small",
+            "z-ai/glm-5.3-flash",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        ];
+        assert_eq!(
+            pick(&r, "codice:medio:breve", None, &all, None),
+            Selection::Model("thinkingmachines/inkling-2-small".into())
+        );
+        assert_eq!(
+            pick(&r, "veloce:facile:breve", None, &all, None),
+            Selection::Model("nvidia/nemotron-3.5-super-vl-120b-a12b".into())
+        );
+        assert_eq!(
+            pick(&r, "altro:facile:lunga", None, &all, None),
+            Selection::NoRoute
+        );
     }
 
     #[test]
     fn expired_first_choice_moves_on_then_falls_back_then_503() {
         let r = parse(FILE);
         let k = "codice:medio:breve";
-        assert_eq!(pick(&r, k, None, &["z-ai/glm-5.3-flash"], None), Selection::Model("z-ai/glm-5.3-flash".into()));
-        assert_eq!(pick(&r, k, None, &[], Some("big/peer")), Selection::Fallback("big/peer".into()));
-        assert_eq!(pick(&r, k, None, &[], None), Selection::Unavailable { retry_after_s: 15 });
+        assert_eq!(
+            pick(&r, k, None, &["z-ai/glm-5.3-flash"], None),
+            Selection::Model("z-ai/glm-5.3-flash".into())
+        );
+        assert_eq!(
+            pick(&r, k, None, &[], Some("big/peer")),
+            Selection::Fallback("big/peer".into())
+        );
+        assert_eq!(
+            pick(&r, k, None, &[], None),
+            Selection::Unavailable { retry_after_s: 15 }
+        );
     }
 
     #[test]
@@ -193,8 +245,14 @@ mod tests {
         let r = parse(FILE);
         let k = "codice:medio:breve";
         let all = ["thinkingmachines/inkling-2-small", "z-ai/glm-5.3-flash"];
-        assert_eq!(pick(&r, k, Some("codex"), &all, None), Selection::Model("z-ai/glm-5.3-flash".into()));
-        assert_eq!(pick(&r, k, Some("opencode"), &all, None), Selection::Model("thinkingmachines/inkling-2-small".into()));
+        assert_eq!(
+            pick(&r, k, Some("codex"), &all, None),
+            Selection::Model("z-ai/glm-5.3-flash".into())
+        );
+        assert_eq!(
+            pick(&r, k, Some("opencode"), &all, None),
+            Selection::Model("thinkingmachines/inkling-2-small".into())
+        );
     }
 
     #[test]

@@ -22,7 +22,10 @@ pub struct Guard {
 
 impl std::fmt::Debug for Guard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Guard").field("port", &self.port).field("token", &"<hidden>").finish()
+        f.debug_struct("Guard")
+            .field("port", &self.port)
+            .field("token", &"<hidden>")
+            .finish()
     }
 }
 
@@ -40,7 +43,9 @@ fn percent_decode(s: &str) -> String {
         match b[i] {
             b'+' => out.push(b' '),
             b'%' if i + 2 < b.len() => {
-                let hex = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok());
+                let hex = std::str::from_utf8(&b[i + 1..i + 3])
+                    .ok()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok());
                 match hex {
                     Some(v) => {
                         out.push(v);
@@ -67,11 +72,18 @@ pub fn query_token(query: Option<&str>) -> Option<String> {
 
 impl Guard {
     pub fn new(token: &str, port: u16, token_path_hint: &str) -> Self {
-        Self { token: token.to_string(), port, token_path_hint: token_path_hint.to_string() }
+        Self {
+            token: token.to_string(),
+            port,
+            token_path_hint: token_path_hint.to_string(),
+        }
     }
 
     fn origins(&self) -> Vec<String> {
-        ["localhost", "127.0.0.1", "[::1]"].iter().map(|h| format!("http://{h}:{}", self.port)).collect()
+        ["localhost", "127.0.0.1", "[::1]"]
+            .iter()
+            .map(|h| format!("http://{h}:{}", self.port))
+            .collect()
     }
 
     fn host_ok(&self, host: &str) -> bool {
@@ -79,7 +91,9 @@ impl Guard {
         if matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1" | "[::1]") {
             return true;
         }
-        ["localhost", "127.0.0.1", "[::1]"].iter().any(|h| host == format!("{h}:{}", self.port))
+        ["localhost", "127.0.0.1", "[::1]"]
+            .iter()
+            .any(|h| host == format!("{h}:{}", self.port))
     }
 
     pub fn is_guarded(path: &str) -> bool {
@@ -100,12 +114,18 @@ impl Guard {
         }
         if let Some(o) = origin {
             if !self.origins().iter().any(|a| a == o) {
-                return Err(Denied { status: 403, body: json!({"error": "cross-origin request denied"}) });
+                return Err(Denied {
+                    status: 403,
+                    body: json!({"error": "cross-origin request denied"}),
+                });
             }
         }
         if let Some(h) = host.filter(|h| !h.is_empty()) {
             if !self.host_ok(h) {
-                return Err(Denied { status: 403, body: json!({"error": "invalid host header"}) });
+                return Err(Denied {
+                    status: 403,
+                    body: json!({"error": "invalid host header"}),
+                });
             }
         }
         let supplied = header_token
@@ -137,7 +157,12 @@ struct Seen {
 }
 
 fn seen(req: &Request) -> Seen {
-    let h = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let h = |name: &str| {
+        req.headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
     Seen {
         path: req.uri().path().to_string(),
         origin: h("origin"),
@@ -150,7 +175,13 @@ fn seen(req: &Request) -> Seen {
 /// axum middleware: `from_fn_with_state(guard, guard_middleware)`.
 pub async fn guard_middleware(State(guard): State<Guard>, req: Request, next: Next) -> Response {
     let s = seen(&req);
-    let verdict = guard.check(&s.path, s.origin.as_deref(), s.host.as_deref(), s.token.as_deref(), s.query.as_deref());
+    let verdict = guard.check(
+        &s.path,
+        s.origin.as_deref(),
+        s.host.as_deref(),
+        s.token.as_deref(),
+        s.query.as_deref(),
+    );
     match verdict {
         Ok(()) => next.run(req).await,
         Err(d) => {
@@ -178,33 +209,90 @@ mod tests {
 
     #[test]
     fn open_paths_need_nothing() {
-        assert!(guard().check("/v1/models", Some("http://evil.example"), Some("evil.example"), None, None).is_ok());
+        assert!(
+            guard()
+                .check(
+                    "/v1/models",
+                    Some("http://evil.example"),
+                    Some("evil.example"),
+                    None,
+                    None
+                )
+                .is_ok()
+        );
         assert!(guard().check("/health", None, None, None, None).is_ok());
     }
 
     #[test]
     fn guarded_paths_need_the_token() {
         let g = guard();
-        let d = g.check("/api/keys", None, Some("localhost:1919"), None, None).unwrap_err();
+        let d = g
+            .check("/api/keys", None, Some("localhost:1919"), None, None)
+            .unwrap_err();
         assert_eq!(d.status, 401);
-        assert!(g.check("/api/keys", None, Some("localhost:1919"), Some(TOKEN), None).is_ok());
-        assert!(g.check("/ops/stop", None, None, None, Some("a=1&token=s3cret-token-value")).is_ok());
-        assert_eq!(g.check("/api/x", None, None, Some("wrong"), None).unwrap_err().status, 401);
+        assert!(
+            g.check("/api/keys", None, Some("localhost:1919"), Some(TOKEN), None)
+                .is_ok()
+        );
+        assert!(
+            g.check(
+                "/ops/stop",
+                None,
+                None,
+                None,
+                Some("a=1&token=s3cret-token-value")
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            g.check("/api/x", None, None, Some("wrong"), None)
+                .unwrap_err()
+                .status,
+            401
+        );
     }
 
     #[test]
     fn browser_checks_come_before_the_token() {
         let g = guard();
-        let d = g.check("/api/keys", Some("http://evil.example"), None, Some(TOKEN), None).unwrap_err();
-        assert_eq!(d, Denied { status: 403, body: json!({"error": "cross-origin request denied"}) });
-        let d = g.check("/ops/x", None, Some("evil.example"), Some(TOKEN), None).unwrap_err();
+        let d = g
+            .check(
+                "/api/keys",
+                Some("http://evil.example"),
+                None,
+                Some(TOKEN),
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(
+            d,
+            Denied {
+                status: 403,
+                body: json!({"error": "cross-origin request denied"})
+            }
+        );
+        let d = g
+            .check("/ops/x", None, Some("evil.example"), Some(TOKEN), None)
+            .unwrap_err();
         assert_eq!(d.body, json!({"error": "invalid host header"}));
-        assert!(g.check("/api/k", Some("http://[::1]:1919"), Some("[::1]:1919"), Some(TOKEN), None).is_ok());
+        assert!(
+            g.check(
+                "/api/k",
+                Some("http://[::1]:1919"),
+                Some("[::1]:1919"),
+                Some(TOKEN),
+                None
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn query_token_is_percent_decoded() {
-        assert_eq!(query_token(Some("token=a%2Bb+c")), Some("a+b c".to_string()));
+        assert_eq!(
+            query_token(Some("token=a%2Bb+c")),
+            Some("a+b c".to_string())
+        );
         assert_eq!(query_token(Some("x=1")), None);
         assert_eq!(query_token(None), None);
     }
@@ -221,7 +309,9 @@ mod tests {
             .route("/v1/models", get(|| async { "models" }))
             .layer(from_fn_with_state(guard(), guard_middleware));
         let call = |path: &str, token: Option<&str>| {
-            let mut b = HttpRequest::builder().uri(path).header("host", "localhost:1919");
+            let mut b = HttpRequest::builder()
+                .uri(path)
+                .header("host", "localhost:1919");
             if let Some(t) = token {
                 b = b.header(TOKEN_HEADER, t);
             }
