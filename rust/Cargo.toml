@@ -5,6 +5,7 @@ members = [
     "crates/ov-config",
     "crates/ov-models",
     "crates/ov-catalog",
+    "crates/ov-state",
 ]
 
 [workspace.package]
@@ -17,3 +18,4 @@ publish = false
 [workspace.dependencies]
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.145", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+sha2 = "0.10"
