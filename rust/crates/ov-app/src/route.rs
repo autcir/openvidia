@@ -8,7 +8,6 @@
 use std::sync::PoisonError;
 
 use axum::http::HeaderMap;
-use ov_rotation::engine::KeyPool;
 
 use crate::forward::{AppState, Failure};
 use crate::routing::{Rules, Selection};

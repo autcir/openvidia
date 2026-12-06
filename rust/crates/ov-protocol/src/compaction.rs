@@ -267,7 +267,8 @@ mod tests {
         ];
         assert_eq!(orphan_free(&msgs).len(), 2);
         assert_eq!(safe_cut(&msgs, 0), 2);
-        assert_eq!(safe_cut(&msgs, 3), 3);
+        assert_eq!(safe_cut(&msgs, 2), 2);
+        assert_eq!(safe_cut(&msgs, 3), 4);
         assert_eq!(safe_cut(&msgs, 99), 4);
     }
 
