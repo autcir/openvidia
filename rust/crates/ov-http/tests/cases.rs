@@ -8,7 +8,9 @@ use ov_http::upstream_utils::{is_queue_timeout, is_resource_exhausted};
 use serde_json::Value;
 
 fn lines(name: &str) -> Vec<Value> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("cases").join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("cases")
+        .join(name);
     std::fs::read_to_string(path)
         .unwrap()
         .lines()
@@ -71,7 +73,7 @@ async fn upstream_router_cases() {
 
 #[test]
 fn provider_fallback_cases() {
-    use ov_http::provider::{load_provider_configs, rewrite_payload, ProviderConfig};
+    use ov_http::provider::{ProviderConfig, load_provider_configs, rewrite_payload};
     use serde_json::Map;
     let obj = |v: &Value| v.as_object().cloned().unwrap_or_default();
     for case in lines("provider_fallback.jsonl") {

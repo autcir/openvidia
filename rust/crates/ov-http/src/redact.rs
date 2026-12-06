@@ -42,7 +42,10 @@ mod tests {
     fn scrub_hides_short_and_long_secrets() {
         assert_eq!(scrub("k=abc", &["abc"]), "k=***");
         assert_eq!(
-            scrub("Bearer nvapi-abcdefghijklmnop!", &["nvapi-abcdefghijklmnop"]),
+            scrub(
+                "Bearer nvapi-abcdefghijklmnop!",
+                &["nvapi-abcdefghijklmnop"]
+            ),
             "Bearer nvapi…mnop!"
         );
     }

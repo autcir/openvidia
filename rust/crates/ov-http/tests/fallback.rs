@@ -53,7 +53,9 @@ async fn broken_stream_server(first: Option<&'static str>) -> SocketAddr {
                             transfer-encoding: chunked\r\nconnection: close\r\n\r\n";
                 let _ = sock.write_all(head.as_bytes()).await;
                 if let Some(c) = first {
-                    let _ = sock.write_all(format!("{:x}\r\n{c}\r\n", c.len()).as_bytes()).await;
+                    let _ = sock
+                        .write_all(format!("{:x}\r\n{c}\r\n", c.len()).as_bytes())
+                        .await;
                 }
                 let _ = sock.flush().await;
                 let _ = sock.shutdown().await;
@@ -93,16 +95,28 @@ async fn fallback_returns_none_on_error_status_and_unreachable_host() {
         .respond_with(ResponseTemplate::new(503))
         .mount(&server)
         .await;
-    assert!(try_fallback(&client(), &payload(), &provider(&server.uri())).await.is_none());
+    assert!(
+        try_fallback(&client(), &payload(), &provider(&server.uri()))
+            .await
+            .is_none()
+    );
     // Port 9 (discard) on loopback is closed: connection refused.
-    assert!(try_fallback(&client(), &payload(), &provider("http://127.0.0.1:9")).await.is_none());
+    assert!(
+        try_fallback(&client(), &payload(), &provider("http://127.0.0.1:9"))
+            .await
+            .is_none()
+    );
 }
 
 /// Criterion 7: the stream breaks after the first chunk; no second provider is asked.
 #[tokio::test]
 async fn never_replays_after_first_output() {
     let addr = broken_stream_server(Some("data: first\n\n")).await;
-    let resp = client().get(format!("http://{addr}/")).send().await.unwrap();
+    let resp = client()
+        .get(format!("http://{addr}/"))
+        .send()
+        .await
+        .unwrap();
     let (tx, mut rx) = mpsc::channel(8);
     let asked = Arc::new(AtomicUsize::new(0));
     let counter = asked.clone();
@@ -125,7 +139,11 @@ async fn never_replays_after_first_output() {
 #[tokio::test]
 async fn falls_back_when_failure_is_before_any_output() {
     let addr = broken_stream_server(None).await;
-    let resp = client().get(format!("http://{addr}/")).send().await.unwrap();
+    let resp = client()
+        .get(format!("http://{addr}/"))
+        .send()
+        .await
+        .unwrap();
     let (tx, mut rx) = mpsc::channel(8);
     let asked = Arc::new(AtomicUsize::new(0));
     let counter = asked.clone();
@@ -149,7 +167,13 @@ async fn falls_back_when_failure_is_before_any_output() {
 async fn silence_before_first_byte_is_a_pre_output_failure() {
     let (tx, _rx) = mpsc::channel(1);
     let pending = stream::pending::<Result<Bytes, ()>>();
-    let outcome = relay_stream(pending, &tx, Duration::from_secs(180), Duration::from_secs(180)).await;
+    let outcome = relay_stream(
+        pending,
+        &tx,
+        Duration::from_secs(180),
+        Duration::from_secs(180),
+    )
+    .await;
     assert_eq!(outcome, RelayOutcome::FailedBeforeOutput);
 }
 
