@@ -63,13 +63,20 @@ behavior     189/189 recorded cases match
 
 | Modulo | Cosa fissano |
 | --- | --- |
-| `state.rs` (11) | cooldown per status e crescita adattiva, pausa d'account dopo 3 chiavi in 429, `mark_key_failed`, `restore_key`, `get_candidate_keys` least-loaded, `decay_stale_failures`, `apply_remote_event`, log buffer |
-| `rpm.rs` (5) | finestra scorrevole, tetto appreso da `Retry-After`, `can_send` con tetto osservato |
+| `state.rs` (12) | cooldown per status e crescita adattiva, pausa d'account dopo 3 chiavi in 429, `mark_key_failed`, `restore_key`, `get_candidate_keys` least-loaded, `decay_stale_failures`, `apply_remote_event`, log buffer, setter delle chiavi che pota le mappe e porta lo stato |
+| `rpm.rs` (4) | finestra scorrevole, tetto appreso da `Retry-After`, `can_send` con tetto osservato |
 | `health.rs` (3) | punteggio 0.6/0.4, circuito aperto dopo 3 errori e reset a 120 s |
 | `cooldown.rs` (2) | `remaining`/`active` al tempo esplicito |
 | `embedding.rs` (3) | chiave stabile a 64 hex, serializzazione `json.dumps(ensure_ascii=True)`, hit/miss e TTL |
 | `redis_sync.rs` (3) | broadcast solo se abilitato, eventi propri ignorati, frame non-`message` scartati |
 | `redact.rs` (4) | chiavi `nvapi-`/`sk-`, `Bearer` senza distinzione di maiuscole, `?token=`, prefisso interno |
+| `js.rs` (2) | formattazione dei numeri del ponte compatibile JS: `-0`, `Math.round`, notazione esponenziale |
+
+Ricontrollo dei file del commit attuale (6/12, toolchain 1.99.1): `rustfmt --edition 2024
+--check` pulito, `cargo test -p ov-state --locked` 33/33, `cargo clippy --all-targets -- -D
+warnings` senza avvisi. Il rigioco di comportamento (189/189) e il gate completo restano
+quelli registrati su soliso; questo ricontrollo ne conferma compilazione e prove Rust sul
+commit finale.
 
 ## Scelte e differenze volute (documentate)
 
