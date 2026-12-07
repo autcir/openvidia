@@ -138,10 +138,9 @@ pub fn model_class(model: &str, opts: &Value) -> Option<&'static str> {
         .get("model_classes")
         .and_then(|m| m.get(model))
         .and_then(Value::as_str)
+        && let Some(found) = CLASSES.iter().find(|k| **k == c)
     {
-        if let Some(found) = CLASSES.iter().find(|k| **k == c) {
-            return Some(found);
-        }
+        return Some(found);
     }
     let name = model.to_lowercase();
     for (pattern, class) in NAME_RULES {

@@ -134,18 +134,16 @@ pub fn httpx_timeout_kwargs() -> Result<Value, String> {
         out.insert(name.to_string(), Value::from(value));
     }
     let p = resolve_config_dir().join("timeouts.json");
-    if p.exists() {
-        if let Ok(text) = fs::read_to_string(&p) {
-            if let Ok(Value::Object(user)) = serde_json::from_str::<Value>(&text) {
-                for key in HTTPX_TIMEOUT_KEYS {
-                    if let Some(v) = user.get(key) {
-                        if is_number(v) {
-                            if let Some(f) = v.as_f64() {
-                                out.insert(key.to_string(), Value::from(f));
-                            }
-                        }
-                    }
-                }
+    if p.exists()
+        && let Ok(text) = fs::read_to_string(&p)
+        && let Ok(Value::Object(user)) = serde_json::from_str::<Value>(&text)
+    {
+        for key in HTTPX_TIMEOUT_KEYS {
+            if let Some(v) = user.get(key)
+                && is_number(v)
+                && let Some(f) = v.as_f64()
+            {
+                out.insert(key.to_string(), Value::from(f));
             }
         }
     }
@@ -180,16 +178,13 @@ pub fn outbound_proxy() -> Result<Option<String>, String> {
         return Ok(Some(proxy));
     }
     let p = resolve_config_dir().join("proxy_config.json");
-    if p.exists() {
-        if let Ok(text) = fs::read_to_string(&p) {
-            if let Ok(Value::Object(data)) = serde_json::from_str::<Value>(&text) {
-                if let Some(v) = data.get("outbound_proxy") {
-                    if !string_is_falsy(v) {
-                        return Ok(Some(value_to_str(v)));
-                    }
-                }
-            }
-        }
+    if p.exists()
+        && let Ok(text) = fs::read_to_string(&p)
+        && let Ok(Value::Object(data)) = serde_json::from_str::<Value>(&text)
+        && let Some(v) = data.get("outbound_proxy")
+        && !string_is_falsy(v)
+    {
+        return Ok(Some(value_to_str(v)));
     }
     Ok(None)
 }
@@ -255,14 +250,13 @@ fn default_model_options() -> Value {
 pub fn model_options() -> Result<Value, String> {
     let opts = default_model_options();
     let p = model_options_path_buf();
-    if p.exists() {
-        if let Ok(text) = fs::read_to_string(&p) {
-            if let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text) {
-                let mut saved_value = Value::Object(saved);
-                fill_missing(&mut saved_value, &opts);
-                return Ok(saved_value);
-            }
-        }
+    if p.exists()
+        && let Ok(text) = fs::read_to_string(&p)
+        && let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text)
+    {
+        let mut saved_value = Value::Object(saved);
+        fill_missing(&mut saved_value, &opts);
+        return Ok(saved_value);
     }
     Ok(opts)
 }
@@ -307,10 +301,10 @@ pub fn apply_model_options(payload: Value) -> Result<Value, String> {
         .cloned()
         .unwrap_or(Value::Object(serde_json::Map::new()));
 
-    if let Some(extra) = per.get("extra_payload") {
-        if extra.is_object() {
-            fill_missing(&mut payload, extra);
-        }
+    if let Some(extra) = per.get("extra_payload")
+        && extra.is_object()
+    {
+        fill_missing(&mut payload, extra);
     }
 
     let effort = per
@@ -323,18 +317,16 @@ pub fn apply_model_options(payload: Value) -> Result<Value, String> {
                 .map(value_to_str)
                 .unwrap_or_else(|| "auto".to_string())
         });
-    if effort != "auto" {
-        if let Some(extra) = opts
+    if effort != "auto"
+        && let Some(extra) = opts
             .get("effort_payloads")
             .and_then(|v| v.as_object())
             .and_then(|m| m.get(&effort))
             .cloned()
-        {
-            if extra.is_object() {
-                fill_missing(&mut payload, &extra);
-                return Ok(payload);
-            }
-        }
+        && extra.is_object()
+    {
+        fill_missing(&mut payload, &extra);
+        return Ok(payload);
     }
 
     let mode = per
@@ -348,17 +340,16 @@ pub fn apply_model_options(payload: Value) -> Result<Value, String> {
                 .unwrap_or_else(|| "auto".to_string())
         });
     if mode == "off" {
-        if let Some(extra) = opts.get("thinking_off_payload") {
-            if extra.is_object() {
-                fill_missing(&mut payload, extra);
-            }
+        if let Some(extra) = opts.get("thinking_off_payload")
+            && extra.is_object()
+        {
+            fill_missing(&mut payload, extra);
         }
-    } else if mode == "on" {
-        if let Some(extra) = opts.get("thinking_on_payload") {
-            if extra.is_object() {
-                fill_missing(&mut payload, extra);
-            }
-        }
+    } else if mode == "on"
+        && let Some(extra) = opts.get("thinking_on_payload")
+        && extra.is_object()
+    {
+        fill_missing(&mut payload, extra);
     }
     Ok(payload)
 }
@@ -506,19 +497,19 @@ pub fn atomic_write(path: Value, content: String, mode: Option<i64>) -> Result<(
 /// `{"$repr": "PosixPath('/x')"}`; anything else is the `AttributeError` the Python
 /// reference raises on a non-Path argument (it calls `.parent` on it).
 fn path_from_value(value: &Value) -> Result<String, String> {
-    if let Value::Object(map) = value {
-        if let Some(Value::String(repr)) = map.get("$repr") {
-            let inner = repr
-                .strip_prefix("PosixPath('")
-                .or_else(|| repr.strip_prefix("WindowsPath('"))
-                .and_then(|s| s.strip_suffix("')"))
-                .or_else(|| {
-                    repr.strip_prefix("PurePath('")
-                        .and_then(|s| s.strip_suffix("')"))
-                });
-            if let Some(inner) = inner {
-                return Ok(inner.replace("\\'", "'").replace("\\\\", "\\"));
-            }
+    if let Value::Object(map) = value
+        && let Some(Value::String(repr)) = map.get("$repr")
+    {
+        let inner = repr
+            .strip_prefix("PosixPath('")
+            .or_else(|| repr.strip_prefix("WindowsPath('"))
+            .and_then(|s| s.strip_suffix("')"))
+            .or_else(|| {
+                repr.strip_prefix("PurePath('")
+                    .and_then(|s| s.strip_suffix("')"))
+            });
+        if let Some(inner) = inner {
+            return Ok(inner.replace("\\'", "'").replace("\\\\", "\\"));
         }
     }
     let py_type = match value {
@@ -541,10 +532,11 @@ pub fn save_keys_file(keys: Vec<String>, create_backup: bool) -> Result<(), Stri
     let clean: Vec<String> = keys.into_iter().filter(|k| !k.trim().is_empty()).collect();
     let content = serde_json::to_string_pretty(&clean).map_err(|e| format!("TypeError: {e}"))?;
     let cfg_path = resolve_config_dir().join("keys.json");
-    if create_backup && cfg_path.exists() {
-        if let Err(exc) = create_backup_file(&cfg_path) {
-            println!("⚠ keys.json backup failed: {exc}");
-        }
+    if create_backup
+        && cfg_path.exists()
+        && let Err(exc) = create_backup_file(&cfg_path)
+    {
+        println!("⚠ keys.json backup failed: {exc}");
     }
     atomic_write_path(&cfg_path, &content, 0o600)
 }
@@ -597,12 +589,13 @@ fn cleanup_old_backups(original: &Path, dir: &Path, max_backups: usize) {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = path.file_name().and_then(OsStr::to_str).unwrap_or("");
-            if path.is_file() && name.starts_with(&prefix) && name.ends_with(&suffix) {
-                if let Ok(meta) = path.metadata() {
-                    if let Ok(mtime) = meta.modified() {
-                        backups.push((mtime, path));
-                    }
-                }
+            if path.is_file()
+                && name.starts_with(&prefix)
+                && name.ends_with(&suffix)
+                && let Ok(meta) = path.metadata()
+                && let Ok(mtime) = meta.modified()
+            {
+                backups.push((mtime, path));
             }
         }
     }
@@ -787,12 +780,11 @@ pub fn harden_config_permissions() -> Result<Vec<String>, String> {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                if let Ok(meta) = path.metadata() {
-                    if meta.permissions().mode() & 0o077 != 0
-                        && fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).is_ok()
-                    {
-                        fixed.push(name.to_string());
-                    }
+                if let Ok(meta) = path.metadata()
+                    && meta.permissions().mode() & 0o077 != 0
+                    && fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).is_ok()
+                {
+                    fixed.push(name.to_string());
                 }
             }
         }

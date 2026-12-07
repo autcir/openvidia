@@ -30,10 +30,10 @@ pub fn json_response(status: u16, body: Value) -> Response {
 
 pub fn failure_response(f: Failure) -> Response {
     let mut r = json_response(f.status, f.body);
-    if let Some(s) = f.retry_after {
-        if let Ok(v) = HeaderValue::from_str(&s.to_string()) {
-            r.headers_mut().insert("retry-after", v);
-        }
+    if let Some(s) = f.retry_after
+        && let Ok(v) = HeaderValue::from_str(&s.to_string())
+    {
+        r.headers_mut().insert("retry-after", v);
     }
     r
 }
@@ -64,10 +64,10 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
             headers.insert(n, v);
         }
     }
-    if let Some(p) = &f.provider {
-        if let Ok(v) = HeaderValue::from_str(p) {
-            headers.insert("x-openvidia-provider", v);
-        }
+    if let Some(p) = &f.provider
+        && let Ok(v) = HeaderValue::from_str(p)
+    {
+        headers.insert("x-openvidia-provider", v);
     }
     if let Some(sw) = &f.swap {
         for (k, v) in sw.headers() {
@@ -194,14 +194,14 @@ async fn models(State(st): State<Arc<AppState>>) -> Response {
     if let Some(Value::Array(mut list)) = data.get("data").cloned() {
         // Live catalog (`ov-probe`): once a cycle has run, only models that passed a probe
         // (and have not left after N "not served" probes) are listed.
-        if let Ok(live) = st.live.lock() {
-            if !live.models().is_empty() {
-                list.retain(|m| {
-                    m.get("id")
-                        .and_then(Value::as_str)
-                        .is_some_and(|id| live.contains(id))
-                });
-            }
+        if let Ok(live) = st.live.lock()
+            && !live.models().is_empty()
+        {
+            list.retain(|m| {
+                m.get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| live.contains(id))
+            });
         }
         let mut compat: Vec<Value> = list
             .iter()
@@ -351,15 +351,13 @@ async fn catch_all(
         .unwrap_or_default()
         .to_string();
     let input = payload.as_ref().and_then(|p| p.get("input")).cloned();
-    if is_embeddings {
-        if let Some(inp) = &input {
-            let hit = st.emb.lock().ok().and_then(|mut c| c.get(&model_name, inp));
-            if let Some(body) = hit {
-                let mut r = Response::new(Body::from(body));
-                r.headers_mut()
-                    .insert("content-type", HeaderValue::from_static("application/json"));
-                return r;
-            }
+    if is_embeddings && let Some(inp) = &input {
+        let hit = st.emb.lock().ok().and_then(|mut c| c.get(&model_name, inp));
+        if let Some(body) = hit {
+            let mut r = Response::new(Body::from(body));
+            r.headers_mut()
+                .insert("content-type", HeaderValue::from_static("application/json"));
+            return r;
         }
     }
 
@@ -390,10 +388,10 @@ async fn catch_all(
             OpenedBody::Raw(r) => r.bytes().await.unwrap_or_default(),
             OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
         };
-        if let (Some(inp), false) = (&input, model.is_empty()) {
-            if let Ok(mut c) = st.emb.lock() {
-                c.set(&model, inp, body.to_vec());
-            }
+        if let (Some(inp), false) = (&input, model.is_empty())
+            && let Ok(mut c) = st.emb.lock()
+        {
+            c.set(&model, inp, body.to_vec());
         }
         let mut r = Response::new(Body::from(body));
         r.headers_mut()

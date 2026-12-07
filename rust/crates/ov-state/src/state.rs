@@ -771,10 +771,10 @@ impl ProxyState {
     // ── Composite helpers ──────────────────────────────────────────────────────────────
 
     pub fn is_key_healthy(&self, key: &str, now: f64) -> bool {
-        if let Some(ks) = self.key_states.get(key) {
-            if !ks.is_valid {
-                return false;
-            }
+        if let Some(ks) = self.key_states.get(key)
+            && !ks.is_valid
+        {
+            return false;
         }
         !self.is_key_on_cooldown(key, now)
     }
