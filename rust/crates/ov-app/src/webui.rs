@@ -248,43 +248,109 @@ async fn restart(State(st): State<Arc<AppState>>) -> Response {
     json_response(200, json!({"ok": true, "restarting": true}))
 }
 
-async fn not_available() -> Response {
+fn active(st: &AppState) -> String {
+    st.active_model
+        .lock()
+        .map(|m| m.clone())
+        .unwrap_or_default()
+}
+
+/// `GET` of one of the three `model_options.json` settings (`webui.py:253-345`).
+fn setting_get(st: &AppState, key: &str, field: &str, default: &str) -> Response {
+    let model = active(st);
+    let opts = crate::model_options::load(&st.config_dir);
+    let (value, inherited) = crate::model_options::read_setting(&opts, &model, key, default);
     json_response(
         200,
-        json!({"ok": false, "error": "not available in this build"}),
+        json!({"model": model, field: value, "inherited": inherited}),
     )
 }
 
-async fn thinking_default(State(st): State<Arc<AppState>>) -> Response {
-    let m = st
-        .active_model
-        .lock()
-        .map(|m| m.clone())
-        .unwrap_or_default();
-    json_response(200, json!({"model": m, "mode": "auto", "inherited": true}))
+#[allow(clippy::too_many_arguments)]
+/// `POST`: validates the value, writes `model_options.json`, logs the change.
+fn setting_set(
+    st: &AppState,
+    body: &Bytes,
+    key: &str,
+    field: &str,
+    default: &str,
+    allowed: &[&str],
+    auto_value: &str,
+    message: &str,
+) -> Response {
+    let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let value = v.get(field).and_then(Value::as_str).unwrap_or(default);
+    if !allowed.contains(&value) {
+        return json_response(200, json!({"ok": false, "error": message}));
+    }
+    let model = v
+        .get("model")
+        .and_then(Value::as_str)
+        .map_or_else(|| active(st), str::to_string);
+    if crate::model_options::write_setting(&st.config_dir, &model, key, value, auto_value).is_err()
+    {
+        return json_response(
+            200,
+            json!({"ok": false, "error": "could not save model_options.json"}),
+        );
+    }
+    let scope = if model.is_empty() {
+        "all models"
+    } else {
+        &model
+    };
+    st.log(&format!("◆ {key}={value} for {scope}"));
+    json_response(200, json!({"ok": true, "model": model, field: value}))
 }
 
-async fn effort_default(State(st): State<Arc<AppState>>) -> Response {
-    let m = st
-        .active_model
-        .lock()
-        .map(|m| m.clone())
-        .unwrap_or_default();
-    json_response(
-        200,
-        json!({"model": m, "effort": "auto", "inherited": true}),
+async fn thinking_get(State(st): State<Arc<AppState>>) -> Response {
+    setting_get(&st, "thinking", "mode", "auto")
+}
+
+async fn thinking_set(State(st): State<Arc<AppState>>, body: Bytes) -> Response {
+    setting_set(
+        &st,
+        &body,
+        "thinking",
+        "mode",
+        "auto",
+        &["auto", "on", "off"],
+        "auto",
+        "mode must be auto, on or off",
     )
 }
 
-async fn fallback_default(State(st): State<Arc<AppState>>) -> Response {
-    let m = st
-        .active_model
-        .lock()
-        .map(|m| m.clone())
-        .unwrap_or_default();
-    json_response(
-        200,
-        json!({"model": m, "fallback": "off", "inherited": true}),
+async fn effort_get(State(st): State<Arc<AppState>>) -> Response {
+    setting_get(&st, "reasoning_effort", "effort", "auto")
+}
+
+async fn effort_set(State(st): State<Arc<AppState>>, body: Bytes) -> Response {
+    setting_set(
+        &st,
+        &body,
+        "reasoning_effort",
+        "effort",
+        "auto",
+        &["auto", "low", "medium", "high"],
+        "auto",
+        "effort must be auto, low, medium or high",
+    )
+}
+
+async fn fallback_get(State(st): State<Arc<AppState>>) -> Response {
+    setting_get(&st, "fallback", "fallback", "off")
+}
+
+async fn fallback_set(State(st): State<Arc<AppState>>, body: Bytes) -> Response {
+    setting_set(
+        &st,
+        &body,
+        "fallback",
+        "fallback",
+        "off",
+        &["off", "on", "auto"],
+        "auto",
+        "fallback must be off, on or auto",
     )
 }
 
@@ -353,12 +419,9 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/stop", post(stop))
         .route("/api/start", post(start))
         .route("/api/restart", post(restart))
-        .route("/api/thinking", get(thinking_default).post(not_available))
-        .route(
-            "/api/reasoning-effort",
-            get(effort_default).post(not_available),
-        )
-        .route("/api/fallback", get(fallback_default).post(not_available))
+        .route("/api/thinking", get(thinking_get).post(thinking_set))
+        .route("/api/reasoning-effort", get(effort_get).post(effort_set))
+        .route("/api/fallback", get(fallback_get).post(fallback_set))
         .route("/api/test-model", post(crate::prober::test_model))
         .route("/api/validate-model", post(crate::prober::validate_model))
         .route("/api/logs/stream", get(logs_stream))
