@@ -334,10 +334,8 @@ async fn catch_all(
             Err(fail) => return failure_response(fail),
         }
         // Auto-compaction (`proxy_app.py:796-813`): chat requests only.
-        if path.ends_with("chat/completions") {
-            if crate::compact::compact_payload(&st, p).await {
-                raw_body = None;
-            }
+        if path.ends_with("chat/completions") && crate::compact::compact_payload(&st, p).await {
+            raw_body = None;
         }
     }
 
