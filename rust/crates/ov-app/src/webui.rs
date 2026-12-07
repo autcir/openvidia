@@ -1,9 +1,5 @@
 //! Dashboard routes: the static bundle (embedded at compile time) and the `/api/*`
-//! surface of `webui.py` that does not need model options or a live probe.
-//!
-//! Not ported yet: `/api/thinking`, `/api/reasoning-effort`, `/api/fallback` (they
-//! need `model_options.json`) and `/api/test-model` (needs the prober). The first
-//! three answer with their defaults on GET and a clear error on POST.
+//! surface of `webui.py`. `/api/test-model` and `/api/validate-model` are in `prober.rs`.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -363,7 +359,8 @@ pub fn routes() -> Router<Arc<AppState>> {
             get(effort_default).post(not_available),
         )
         .route("/api/fallback", get(fallback_default).post(not_available))
-        .route("/api/test-model", post(not_available))
+        .route("/api/test-model", post(crate::prober::test_model))
+        .route("/api/validate-model", post(crate::prober::validate_model))
         .route("/api/logs/stream", get(logs_stream))
 }
 

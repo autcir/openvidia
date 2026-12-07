@@ -64,11 +64,7 @@ fn chat_ok(model: &str) -> ResponseTemplate {
     }))
 }
 
-async fn post(
-    app: &Router,
-    uri: &str,
-    body: Value,
-) -> (u16, axum::http::HeaderMap, Value) {
+async fn post(app: &Router, uri: &str, body: Value) -> (u16, axum::http::HeaderMap, Value) {
     let req = Request::builder()
         .method("POST")
         .uri(uri)
@@ -98,7 +94,12 @@ async fn mount_model(server: &MockServer, model: &str, template: ResponseTemplat
 #[tokio::test]
 async fn messages_uses_the_model_in_the_request() {
     let e = env(DEAD, None, json!([])).await;
-    mount_model(&e.server, DEAD, ResponseTemplate::new(410).set_body_string("end of life")).await;
+    mount_model(
+        &e.server,
+        DEAD,
+        ResponseTemplate::new(410).set_body_string("end of life"),
+    )
+    .await;
     mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
     let (status, _, body) = post(
         &e.built.router,
@@ -115,7 +116,12 @@ async fn messages_uses_the_model_in_the_request() {
 #[tokio::test]
 async fn responses_uses_the_model_in_the_request() {
     let e = env(DEAD, None, json!([])).await;
-    mount_model(&e.server, DEAD, ResponseTemplate::new(410).set_body_string("end of life")).await;
+    mount_model(
+        &e.server,
+        DEAD,
+        ResponseTemplate::new(410).set_body_string("end of life"),
+    )
+    .await;
     mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
     let (status, headers, body) = post(
         &e.built.router,
@@ -125,7 +131,11 @@ async fn responses_uses_the_model_in_the_request() {
     .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(
-        headers.get("x-openvidia-served-model").unwrap().to_str().unwrap(),
+        headers
+            .get("x-openvidia-served-model")
+            .unwrap()
+            .to_str()
+            .unwrap(),
         ALIVE
     );
 }
@@ -171,11 +181,19 @@ async fn open_circuit_swaps_to_a_working_model() {
     .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(
-        headers.get("x-openvidia-served-model").unwrap().to_str().unwrap(),
+        headers
+            .get("x-openvidia-served-model")
+            .unwrap()
+            .to_str()
+            .unwrap(),
         ALIVE
     );
     assert_eq!(
-        headers.get("x-openvidia-failover").unwrap().to_str().unwrap(),
+        headers
+            .get("x-openvidia-failover")
+            .unwrap()
+            .to_str()
+            .unwrap(),
         format!("{DEAD} -> {ALIVE}; motivo=circuit")
     );
     let log = std::fs::read_to_string(e.data_path.join("failover.jsonl")).unwrap();
@@ -212,7 +230,11 @@ async fn end_of_life_410_ends_in_a_swap() {
         }
         assert_ne!(status, 200);
     }
-    assert_eq!(served.as_deref(), Some(ALIVE), "the 410 model must be swapped out");
+    assert_eq!(
+        served.as_deref(),
+        Some(ALIVE),
+        "the 410 model must be swapped out"
+    );
 }
 
 // `fallback: off` (the shipped default) keeps the honest 503 with Retry-After
@@ -238,5 +260,10 @@ async fn swap_is_refused_when_off() {
     .await;
     assert_eq!(status, 503);
     assert!(headers.get("retry-after").is_some());
-    assert!(body["error"].as_str().unwrap().contains("fallback disabled"));
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("fallback disabled")
+    );
 }

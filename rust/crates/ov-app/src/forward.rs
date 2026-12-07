@@ -25,8 +25,8 @@ use serde_json::{Value, json};
 use crate::embeddings::EmbeddingCache;
 use crate::model_options;
 use crate::pool::NativePool;
-use crate::swap::{self, Failover};
 use crate::routing::Routing;
+use crate::swap::{self, Failover};
 use crate::upstream::{ChatSender, Opened, OpenedBody, forwarded_from};
 
 pub const MAX_ROTATE_ATTEMPTS: usize = 5;
@@ -51,6 +51,10 @@ pub struct AppState {
     pub success: AtomicU64,
     pub logs: Arc<crate::logbuf::LogBuffer>,
     pub vision: Mutex<HashSet<String>>,
+    /// Models admitted by probes (`ov-probe`); empty until a cycle has run.
+    pub live: Mutex<ov_probe::live::LiveCatalog>,
+    /// One tool check at a time (`/api/validate-model`).
+    pub probe_lock: tokio::sync::Mutex<()>,
     pub restart_requested: AtomicBool,
     /// True when a foreground process owns this proxy and can restart it.
     pub owner_present: AtomicBool,
@@ -214,11 +218,8 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             refused = "fallback disabled";
         } else {
             let pool = st.pool.clone();
-            let target = swap::pick_fallback(
-                &st.config_dir,
-                &|m| pool.is_model_circuit_open(m),
-                &model,
-            );
+            let target =
+                swap::pick_fallback(&st.config_dir, &|m| pool.is_model_circuit_open(m), &model);
             match target {
                 Some(t) if req.payload.as_ref().is_some_and(Value::is_object) => {
                     st.log(&format!("🔴 {model} circuit OPEN → failover to {t}"));
@@ -452,7 +453,15 @@ async fn rotate_once(
         prepare_chat_stream: streaming_chat,
         idle: st.up.between_chunks,
     };
-    rotation_phase(&*st.pool, &sender, model, eligible, &phase_config(st, true), "catch-all").await
+    rotation_phase(
+        &*st.pool,
+        &sender,
+        model,
+        eligible,
+        &phase_config(st, true),
+        "catch-all",
+    )
+    .await
 }
 
 /// Opt-in alternative providers. Skipped for strict-model requests; never used after output began.
