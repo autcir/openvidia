@@ -19,7 +19,8 @@ run() { if [ "$MODE" = "--prova" ]; then say "[prova] $*"; else "$@"; fi; }
 
 to_python() {
     systemctl --user stop openvidia-rs.service 2>/dev/null
-    systemctl --user start openvidia.service
+    systemctl --user disable openvidia-rs.service 2>/dev/null
+    systemctl --user enable --now openvidia.service
 }
 
 curl_json() { # curl_json PATH [BODY]
@@ -53,7 +54,7 @@ case "$MODE" in
     say "Back to Python"
     systemctl --user stop openvidia-rs.service
     systemctl --user disable openvidia-rs.service 2>/dev/null
-    systemctl --user start openvidia.service
+    systemctl --user enable --now openvidia.service
     sleep 2
     curl_json /health >/dev/null && say "✓ Python answering on :$PORT" || { say "✗ Python not answering"; exit 1; }
     exit 0
@@ -66,13 +67,14 @@ case "$MODE" in
 esac
 
 say "1. cargo build --release -p ov-app (in $ROOT/rust)"
-run bash -c "cd '$ROOT/rust' && cargo build --release -p ov-app" || { say "✗ build failed, nothing changed"; exit 1; }
+run bash -c "cd '$ROOT/rust' && CARGO_TARGET_DIR='$ROOT/rust/target' nice -n 19 cargo build --release -p ov-app" || { say "✗ build failed, nothing changed"; exit 1; }
 say "2. install binary to $BIN and the unit to $UNIT_DST"
 run install -Dm755 "$ROOT/rust/target/release/openvidia-rs" "$BIN" || exit 1
 run install -Dm644 "$UNIT_SRC" "$UNIT_DST" || exit 1
 run systemctl --user daemon-reload
 say "3. stop openvidia.service, start openvidia-rs.service"
-run systemctl --user stop openvidia.service
+# Only one of the two units is enabled, so a reboot never starts both on the same port.
+run systemctl --user disable --now openvidia.service
 run systemctl --user enable --now openvidia-rs.service
 if [ "$MODE" = "--prova" ]; then
     say "[prova] wait for /health, then check /ops/health and a chat with openvidia and inkling"
@@ -89,7 +91,6 @@ if verify; then
     say "FINE: Rust is serving on :$PORT (back with: $0 --indietro)"
 else
     say "Checks failed: returning to Python"
-    systemctl --user disable openvidia-rs.service 2>/dev/null
     to_python
     sleep 2
     curl_json /health >/dev/null && say "Python restored" || say "✗ Python did not come back: check 'systemctl --user status openvidia'"
