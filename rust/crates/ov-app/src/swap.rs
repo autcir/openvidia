@@ -285,8 +285,14 @@ mod tests {
     fn classes_by_name_size_and_override() {
         let o = opts();
         assert_eq!(model_class("z-ai/glm-5.3-flash", &o), Some("fast"));
-        assert_eq!(model_class("moonshotai/kimi-k3.1-pro", &o), Some("frontier"));
-        assert_eq!(model_class("thinkingmachines/inkling-2-small", &o), Some("small"));
+        assert_eq!(
+            model_class("moonshotai/kimi-k3.1-pro", &o),
+            Some("frontier")
+        );
+        assert_eq!(
+            model_class("thinkingmachines/inkling-2-small", &o),
+            Some("small")
+        );
         assert_eq!(model_class("google/gemma-3-12b-it", &o), Some("small"));
         assert_eq!(model_class("vendor/unknown-model", &o), None);
         assert_eq!(model_class("vendor/model-8b-instruct", &o), Some("small"));
@@ -317,7 +323,10 @@ mod tests {
             Some("c/ok".into())
         );
         let none = json!({"per_model": {"a/dead": {"fallback_to": []}}});
-        assert_eq!(get_fallback_model(&none, &[], &[], &none_open, "a/dead"), None);
+        assert_eq!(
+            get_fallback_model(&none, &[], &[], &none_open, "a/dead"),
+            None
+        );
     }
 
     // failover.py:130-165 — never a weaker class, never an unknown one.
@@ -329,7 +338,13 @@ mod tests {
             "mistralai/mistral-large-4".to_string(),
         ];
         assert_eq!(
-            get_fallback_model(&o, &presets, &[], &none_open, "deepseek-ai/deepseek-v4-flash"),
+            get_fallback_model(
+                &o,
+                &presets,
+                &[],
+                &none_open,
+                "deepseek-ai/deepseek-v4-flash"
+            ),
             // deepseek-v4-flash matches "*-flash*" first => fast; glm-5.3-flash is fast too.
             Some("z-ai/glm-5.3-flash".into())
         );

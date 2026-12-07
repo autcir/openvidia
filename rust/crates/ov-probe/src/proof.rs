@@ -32,6 +32,10 @@ pub fn class_of_status(status: u16, body: Option<&[u8]>) -> ProbeClass {
     if status == 200 {
         return ProbeClass::Passed;
     }
+    // 410 Gone: the provider retired the model (the "end of life" answer of 2026-12-07).
+    if status == 410 {
+        return ProbeClass::NotServed;
+    }
     match classify(status, body) {
         FailureClass::NotServed => ProbeClass::NotServed,
         FailureClass::RequestRejected => ProbeClass::Rejected,
@@ -109,6 +113,11 @@ pub(crate) mod tests {
             .filter(|(_, s)| class_of_status(*s, None).is_removal_signal())
             .count();
         assert_eq!(removal, 3);
+    }
+
+    #[test]
+    fn a_retired_model_is_not_served() {
+        assert_eq!(class_of_status(410, None), ProbeClass::NotServed);
     }
 
     #[test]

@@ -374,7 +374,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 sleep(EXHAUSTED_PAUSE).await;
                 continue;
             }
-            if GATEWAY_TIMEOUTS.contains(&status) {
+            if GATEWAY_TIMEOUTS.contains(&status) || status == 410 {
                 pool.log(&format!("  {log_tag}: HTTP {status} gateway failure"));
                 continue;
             }

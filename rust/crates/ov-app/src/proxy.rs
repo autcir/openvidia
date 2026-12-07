@@ -71,7 +71,10 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
     }
     if let Some(sw) = &f.swap {
         for (k, v) in sw.headers() {
-            if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(&v)) {
+            if let (Ok(n), Ok(v)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_str(&v),
+            ) {
                 headers.insert(n, v);
             }
         }
@@ -188,7 +191,18 @@ async fn models(State(st): State<Arc<AppState>>) -> Response {
         return json_response(503, json!({"error": "all keys failed"}));
     };
     let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "OpenVidia (dashboard auto-select)"});
-    if let Some(Value::Array(list)) = data.get("data").cloned() {
+    if let Some(Value::Array(mut list)) = data.get("data").cloned() {
+        // Live catalog (`ov-probe`): once a cycle has run, only models that passed a probe
+        // (and have not left after N "not served" probes) are listed.
+        if let Ok(live) = st.live.lock() {
+            if !live.models().is_empty() {
+                list.retain(|m| {
+                    m.get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| live.contains(id))
+                });
+            }
+        }
         let mut compat: Vec<Value> = list
             .iter()
             .map(|m| {
@@ -301,7 +315,10 @@ async fn catch_all(
             raw_body = None;
         }
         // Thinking toggle (`proxy_app.py:790-795`): the dashboard setting never overrides the client.
-        if p.get("model").and_then(Value::as_str).is_some_and(|m| !m.is_empty()) {
+        if p.get("model")
+            .and_then(Value::as_str)
+            .is_some_and(|m| !m.is_empty())
+        {
             let before = p.clone();
             crate::model_options::apply(&st.config_dir, p);
             if *p != before {

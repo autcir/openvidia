@@ -85,6 +85,8 @@ pub fn build_with(
         success: AtomicU64::new(0),
         logs,
         vision: Mutex::new(HashSet::new()),
+        live: Mutex::new(ov_probe::live::LiveCatalog::new()),
+        probe_lock: tokio::sync::Mutex::new(()),
         restart_requested: AtomicBool::new(false),
         owner_present: AtomicBool::new(false),
     });
