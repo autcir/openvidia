@@ -107,7 +107,10 @@ mod tests {
     fn open_circuit_replaces_and_skips_open_candidates() {
         let d = dir(r#"["c/c","b/b"]"#);
         let open = |m: &str| m == "a/a" || m == "c/c";
-        assert_eq!(replacement(d.path(), "a/a", None, &open), Some("b/b".into()));
+        assert_eq!(
+            replacement(d.path(), "a/a", None, &open),
+            Some("b/b".into())
+        );
     }
 
     #[test]
