@@ -87,6 +87,7 @@ pub fn build_with(
         vision: Mutex::new(HashSet::new()),
         live: Mutex::new(ov_probe::live::LiveCatalog::new()),
         probe_lock: tokio::sync::Mutex::new(()),
+        compactor: crate::compact::Compactor::default(),
         restart_requested: AtomicBool::new(false),
         owner_present: AtomicBool::new(false),
     });
