@@ -1,0 +1,242 @@
+//! Defects measured live on 2026-12-07: the model named by the client was ignored on
+//! `/v1/messages` and `/v1/responses`, and an end-of-life model (410) or an open circuit
+//! never swapped to a model that works. Upstream is a wiremock server; every directory is
+//! a temporary one.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::Request;
+use http_body_util::BodyExt;
+use ov_app::app::{Built, build_with};
+use ov_rotation::engine::{KeyPool, ModelResult};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const DEAD: &str = "deepseek-ai/deepseek-v4-flash";
+const ALIVE: &str = "thinkingmachines/inkling-2-small";
+
+struct Env {
+    _dir: tempfile::TempDir,
+    _data: tempfile::TempDir,
+    data_path: std::path::PathBuf,
+    built: Built,
+    server: MockServer,
+}
+
+async fn env(active: &str, options: Option<Value>, presets: Value) -> Env {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("keys.json"), r#"["nvapi-test-key-1"]"#).unwrap();
+    std::fs::write(dir.path().join("active_model"), active).unwrap();
+    std::fs::write(dir.path().join("presets.json"), presets.to_string()).unwrap();
+    std::fs::write(
+        dir.path().join("endpoints.json"),
+        json!({"endpoints": [format!("{}/v1", server.uri())]}).to_string(),
+    )
+    .unwrap();
+    if let Some(o) = options {
+        std::fs::write(dir.path().join("model_options.json"), o.to_string()).unwrap();
+    }
+    let data_path = data.path().to_path_buf();
+    let built = build_with(dir.path(), 1919, false, data_path.clone()).unwrap();
+    Env {
+        _dir: dir,
+        _data: data,
+        data_path,
+        built,
+        server,
+    }
+}
+
+fn chat_ok(model: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "model": model,
+        "choices": [{"index": 0, "finish_reason": "stop",
+                     "message": {"role": "assistant", "content": "hello"}}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4}
+    }))
+}
+
+async fn post(
+    app: &Router,
+    uri: &str,
+    body: Value,
+) -> (u16, axum::http::HeaderMap, Value) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("host", "localhost:1919")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let headers = resp.headers().clone();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, headers, value)
+}
+
+async fn mount_model(server: &MockServer, model: &str, template: ResponseTemplate) {
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({"model": model})))
+        .respond_with(template)
+        .mount(server)
+        .await;
+}
+
+// Defect 1. `/v1/messages` with an explicit NVIDIA model runs on that model, not on the
+// (retired) active one.
+#[tokio::test]
+async fn messages_uses_the_model_in_the_request() {
+    let e = env(DEAD, None, json!([])).await;
+    mount_model(&e.server, DEAD, ResponseTemplate::new(410).set_body_string("end of life")).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, _, body) = post(
+        &e.built.router,
+        "/v1/messages",
+        json!({"model": ALIVE, "max_tokens": 16,
+               "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["type"], json!("message"));
+}
+
+// Defect 1, Codex side.
+#[tokio::test]
+async fn responses_uses_the_model_in_the_request() {
+    let e = env(DEAD, None, json!([])).await;
+    mount_model(&e.server, DEAD, ResponseTemplate::new(410).set_body_string("end of life")).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, headers, body) = post(
+        &e.built.router,
+        "/v1/responses",
+        json!({"model": ALIVE, "input": "hi"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        headers.get("x-openvidia-served-model").unwrap().to_str().unwrap(),
+        ALIVE
+    );
+}
+
+// A client alias (`claude-*`, `gpt-*`, `openvidia`) has no provider prefix and still means
+// "the model the user selected" (`anthropic_shim.py:195-198`).
+#[tokio::test]
+async fn client_aliases_still_use_the_active_model() {
+    let e = env(ALIVE, None, json!([])).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, _, body) = post(
+        &e.built.router,
+        "/v1/messages",
+        json!({"model": "claude-sonnet-4-5", "max_tokens": 16,
+               "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+}
+
+// Defect 2. An open circuit with `fallback: auto` swaps to a model of an equal class
+// (`proxy_app.py:845-880`), names the swap in the headers and logs it.
+#[tokio::test]
+async fn open_circuit_swaps_to_a_working_model() {
+    let opts = json!({"fallback": "auto", "model_classes": {DEAD: "strong", ALIVE: "strong"}});
+    let e = env(DEAD, Some(opts), json!([ALIVE])).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    for _ in 0..3 {
+        e.built.state.pool.record_model_result(
+            DEAD,
+            ModelResult {
+                status: 410,
+                ..ModelResult::default()
+            },
+        );
+    }
+    assert!(e.built.state.pool.is_model_circuit_open(DEAD));
+    let (status, headers, body) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": DEAD, "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        headers.get("x-openvidia-served-model").unwrap().to_str().unwrap(),
+        ALIVE
+    );
+    assert_eq!(
+        headers.get("x-openvidia-failover").unwrap().to_str().unwrap(),
+        format!("{DEAD} -> {ALIVE}; motivo=circuit")
+    );
+    let log = std::fs::read_to_string(e.data_path.join("failover.jsonl")).unwrap();
+    assert!(log.contains(ALIVE) && log.contains("circuit"));
+}
+
+// Defect 2, the exact reported case: the retired model answers 410 "end of life" until its
+// circuit opens, then the next request is served by the working model.
+#[tokio::test]
+async fn end_of_life_410_ends_in_a_swap() {
+    let opts = json!({"fallback": "auto", "model_classes": {DEAD: "strong", ALIVE: "strong"}});
+    let e = env(DEAD, Some(opts), json!([ALIVE])).await;
+    mount_model(
+        &e.server,
+        DEAD,
+        ResponseTemplate::new(410).set_body_json(json!({"detail": "end of life"})),
+    )
+    .await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let mut served = None;
+    for _ in 0..8 {
+        let (status, headers, _) = post(
+            &e.built.router,
+            "/v1/chat/completions",
+            json!({"model": DEAD, "messages": [{"role": "user", "content": "hi"}]}),
+        )
+        .await;
+        if status == 200 {
+            served = headers
+                .get("x-openvidia-served-model")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            break;
+        }
+        assert_ne!(status, 200);
+    }
+    assert_eq!(served.as_deref(), Some(ALIVE), "the 410 model must be swapped out");
+}
+
+// `fallback: off` (the shipped default) keeps the honest 503 with Retry-After
+// (`failover.py:168-177`; the strict header is covered by `swap.rs` unit tests).
+#[tokio::test]
+async fn swap_is_refused_when_off() {
+    let e = env(DEAD, None, json!([ALIVE])).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    for _ in 0..3 {
+        e.built.state.pool.record_model_result(
+            DEAD,
+            ModelResult {
+                status: 410,
+                ..ModelResult::default()
+            },
+        );
+    }
+    let (status, headers, body) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": DEAD, "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 503);
+    assert!(headers.get("retry-after").is_some());
+    assert!(body["error"].as_str().unwrap().contains("fallback disabled"));
+}

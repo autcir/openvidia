@@ -69,11 +69,19 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
             headers.insert("x-openvidia-provider", v);
         }
     }
+    if let Some(sw) = &f.swap {
+        for (k, v) in sw.headers() {
+            if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(&v)) {
+                headers.insert(n, v);
+            }
+        }
+    }
     let Forwarded {
         opened,
         claim,
         model,
         provider: _,
+        swap: _,
     } = f;
     let state = BodyState {
         body: Some(opened.body),
@@ -291,6 +299,14 @@ async fn catch_all(
             }
             p["model"] = json!(resolved);
             raw_body = None;
+        }
+        // Thinking toggle (`proxy_app.py:790-795`): the dashboard setting never overrides the client.
+        if p.get("model").and_then(Value::as_str).is_some_and(|m| !m.is_empty()) {
+            let before = p.clone();
+            crate::model_options::apply(&st.config_dir, p);
+            if *p != before {
+                raw_body = None;
+            }
         }
         match crate::route::choose(&st, &parts.headers) {
             Ok(Some(chosen)) => {

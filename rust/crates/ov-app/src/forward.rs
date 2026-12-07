@@ -2,10 +2,10 @@
 //! (`EndpointBreaker`), key rotation (`rotation_phase`), the gate, and the opt-in
 //! provider fallback. Port of the body of `proxy_handler` in `proxy_app.py`.
 //!
-//! Simplifications against the Python, all deliberate and listed in the wave 5 outcome note:
-//! no automatic model swap (`get_fallback_model` lives in the PyO3-only `ov-failover`
-//! crate): an open circuit answers 503 with `Retry-After`, which is the honest
-//! behaviour of `fallback=off`; no compaction call; no `model_options.json` toggle.
+//! The automatic model swap (`swap.rs`, port of `failover.py`) happens here, exactly where
+//! `proxy_app.py:845-880` and `:960-985` do it: on an open circuit before the request and
+//! on a queue deadline after the first rotation. The `model_options.json` toggle is applied
+//! to the payload of a swapped request (`proxy_app.py:865`).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -23,7 +23,9 @@ use ov_rotation::taxonomy::detail_from_body;
 use serde_json::{Value, json};
 
 use crate::embeddings::EmbeddingCache;
+use crate::model_options;
 use crate::pool::NativePool;
+use crate::swap::{self, Failover};
 use crate::routing::Routing;
 use crate::upstream::{ChatSender, Opened, OpenedBody, forwarded_from};
 
@@ -39,6 +41,8 @@ pub struct AppState {
     pub breaker: EndpointBreaker,
     pub emb: Mutex<EmbeddingCache>,
     pub config_dir: PathBuf,
+    /// Per-user data directory: the failover log lives here.
+    pub data_dir: PathBuf,
     pub port: u16,
     pub active_model: Mutex<String>,
     pub routing: Mutex<Routing>,
@@ -90,6 +94,8 @@ pub struct Forwarded {
     pub model: String,
     /// Set when an alternative provider answered.
     pub provider: Option<String>,
+    /// Set when the proxy answered with another model than the one requested.
+    pub swap: Option<Failover>,
 }
 
 pub struct Failure {
@@ -163,8 +169,9 @@ fn phase_config(st: &AppState, probe: bool) -> PhaseConfig {
 }
 
 /// Run one request through endpoints, rotation and (for chat) provider fallback.
-pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, Failure> {
-    let model = req
+pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forwarded, Failure> {
+    let mut swap: Option<Failover> = None;
+    let mut model = req
         .payload
         .as_ref()
         .and_then(|p| p.get("model"))
@@ -179,7 +186,7 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
             .and_then(|p| p.get("stream"))
             .and_then(Value::as_bool)
             == Some(true);
-    let body = match (&req.raw_body, &req.payload) {
+    let mut body = match (&req.raw_body, &req.payload) {
         (Some(b), _) => Some(b.clone()),
         (None, Some(p)) => Some(Bytes::from(
             serde_json::to_vec(p).map_err(|_| Failure::new(400, "invalid payload"))?,
@@ -187,7 +194,7 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
         _ => None,
     };
 
-    let candidates = st.pool.candidates(&model);
+    let mut candidates = st.pool.candidates(&model);
     if candidates.is_empty() {
         st.log("✗ No valid keys available");
         if is_chat {
@@ -200,17 +207,48 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
 
     if !model.is_empty() && st.pool.is_model_circuit_open(&model) {
         let retry = st.pool.circuit_retry_after_s(&model);
-        st.log(&format!("🔴 {model} circuit OPEN → 503"));
-        if is_chat {
-            if let Some(f) = provider_fallback(st, &req, &model).await {
-                return Ok(f);
+        let mut refused = "";
+        let opts = model_options::load(&st.config_dir);
+        if !swap::fallback_allowed(&opts, &model, strict_header(&req)) {
+            st.log(&format!("🔴 {model} circuit OPEN, fallback=off → 503"));
+            refused = "fallback disabled";
+        } else {
+            let pool = st.pool.clone();
+            let target = swap::pick_fallback(
+                &st.config_dir,
+                &|m| pool.is_model_circuit_open(m),
+                &model,
+            );
+            match target {
+                Some(t) if req.payload.as_ref().is_some_and(Value::is_object) => {
+                    st.log(&format!("🔴 {model} circuit OPEN → failover to {t}"));
+                    swap = Some(Failover {
+                        requested: model.clone(),
+                        served: t.clone(),
+                        reason: "circuit",
+                    });
+                    body = switch_model(st, &mut req, &t);
+                    model = t;
+                    candidates = st.pool.candidates(&model);
+                }
+                _ => {
+                    st.log(&format!("🔴 {model} circuit OPEN, no allowed fallback"));
+                    refused = "no equal-or-stronger fallback available";
+                }
             }
         }
-        return Err(Failure {
-            status: 503,
-            body: json!({"error": circuit_message(&model, retry, "no model swap is configured")}),
-            retry_after: Some(retry),
-        });
+        if !refused.is_empty() {
+            if is_chat {
+                if let Some(f) = provider_fallback(st, &req, &model).await {
+                    return Ok(f);
+                }
+            }
+            return Err(Failure {
+                status: 503,
+                body: json!({"error": circuit_message(&model, retry, refused)}),
+                retry_after: Some(retry),
+            });
+        }
     }
 
     let total = st.pool.key_count();
@@ -224,7 +262,7 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
         ));
     }
 
-    let eligible: HashSet<String> = candidates.iter().map(|(_, k)| k.clone()).collect();
+    let mut eligible: HashSet<String> = candidates.iter().map(|(_, k)| k.clone()).collect();
     let forward_headers = forwarded_from(req.headers);
     let mut outcome = Outcome::default();
     let mut found: Option<(Opened, String, String)> = None; // opened, key, endpoint url
@@ -232,25 +270,52 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
     let endpoints = st.breaker.candidates_or_all();
     for endpoint in endpoints {
         let url = format!("{endpoint}{}", req.path);
-        let sender = ChatSender {
-            client: &st.up.client,
-            gate: &st.up.gate,
-            method: req.method.clone(),
-            url: url.clone(),
-            body: body.clone(),
-            forward: forward_headers.clone(),
-            prepare_chat_stream: streaming_chat,
-            idle: st.up.between_chunks,
-        };
-        let res = rotation_phase(
-            &*st.pool,
-            &sender,
+        let mut res = rotate_once(
+            st,
+            &req,
+            &url,
             &model,
             &eligible,
-            &phase_config(st, true),
-            "catch-all",
+            body.clone(),
+            &forward_headers,
+            streaming_chat,
         )
         .await;
+        if res.outcome.class == Some(FailureClassTag::QueueTimeout) && is_chat {
+            // `proxy_app.py:960-985`: a queue deadline swaps the model once, when allowed.
+            let opts = model_options::load(&st.config_dir);
+            let target = if swap::fallback_allowed(&opts, &model, strict_header(&req)) {
+                let pool = st.pool.clone();
+                swap::pick_fallback(&st.config_dir, &|m| pool.is_model_circuit_open(m), &model)
+            } else {
+                None
+            };
+            if let Some(t) = target {
+                let fresh = st.pool.candidates(&t);
+                if !fresh.is_empty() && req.payload.as_ref().is_some_and(Value::is_object) {
+                    st.log(&format!("⇄ {model} queue deadline → {t}"));
+                    swap = Some(Failover {
+                        requested: model.clone(),
+                        served: t.clone(),
+                        reason: "queue",
+                    });
+                    body = switch_model(st, &mut req, &t);
+                    model = t;
+                    eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
+                    res = rotate_once(
+                        st,
+                        &req,
+                        &url,
+                        &model,
+                        &eligible,
+                        body.clone(),
+                        &forward_headers,
+                        streaming_chat,
+                    )
+                    .await;
+                }
+            }
+        }
         outcome = res.outcome;
         if let Some((opened, key, _idx)) = res.resp {
             st.breaker.mark_success(&url);
@@ -276,6 +341,11 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
 
     if let Some((opened, key, _url)) = found {
         st.success.fetch_add(1, Ordering::Relaxed);
+        if is_chat {
+            if let Some(sw) = &swap {
+                swap::record(&st.data_dir, sw);
+            }
+        }
         return Ok(Forwarded {
             opened,
             claim: Claim {
@@ -284,6 +354,7 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
             },
             model,
             provider: None,
+            swap,
         });
     }
 
@@ -346,6 +417,44 @@ pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, 
     })
 }
 
+fn strict_header(req: &Request<'_>) -> Option<&'static str> {
+    req.strict_model.then_some("1")
+}
+
+/// Point the request at `target`, re-apply the thinking options for that model
+/// (`config.apply_model_options`, `proxy_app.py:865`) and return the new body.
+fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<Bytes> {
+    let payload = req.payload.as_mut()?;
+    payload["model"] = json!(target);
+    model_options::apply(&st.config_dir, payload);
+    req.raw_body = None;
+    serde_json::to_vec(payload).ok().map(Bytes::from)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn rotate_once(
+    st: &Arc<AppState>,
+    req: &Request<'_>,
+    url: &str,
+    model: &str,
+    eligible: &HashSet<String>,
+    body: Option<Bytes>,
+    forward_headers: &reqwest::header::HeaderMap,
+    streaming_chat: bool,
+) -> ov_rotation::engine::PhaseResult<Opened> {
+    let sender = ChatSender {
+        client: &st.up.client,
+        gate: &st.up.gate,
+        method: req.method.clone(),
+        url: url.to_string(),
+        body,
+        forward: forward_headers.clone(),
+        prepare_chat_stream: streaming_chat,
+        idle: st.up.between_chunks,
+    };
+    rotation_phase(&*st.pool, &sender, model, eligible, &phase_config(st, true), "catch-all").await
+}
+
 /// Opt-in alternative providers. Skipped for strict-model requests; never used after output began.
 async fn provider_fallback(
     st: &Arc<AppState>,
@@ -376,6 +485,7 @@ async fn provider_fallback(
             },
             model: model.to_string(),
             provider: Some(provider.name.clone()),
+            swap: None,
         });
     }
     None
