@@ -3,12 +3,14 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod activemodel;
 pub mod app;
 pub mod compact;
 pub mod config;
 pub mod embeddings;
 pub mod forward;
 pub mod guard;
+pub mod keycheck;
 pub mod logbuf;
 pub mod model_options;
 pub mod pool;

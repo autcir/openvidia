@@ -142,6 +142,7 @@ fn sse_response(rx: mpsc::Receiver<Bytes>, extra: &[(&str, String)]) -> Response
 async fn pump(
     body: OpenedBody,
     tx: &mpsc::Sender<Bytes>,
+    relay_comments: bool,
     mut on_data: impl FnMut(&Value) -> Vec<Bytes>,
 ) -> bool {
     let mut split = FrameSplitter::new();
@@ -151,6 +152,16 @@ async fn pump(
             return true;
         };
         for f in frames {
+            if relay_comments && f.is_comment_only() {
+                // `responses_shim.py` (stream loop): upstream `:` lines are passed through
+                // as `<line>\n\n`; the Messages adapter drops them.
+                for line in String::from_utf8_lossy(&f.raw).lines() {
+                    if line.starts_with(':') {
+                        out.push(Bytes::from(format!("{line}\n\n")));
+                    }
+                }
+                continue;
+            }
             let Some(d) = f.data else { continue };
             if d.trim() == "[DONE]" {
                 return true;
@@ -313,7 +324,10 @@ pub async fn messages_handler(
             };
             let mut tr = anth::StreamTranslator::new();
             let mut gen_id = |p: &str| new_id(p);
-            let alive = pump(fwd.opened.body, &tx, |v| tr.on_chunk(v, &mut gen_id)).await;
+            let alive = pump(fwd.opened.body, &tx, false, |v| {
+                tr.on_chunk(v, &mut gen_id)
+            })
+            .await;
             if alive {
                 let _ = send_all(&tx, tr.finish()).await;
             }
@@ -425,7 +439,10 @@ pub async fn responses_handler(
                         send_all(&tx, tr.failure(invalid_request(f.status), &message_of(&f))).await;
                 }
                 Ok(fwd) => {
-                    let alive = pump(fwd.opened.body, &tx, |v| tr.on_chunk(v, &mut gen_id)).await;
+                    let alive = pump(fwd.opened.body, &tx, true, |v| {
+                        tr.on_chunk(v, &mut gen_id)
+                    })
+                    .await;
                     if alive {
                         let _ = send_all(&tx, tr.finish()).await;
                     }

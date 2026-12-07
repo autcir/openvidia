@@ -146,6 +146,41 @@ pub fn write_private(path: &Path, content: &str) -> std::io::Result<()> {
     fs::rename(tmp, path)
 }
 
+/// [`write_private`] under an exclusive lock on `<file>.lock`, with a temporary name unique
+/// to the process and an fsync before the rename. Concurrent writers (two dashboards, a
+/// second process) serialise instead of truncating each other's temporary file
+/// (the `keys.json` cut to one key on 5 Dec). Same intent as `safe_file.py`/`atomic_write`.
+pub fn write_locked(path: &Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_file_name(format!("{name}.lock")))?;
+    lock.lock()?;
+    let tmp = path.with_file_name(format!("{name}.{}.tmp", std::process::id()));
+    let result = (|| {
+        let mut f = fs::File::create(&tmp)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    let _ = lock.unlock();
+    result
+}
+
 /// `OPENVIDIA_UPSTREAM_ENDPOINTS` (comma list), then `endpoints.json`, then NVIDIA.
 pub fn upstream_endpoints(dir: &Path) -> Vec<String> {
     let norm = |e: &str| format!("{}/", e.trim().trim_end_matches('/'));
@@ -280,5 +315,26 @@ mod tests {
         assert_eq!(load_active_model(d.path()), "a/b");
         fs::write(d.path().join("presets.json"), r#"["x/y"]"#).unwrap();
         assert_eq!(first_preset(d.path()).as_deref(), Some("x/y"));
+    }
+
+    #[test]
+    fn locked_writes_from_many_threads_never_truncate() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("keys.json");
+        let big = format!("[{}]", vec!["\"k\""; 200].join(","));
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let (p, big) = (p.clone(), big.clone());
+                std::thread::spawn(move || {
+                    for _ in 0..20 {
+                        write_locked(&p, &big).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(fs::read_to_string(&p).unwrap(), big);
     }
 }
