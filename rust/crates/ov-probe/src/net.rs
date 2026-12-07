@@ -143,10 +143,8 @@ fn normalize(model: &str, mut payload: Value) -> Value {
                 m.iter()
                     .any(|x| x.get("role").and_then(Value::as_str) == Some("tool"))
             });
-        if has_tool {
-            if let Some(o) = payload.as_object_mut() {
-                o.remove("tool_choice");
-            }
+        if has_tool && let Some(o) = payload.as_object_mut() {
+            o.remove("tool_choice");
         }
     }
     payload
@@ -259,13 +257,12 @@ fn first_number_after(text: &str, keywords: &[&str], skip: u64) -> Option<u64> {
         } else if c == ',' && !digits.is_empty() {
             continue;
         } else {
-            if digits.len() >= 3 {
-                if let Ok(n) = digits.parse::<u64>() {
-                    if n != skip {
-                        found = Some(n);
-                        break;
-                    }
-                }
+            if digits.len() >= 3
+                && let Ok(n) = digits.parse::<u64>()
+                && n != skip
+            {
+                found = Some(n);
+                break;
             }
             digits.clear();
         }

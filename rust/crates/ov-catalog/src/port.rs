@@ -47,12 +47,12 @@ fn flight_records(html: &str) -> Result<Vec<Value>, String> {
         let start = pos + FLIGHT_MARKER.len();
         let rest = &html[start..];
         let mut de = serde_json::Deserializer::from_str(rest);
-        if let Ok(Value::Array(arr)) = Value::deserialize(&mut de) {
-            if arr.len() == 2 && arr[0].as_i64() == Some(1) {
-                if let Value::String(frag) = &arr[1] {
-                    fragments.push(frag.clone());
-                }
-            }
+        if let Ok(Value::Array(arr)) = Value::deserialize(&mut de)
+            && arr.len() == 2
+            && arr[0].as_i64() == Some(1)
+            && let Value::String(frag) = &arr[1]
+        {
+            fragments.push(frag.clone());
         }
     }
     let joined = fragments.concat();
@@ -106,16 +106,16 @@ fn parse_iso_to_utc_iso8601(text: &str) -> Option<String> {
     let day: i64 = dparts.next()?.parse().ok()?;
     let mut offset = 0i64;
     let mut time_part = rest;
-    if let Some(idx) = rest.rfind(['+', '-']) {
-        if idx > 0 {
-            let sign = if rest.as_bytes()[idx] == b'-' { -1 } else { 1 };
-            let off = &rest[idx + 1..];
-            let mut op = off.split(':');
-            let oh: i64 = op.next().unwrap_or("0").parse().ok()?;
-            let om: i64 = op.next().unwrap_or("0").parse().unwrap_or(0);
-            offset = sign * (oh * 3600 + om * 60);
-            time_part = &rest[..idx];
-        }
+    if let Some(idx) = rest.rfind(['+', '-'])
+        && idx > 0
+    {
+        let sign = if rest.as_bytes()[idx] == b'-' { -1 } else { 1 };
+        let off = &rest[idx + 1..];
+        let mut op = off.split(':');
+        let oh: i64 = op.next().unwrap_or("0").parse().ok()?;
+        let om: i64 = op.next().unwrap_or("0").parse().unwrap_or(0);
+        offset = sign * (oh * 3600 + om * 60);
+        time_part = &rest[..idx];
     }
     let mut tparts = time_part.split(':');
     let hh: i64 = tparts.next()?.parse().ok()?;
@@ -290,10 +290,11 @@ pub fn parse_detail_api_ids(html: String) -> Result<Value, String> {
             return Err("ValueError: detail metadata exceeds nesting budget".to_string());
         }
         if let Value::Object(obj) = &item {
-            if obj.contains_key("openapi") && obj.contains_key("paths") {
-                if let Some(default) = detail_default(&item) {
-                    found.insert(default);
-                }
+            if obj.contains_key("openapi")
+                && obj.contains_key("paths")
+                && let Some(default) = detail_default(&item)
+            {
+                found.insert(default);
             }
             records.extend(obj.values().cloned());
         } else if let Value::Array(arr) = &item {

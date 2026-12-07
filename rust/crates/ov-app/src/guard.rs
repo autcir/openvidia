@@ -112,21 +112,21 @@ impl Guard {
         if !Self::is_guarded(path) {
             return Ok(());
         }
-        if let Some(o) = origin {
-            if !self.origins().iter().any(|a| a == o) {
-                return Err(Denied {
-                    status: 403,
-                    body: json!({"error": "cross-origin request denied"}),
-                });
-            }
+        if let Some(o) = origin
+            && !self.origins().iter().any(|a| a == o)
+        {
+            return Err(Denied {
+                status: 403,
+                body: json!({"error": "cross-origin request denied"}),
+            });
         }
-        if let Some(h) = host.filter(|h| !h.is_empty()) {
-            if !self.host_ok(h) {
-                return Err(Denied {
-                    status: 403,
-                    body: json!({"error": "invalid host header"}),
-                });
-            }
+        if let Some(h) = host.filter(|h| !h.is_empty())
+            && !self.host_ok(h)
+        {
+            return Err(Denied {
+                status: 403,
+                body: json!({"error": "invalid host header"}),
+            });
         }
         let supplied = header_token
             .filter(|t| !t.is_empty())

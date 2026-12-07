@@ -270,12 +270,11 @@ impl StreamTranslator {
             .get("finish_reason")
             .and_then(Value::as_str)
             .filter(|f| !f.is_empty())
+            && !self.closed
         {
-            if !self.closed {
-                self.closed = true;
-                out.extend(self.close_blocks());
-                self.stop = stop_reason(finish);
-            }
+            self.closed = true;
+            out.extend(self.close_blocks());
+            self.stop = stop_reason(finish);
         }
         out
     }

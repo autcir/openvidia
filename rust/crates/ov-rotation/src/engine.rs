@@ -349,10 +349,10 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     body: lossy(&body_bytes),
                     class: Some(FailureClassTag::Deterministic),
                 };
-                if !outcome.body.is_empty() {
-                    if let Some(n) = pool.note_deterministic(model, &outcome.body) {
-                        pool.log(&format!("⧉ learned {model} context window = {n} tokens"));
-                    }
+                if !outcome.body.is_empty()
+                    && let Some(n) = pool.note_deterministic(model, &outcome.body)
+                {
+                    pool.log(&format!("⧉ learned {model} context window = {n} tokens"));
                 }
                 stop!();
             }

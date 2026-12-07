@@ -96,12 +96,11 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
     let effort = truthy_str(per.get("reasoning_effort"))
         .or_else(|| truthy_str(opts.get("reasoning_effort")))
         .unwrap_or("auto");
-    if effort != "auto" {
-        if let Some(Value::Object(extra)) = opts.get("effort_payloads").and_then(|e| e.get(effort))
-        {
-            fill_missing(obj, extra);
-            return;
-        }
+    if effort != "auto"
+        && let Some(Value::Object(extra)) = opts.get("effort_payloads").and_then(|e| e.get(effort))
+    {
+        fill_missing(obj, extra);
+        return;
     }
 
     let mode = truthy_str(per.get("thinking"))
