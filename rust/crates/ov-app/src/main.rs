@@ -50,6 +50,8 @@ async fn run_once(port: u16) -> Result<Exit, String> {
     eprintln!("dashboard token: {}", built.token_path.display());
     let state = built.state.clone();
     ov_app::prober::spawn_live_catalog(state.clone());
+    ov_app::activemodel::spawn(state.clone());
+    ov_app::keycheck::spawn(state.clone());
     let exit = tokio::select! {
         _ = tokio::signal::ctrl_c() => Exit::Stop,
         _ = async {
