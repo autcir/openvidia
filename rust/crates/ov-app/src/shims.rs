@@ -75,6 +75,26 @@ fn with_retry(mut r: Response, f: &Failure) -> Response {
     r
 }
 
+/// The model a shim request runs on. A client that names an explicit NVIDIA model
+/// (`provider/model`) gets that model; Claude Code and Codex send their own names
+/// (`claude-*`, `gpt-*`, `openvidia`), which carry no provider prefix and mean "the model
+/// the user selected". The Python shims always use the active selection
+/// (`anthropic_shim.py:195-198`, `responses_shim.py:792-798`); this follows the explicit
+/// request of the coordinator after the live comparison of 2026-12-07.
+pub fn choose_model(st: &AppState, body: &Value) -> String {
+    let requested = body
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if requested != "openvidia"
+        && requested.contains('/')
+        && ov_probe::validation::is_valid_model_id(requested)
+    {
+        return requested.to_string();
+    }
+    st.default_model()
+}
+
 fn invalid_request(status: u16) -> bool {
     matches!(status, 400 | 404 | 405 | 413 | 415 | 422)
 }
@@ -215,7 +235,7 @@ pub async fn messages_handler(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return anthropic_error(400, "invalid_request_error", "invalid JSON");
     };
-    let model = st.default_model();
+    let model = choose_model(&st, &parsed);
     if model.is_empty() {
         return anthropic_error(
             400,
@@ -240,6 +260,7 @@ pub async fn messages_handler(
     }
     let mut ids = |p: &str| new_id(p);
     let mut payload = anth::build_chat_payload(&parsed, &model, vision, &mut ids);
+    crate::model_options::apply(&st.config_dir, &mut payload);
     let want_stream = parsed
         .get("stream")
         .and_then(Value::as_bool)
@@ -355,7 +376,7 @@ pub async fn responses_handler(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
-    let model = st.default_model();
+    let model = choose_model(&st, &parsed);
     if model.is_empty() {
         return json_response(
             400,
@@ -365,6 +386,7 @@ pub async fn responses_handler(
     let vision = model_has_vision(&st, &model);
     let mut ids = |p: &str| new_id(p);
     let mut payload = resp::build_chat_payload(&parsed, &model, vision, &mut ids);
+    crate::model_options::apply(&st.config_dir, &mut payload);
     let strict = is_strict(&headers);
     let want_stream = parsed
         .get("stream")

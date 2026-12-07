@@ -36,6 +36,26 @@ pub fn config_dir() -> PathBuf {
     }
 }
 
+/// Per-user data directory (`config.data_dir()`, `config.py`): the failover log lives here.
+pub fn data_dir() -> PathBuf {
+    if cfg!(windows) {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join("AppData").join("Local"));
+        return base.join("openvidia");
+    }
+    if cfg!(target_os = "macos") {
+        return home()
+            .join("Library")
+            .join("Application Support")
+            .join("openvidia");
+    }
+    match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        Some(x) => PathBuf::from(x).join("openvidia"),
+        None => home().join(".local").join("share").join("openvidia"),
+    }
+}
+
 /// Create the directory with mode 0700 on Unix.
 pub fn ensure_private_dir(dir: &Path) {
     let _ = fs::create_dir_all(dir);
