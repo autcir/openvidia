@@ -324,10 +324,7 @@ pub async fn messages_handler(
             };
             let mut tr = anth::StreamTranslator::new();
             let mut gen_id = |p: &str| new_id(p);
-            let alive = pump(fwd.opened.body, &tx, false, |v| {
-                tr.on_chunk(v, &mut gen_id)
-            })
-            .await;
+            let alive = pump(fwd.opened.body, &tx, false, |v| tr.on_chunk(v, &mut gen_id)).await;
             if alive {
                 let _ = send_all(&tx, tr.finish()).await;
             }
@@ -439,10 +436,8 @@ pub async fn responses_handler(
                         send_all(&tx, tr.failure(invalid_request(f.status), &message_of(&f))).await;
                 }
                 Ok(fwd) => {
-                    let alive = pump(fwd.opened.body, &tx, true, |v| {
-                        tr.on_chunk(v, &mut gen_id)
-                    })
-                    .await;
+                    let alive =
+                        pump(fwd.opened.body, &tx, true, |v| tr.on_chunk(v, &mut gen_id)).await;
                     if alive {
                         let _ = send_all(&tx, tr.finish()).await;
                     }
