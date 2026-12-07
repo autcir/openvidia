@@ -159,19 +159,19 @@ fn content_text(m: &Value) -> String {
 fn render(m: &Value) -> String {
     let role = m.get("role").and_then(Value::as_str).unwrap_or("?");
     let mut c = content_text(m);
-    if let Some(Value::Array(calls)) = m.get("tool_calls") {
-        if !calls.is_empty() {
-            let names: Vec<&str> = calls
-                .iter()
-                .map(|t| {
-                    t.get("function")
-                        .and_then(|f| f.get("name"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                })
-                .collect();
-            c.push_str(&format!(" [tool_calls: {}]", names.join(", ")));
-        }
+    if let Some(Value::Array(calls)) = m.get("tool_calls")
+        && !calls.is_empty()
+    {
+        let names: Vec<&str> = calls
+            .iter()
+            .map(|t| {
+                t.get("function")
+                    .and_then(|f| f.get("name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+            })
+            .collect();
+        c.push_str(&format!(" [tool_calls: {}]", names.join(", ")));
     }
     format!("{role}: {c}")
 }
@@ -275,10 +275,10 @@ pub struct Compactor {
 impl Compactor {
     fn settings(&self, dir: &Path) -> Settings {
         let mut g = lock(&self.settings);
-        if let Some((at, s)) = g.as_ref() {
-            if at.elapsed() < SETTINGS_TTL {
-                return s.clone();
-            }
+        if let Some((at, s)) = g.as_ref()
+            && at.elapsed() < SETTINGS_TTL
+        {
+            return s.clone();
         }
         let s = Settings::load(dir);
         *g = Some((Instant::now(), s.clone()));
@@ -289,10 +289,10 @@ impl Compactor {
     fn cache_put(&self, ck: &str, covered: usize, summary: String, fp: String) {
         let mut g = lock(&self.rolling);
         if !g.map.contains_key(ck) {
-            if g.map.len() >= ROLLING_CAP {
-                if let Some(old) = g.order.pop_front() {
-                    g.map.remove(&old);
-                }
+            if g.map.len() >= ROLLING_CAP
+                && let Some(old) = g.order.pop_front()
+            {
+                g.map.remove(&old);
             }
             g.order.push_back(ck.to_string());
         }
@@ -415,11 +415,11 @@ impl Compactor {
                     cfg.inline_deadline
                 ));
             }
-            if let Some((c, s)) = self.cache_get(&ck, rest) {
-                if c >= covered {
-                    covered = c;
-                    base = Some(s);
-                }
+            if let Some((c, s)) = self.cache_get(&ck, rest)
+                && c >= covered
+            {
+                covered = c;
+                base = Some(s);
             }
         }
 

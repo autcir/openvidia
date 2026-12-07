@@ -84,14 +84,13 @@ pub fn detail_from_body(body: &str) -> String {
             .filter(|s| !s.is_empty())
     };
     let mut detail = text("detail").or(text("message")).or(text("title"));
-    if let Some(serde_json::Value::Object(e)) = parsed.get("error") {
-        if let Some(m) = e
+    if let Some(serde_json::Value::Object(e)) = parsed.get("error")
+        && let Some(m) = e
             .get("message")
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty())
-        {
-            detail = Some(m);
-        }
+    {
+        detail = Some(m);
     }
     match detail {
         Some(d) if !d.trim().is_empty() => cut(d.trim()),

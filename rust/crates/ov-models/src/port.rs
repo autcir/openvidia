@@ -47,18 +47,14 @@ impl ModelProfile {
             .to_lowercase();
         let is_mistral =
             self.name.to_lowercase().contains("mistral") || model_str.contains("mistral");
-        if is_mistral {
-            if let Some(Value::Array(messages)) = normalized.get("messages").cloned() {
-                let has_tool_role = messages.iter().any(|m| {
-                    m.get("role")
-                        .and_then(|r| r.as_str())
-                        .is_some_and(|r| r.trim().to_lowercase() == "tool")
-                });
-                if has_tool_role {
-                    if let Some(obj) = normalized.as_object_mut() {
-                        obj.remove("tool_choice");
-                    }
-                }
+        if is_mistral && let Some(Value::Array(messages)) = normalized.get("messages").cloned() {
+            let has_tool_role = messages.iter().any(|m| {
+                m.get("role")
+                    .and_then(|r| r.as_str())
+                    .is_some_and(|r| r.trim().to_lowercase() == "tool")
+            });
+            if has_tool_role && let Some(obj) = normalized.as_object_mut() {
+                obj.remove("tool_choice");
             }
         }
 

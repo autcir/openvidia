@@ -112,14 +112,13 @@ fn fill_missing(dst: &mut Value, src: &Value) {
 pub fn model_options() -> Result<Value, String> {
     let opts = default_model_options();
     let p = resolve_config_dir().join("model_options.json");
-    if p.exists() {
-        if let Ok(text) = fs::read_to_string(&p) {
-            if let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text) {
-                let mut saved_value = Value::Object(saved);
-                fill_missing(&mut saved_value, &opts);
-                return Ok(saved_value);
-            }
-        }
+    if p.exists()
+        && let Ok(text) = fs::read_to_string(&p)
+        && let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text)
+    {
+        let mut saved_value = Value::Object(saved);
+        fill_missing(&mut saved_value, &opts);
+        return Ok(saved_value);
     }
     Ok(opts)
 }

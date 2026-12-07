@@ -200,13 +200,13 @@ fn describe(e: &reqwest::Error) -> String {
 pub fn forwarded_from(headers: &axum::http::HeaderMap) -> HeaderMap {
     let mut out = HeaderMap::new();
     for name in FORWARDED_HEADERS {
-        if let Some(v) = headers.get(name) {
-            if let (Ok(n), Ok(v)) = (
+        if let Some(v) = headers.get(name)
+            && let (Ok(n), Ok(v)) = (
                 HeaderName::from_bytes(name.as_bytes()),
                 HeaderValue::from_bytes(v.as_bytes()),
-            ) {
-                out.insert(n, v);
-            }
+            )
+        {
+            out.insert(n, v);
         }
     }
     out

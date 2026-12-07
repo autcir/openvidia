@@ -205,14 +205,12 @@ pub fn model_class(model: String, opts: Option<Value>) -> Result<Option<String>,
 }
 
 fn model_class_with(model: &str, opts: &Value) -> Option<String> {
-    if let Some(Value::Object(classes)) = opts.get("model_classes").cloned() {
-        if let Some(configured) = classes.get(model) {
-            if let Some(s) = configured.as_str() {
-                if CLASSES.contains(&s) {
-                    return Some(s.to_string());
-                }
-            }
-        }
+    if let Some(Value::Object(classes)) = opts.get("model_classes").cloned()
+        && let Some(configured) = classes.get(model)
+        && let Some(s) = configured.as_str()
+        && CLASSES.contains(&s)
+    {
+        return Some(s.to_string());
     }
     let name = model.to_lowercase();
     for (pattern, cls) in NAME_RULES {
@@ -258,10 +256,10 @@ pub fn explicit_targets(opts: Value, model: String) -> Result<Option<Vec<String>
     };
     let mut out = Vec::new();
     for item in raw {
-        if let Value::String(m) = item {
-            if configh::is_valid_model_id(&m)? {
-                out.push(m);
-            }
+        if let Value::String(m) = item
+            && configh::is_valid_model_id(&m)?
+        {
+            out.push(m);
         }
     }
     Ok(Some(out))
@@ -298,10 +296,10 @@ pub fn get_fallback_model(
     let allowed = |m: &str| usable(m) && matches!(rank(m, &opts), Some(r) if r >= floor);
 
     for m in configh::load_saved_presets()? {
-        if let Value::String(m) = m {
-            if allowed(&m) {
-                return Ok(Some(m));
-            }
+        if let Value::String(m) = m
+            && allowed(&m)
+        {
+            return Ok(Some(m));
         }
     }
 
@@ -453,13 +451,12 @@ pub fn record_failover(swap: Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    if path.exists() {
-        if let Ok(meta) = path.metadata() {
-            if meta.len() > LOG_MAX_BYTES {
-                let rotated = path.with_extension("jsonl.1");
-                let _ = fs::rename(&path, rotated);
-            }
-        }
+    if path.exists()
+        && let Ok(meta) = path.metadata()
+        && meta.len() > LOG_MAX_BYTES
+    {
+        let rotated = path.with_extension("jsonl.1");
+        let _ = fs::rename(&path, rotated);
     }
     if let Ok(mut fh) = fs::OpenOptions::new().append(true).create(true).open(&path) {
         let _ = writeln!(fh, "{row}");

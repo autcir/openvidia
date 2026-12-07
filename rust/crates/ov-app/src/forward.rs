@@ -203,10 +203,8 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
     let mut candidates = st.pool.candidates(&model);
     if candidates.is_empty() {
         st.log("✗ No valid keys available");
-        if is_chat {
-            if let Some(f) = provider_fallback(st, &req, &model).await {
-                return Ok(f);
-            }
+        if is_chat && let Some(f) = provider_fallback(st, &req, &model).await {
+            return Ok(f);
         }
         return Err(Failure::new(503, "no valid keys available"));
     }
@@ -241,10 +239,8 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             }
         }
         if !refused.is_empty() {
-            if is_chat {
-                if let Some(f) = provider_fallback(st, &req, &model).await {
-                    return Ok(f);
-                }
+            if is_chat && let Some(f) = provider_fallback(st, &req, &model).await {
+                return Ok(f);
             }
             return Err(Failure {
                 status: 503,
@@ -344,10 +340,8 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
 
     if let Some((opened, key, _url)) = found {
         st.success.fetch_add(1, Ordering::Relaxed);
-        if is_chat {
-            if let Some(sw) = &swap {
-                swap::record(&st.data_dir, sw);
-            }
+        if is_chat && let Some(sw) = &swap {
+            swap::record(&st.data_dir, sw);
         }
         return Ok(Forwarded {
             opened,
@@ -386,10 +380,8 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             retry_after: None,
         });
     }
-    if is_chat {
-        if let Some(f) = provider_fallback(st, &req, &model).await {
-            return Ok(f);
-        }
+    if is_chat && let Some(f) = provider_fallback(st, &req, &model).await {
+        return Ok(f);
     }
     if outcome.class == Some(FailureClassTag::QueueTimeout) {
         return Err(Failure {

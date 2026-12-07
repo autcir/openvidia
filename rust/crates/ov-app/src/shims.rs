@@ -67,10 +67,10 @@ fn message_of(f: &Failure) -> String {
 }
 
 fn with_retry(mut r: Response, f: &Failure) -> Response {
-    if let Some(s) = f.retry_after {
-        if let Ok(v) = HeaderValue::from_str(&s.to_string()) {
-            r.headers_mut().insert("retry-after", v);
-        }
+    if let Some(s) = f.retry_after
+        && let Ok(v) = HeaderValue::from_str(&s.to_string())
+    {
+        r.headers_mut().insert("retry-after", v);
     }
     r
 }
