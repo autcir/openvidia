@@ -124,6 +124,58 @@ pub fn apply(dir: &Path, payload: &mut Value) {
     }
 }
 
+/// `GET /api/thinking|reasoning-effort|fallback` (`webui.py:253-345`): the value for `model`
+/// (per-model first) and whether it is inherited from the global setting.
+pub fn read_setting(opts: &Value, model: &str, key: &str, default: &str) -> (String, bool) {
+    let per = opts.get("per_model").and_then(|m| m.get(model));
+    let own = truthy_str(per.and_then(|p| p.get(key)));
+    let value = own
+        .or_else(|| truthy_str(opts.get(key)))
+        .unwrap_or(default)
+        .to_string();
+    let inherited = per.and_then(|p| p.get(key)).is_none();
+    (value, inherited)
+}
+
+/// `POST` of the same three settings: `auto_value` removes the per-model entry (the
+/// thinking/effort "auto", the fallback "auto"); an empty `model` sets the global value.
+/// Saves `model_options.json` (the one file this module writes, on an explicit dashboard action).
+pub fn write_setting(
+    dir: &Path,
+    model: &str,
+    key: &str,
+    value: &str,
+    auto_value: &str,
+) -> std::io::Result<()> {
+    let mut opts = load(dir);
+    if model.is_empty() {
+        opts[key] = Value::String(value.to_string());
+    } else {
+        let mut per = match opts.get("per_model") {
+            Some(Value::Object(m)) => m.clone(),
+            _ => Map::new(),
+        };
+        let mut entry = match per.get(model) {
+            Some(Value::Object(m)) => m.clone(),
+            _ => Map::new(),
+        };
+        if value == auto_value {
+            entry.remove(key);
+        } else {
+            entry.insert(key.to_string(), Value::String(value.to_string()));
+        }
+        if entry.is_empty() {
+            per.remove(model);
+        } else {
+            per.insert(model.to_string(), Value::Object(entry));
+        }
+        opts["per_model"] = Value::Object(per);
+    }
+    let text = serde_json::to_string_pretty(&opts).map_err(std::io::Error::other)?;
+    crate::config::ensure_private_dir(dir);
+    crate::config::write_private(&dir.join("model_options.json"), &text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +249,31 @@ mod tests {
     fn corrupt_file_falls_back_to_defaults() {
         let d = tmp_with(Some("{not json"));
         assert_eq!(load(d.path()), defaults());
+    }
+
+    // webui.py:271-293 — a per-model thinking switch is written and read back as not inherited.
+    #[test]
+    fn thinking_switch_round_trips() {
+        let d = tmp_with(None);
+        write_setting(d.path(), "a/b", "thinking", "off", "auto").unwrap();
+        let o = load(d.path());
+        assert_eq!(
+            read_setting(&o, "a/b", "thinking", "auto"),
+            ("off".into(), false)
+        );
+        assert_eq!(
+            read_setting(&o, "c/d", "thinking", "auto"),
+            ("auto".into(), true)
+        );
+        // "auto" removes the per-model entry again.
+        write_setting(d.path(), "a/b", "thinking", "auto", "auto").unwrap();
+        let o = load(d.path());
+        assert_eq!(
+            read_setting(&o, "a/b", "thinking", "auto"),
+            ("auto".into(), true)
+        );
+        // No model: the global value.
+        write_setting(d.path(), "", "thinking", "on", "auto").unwrap();
+        assert_eq!(load(d.path())["thinking"], json!("on"));
     }
 }
