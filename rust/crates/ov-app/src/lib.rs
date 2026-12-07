@@ -11,6 +11,7 @@ pub mod guard;
 pub mod logbuf;
 pub mod model_options;
 pub mod pool;
+pub mod prober;
 pub mod proxy;
 pub mod route;
 pub mod routing;

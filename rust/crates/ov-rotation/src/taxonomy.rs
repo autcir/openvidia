@@ -56,6 +56,9 @@ pub fn classify(status: u16, body: Option<&[u8]>) -> FailureClass {
     match status {
         529 => FailureClass::Overloaded,
         404 => FailureClass::NotServed,
+        // 410 Gone ("end of life"): the model is retired. It counts against the model so that
+        // its circuit opens and the swap can start; it is not the key's fault.
+        410 => FailureClass::ProviderFault,
         s if DETERMINISTIC_STATUSES.contains(&s) => FailureClass::RequestRejected,
         429 => FailureClass::RateLimited,
         s if GATEWAY_TIMEOUTS.contains(&s) => FailureClass::ProviderFault,
@@ -111,6 +114,9 @@ mod tests {
             FailureClass::ProviderFault
         );
         assert!(!classify(404, None).counts_against_model());
+        // 410 "end of life" opens the circuit (the swap starts there) without cooling keys.
+        assert_eq!(classify(410, None), FailureClass::ProviderFault);
+        assert!(classify(410, None).counts_against_model());
         assert!(!classify(400, None).counts_against_model());
         assert!(classify(503, None).counts_against_model());
         assert!(classify(429, Some(b"slow down")).counts_against_model());

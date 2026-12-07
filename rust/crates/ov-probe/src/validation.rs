@@ -163,11 +163,19 @@ impl ValidationStore {
         self.load_at(clock::now())
     }
 
-    /// Models whose evidence is fresh and `passed`, in file order.
+    /// Models whose evidence is `passed` and has not expired, in file order. `load` keeps
+    /// expired rows like the Python does; a swap must not rely on them.
     pub fn passed(&self) -> Vec<String> {
-        self.load()
+        let now = clock::now();
+        self.load_at(now)
             .into_iter()
             .filter(|(_, r)| r.get("status").and_then(Value::as_str) == Some("passed"))
+            .filter(|(_, r)| {
+                r.get("expires_at")
+                    .and_then(Value::as_str)
+                    .and_then(clock::parse_iso)
+                    .is_some_and(|e| e > now)
+            })
             .map(|(m, _)| m)
             .collect()
     }
@@ -312,14 +320,14 @@ mod tests {
         assert_eq!(r["reason"], json!("stream_contract"));
     }
 
-    // model_validation.py:14, 47-48 — evidence older than six hours is not loaded.
+    // model_validation.py:14 — evidence older than six hours is not used for a swap.
     #[test]
     fn expired_evidence_is_dropped() {
         let d = tempfile::tempdir().unwrap();
         let s = ValidationStore::new(d.path());
         let then = clock::now() - TTL_SECS - 10.0;
         s.record_at("a/b", &ok(), then).unwrap();
-        assert!(s.load().is_empty());
+        assert!(s.passed().is_empty());
     }
 
     // model_validation.py:74-76 — "passed" with a missing check is loaded as failed.
