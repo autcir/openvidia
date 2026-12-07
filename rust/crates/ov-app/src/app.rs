@@ -283,4 +283,39 @@ mod tests {
                 .load(std::sync::atomic::Ordering::Relaxed)
         );
     }
+
+    #[tokio::test]
+    async fn status_reports_a_keys_file_that_differs_from_memory() {
+        let (d, b, token) = built(r#"["k1","k2"]"#);
+        let (_, ok) = call(&b.router, "GET", "/api/status", Some(&token), "").await;
+        assert!(ok.contains("\"keys_file_differs\":false"), "{ok}");
+        std::fs::write(d.path().join("keys.json"), r#"["k1"]"#).unwrap();
+        let (_, cut) = call(&b.router, "GET", "/api/status", Some(&token), "").await;
+        assert!(cut.contains("\"keys_file_differs\":true"), "{cut}");
+    }
+
+    // The retired active model is replaced and written back (`activemodel.rs`).
+    #[tokio::test]
+    async fn retired_active_model_is_moved_and_persisted() {
+        use ov_rotation::engine::{KeyPool, ModelResult};
+        let d = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("keys.json"), r#"["k"]"#).unwrap();
+        std::fs::write(d.path().join("active_model"), "old/dead").unwrap();
+        std::fs::write(d.path().join("presets.json"), r#"["new/alive"]"#).unwrap();
+        let b = build_with(d.path(), 1919, false, data.path().to_path_buf()).unwrap();
+        for _ in 0..3 {
+            b.state.pool.record_model_result(
+                "old/dead",
+                ModelResult {
+                    status: 410,
+                    ..ModelResult::default()
+                },
+            );
+        }
+        let new = crate::activemodel::repair_once(&b.state, false).await;
+        assert_eq!(new.as_deref(), Some("new/alive"));
+        assert_eq!(config::load_active_model(d.path()), "new/alive");
+        assert_eq!(b.state.default_model(), "new/alive");
+    }
 }

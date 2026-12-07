@@ -49,7 +49,7 @@ fn masked(keys: &[String]) -> Vec<String> {
 fn save_keys(st: &AppState, keys: &[String]) -> bool {
     config::ensure_private_dir(&st.config_dir);
     let text = serde_json::to_string_pretty(keys).unwrap_or_else(|_| "[]".into());
-    config::write_private(&st.config_dir.join("keys.json"), &text).is_ok()
+    config::write_locked(&st.config_dir.join("keys.json"), &text).is_ok()
 }
 
 fn index_of(body: &Value, len: usize) -> Result<usize, &'static str> {
@@ -68,7 +68,8 @@ async fn status(State(st): State<Arc<AppState>>) -> Response {
     json_response(
         200,
         json!({"running": st.running.load(Ordering::Relaxed), "port": st.port, "keys": total,
-            "cooldowns": total - live.min(total), "upstream": {}}),
+            "cooldowns": total - live.min(total), "upstream": {},
+            "keys_file_differs": crate::keycheck::state_differs(&st)}),
     )
 }
 
