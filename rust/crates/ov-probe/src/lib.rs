@@ -7,8 +7,10 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod clock;
+pub mod driver;
 pub mod live;
 pub mod measure;
+pub mod net;
 pub mod proof;
 pub mod proposal;
 pub mod validation;

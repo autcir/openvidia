@@ -280,8 +280,7 @@ mod tests {
         let row = s.record_at("a/b", &ok(), clock::now()).unwrap();
         assert_eq!(row["status"], json!("passed"));
         assert_eq!(s.passed(), vec!["a/b".to_string()]);
-        let doc: Value =
-            serde_json::from_str(&std::fs::read_to_string(&s.path).unwrap()).unwrap();
+        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&s.path).unwrap()).unwrap();
         assert_eq!(doc["schema_version"], json!(1));
     }
 
