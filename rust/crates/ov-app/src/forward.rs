@@ -55,6 +55,8 @@ pub struct AppState {
     pub live: Mutex<ov_probe::live::LiveCatalog>,
     /// One tool check at a time (`/api/validate-model`).
     pub probe_lock: tokio::sync::Mutex<()>,
+    /// Summarising compaction: rolling cache and background jobs.
+    pub compactor: crate::compact::Compactor,
     pub restart_requested: AtomicBool,
     /// True when a foreground process owns this proxy and can restart it.
     pub owner_present: AtomicBool,
@@ -376,6 +378,8 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
         );
     }
     if outcome.class == Some(FailureClassTag::Deterministic) {
+        // The rejection states the real window ("maximum context length is N"): keep it.
+        crate::compact::note_context_limit(&st.config_dir, &model, &outcome.body);
         return Err(Failure {
             status: if last_status == 0 { 400 } else { last_status },
             body: json!({"error": error_message(&outcome, "request rejected"), "last_upstream_status": last_status}),
