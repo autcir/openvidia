@@ -31,6 +31,16 @@ pub struct Built {
 /// Build the state and router from a configuration directory. Never writes client
 /// configuration; only creates the directory and the control token when missing.
 pub fn build(dir: &Path, port: u16, echo_logs: bool) -> Result<Built, String> {
+    build_with(dir, port, echo_logs, config::data_dir())
+}
+
+/// [`build`] with an explicit data directory (the failover log), so tests stay isolated.
+pub fn build_with(
+    dir: &Path,
+    port: u16,
+    echo_logs: bool,
+    data_dir: PathBuf,
+) -> Result<Built, String> {
     config::ensure_private_dir(dir);
     let keys = config::load_keys(dir);
     let token = config::control_token(dir)
@@ -66,6 +76,7 @@ pub fn build(dir: &Path, port: u16, echo_logs: bool) -> Result<Built, String> {
             std::time::Duration::from_secs(300),
         )),
         config_dir: dir.to_path_buf(),
+        data_dir,
         port,
         active_model: Mutex::new(config::load_active_model(dir)),
         routing: Mutex::new(routing),

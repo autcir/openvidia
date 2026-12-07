@@ -4,8 +4,11 @@
 //! prober that calls NVIDIA is built on top of `ov-http` and is not part of this crate yet.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod clock;
 pub mod live;
 pub mod measure;
 pub mod proof;
 pub mod proposal;
+pub mod validation;
