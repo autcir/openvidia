@@ -1,16 +1,17 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/ov-failover",
-    "crates/ov-config",
-    "crates/ov-models",
-    "crates/ov-catalog",
-    "crates/ov-state",
-    "crates/ov-http",
-    "crates/ov-rotation",
-    "crates/ov-probe",
-    "crates/ov-protocol",
-    "crates/ov-app",
+  "crates/ov-config-core",
+  "crates/ov-failover",
+  "crates/ov-config",
+  "crates/ov-models",
+  "crates/ov-catalog",
+  "crates/ov-state",
+  "crates/ov-http",
+  "crates/ov-rotation",
+  "crates/ov-probe",
+  "crates/ov-protocol",
+  "crates/ov-app",
 ]
 
 [workspace.package]
