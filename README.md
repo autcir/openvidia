@@ -29,7 +29,7 @@ the workspace. The last Python tree is archived on the `python` branch and the
 ### Release tarball
 
 ```bash
-V=3.0.0
+V=3.0.1
 BASE=https://github.com/autcir/openvidia/releases/download/v$V
 curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
 curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
@@ -306,7 +306,7 @@ saturated key pool skips the cycle.
 Build the release tarball and checksum:
 
 ```bash
-packaging/rust/package.sh 3.0.0
+packaging/rust/package.sh 3.0.1
 ```
 
 Tests isolate user configuration and mock upstream traffic. Live provider
