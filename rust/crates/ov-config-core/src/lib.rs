@@ -8,6 +8,7 @@
 
 pub mod atomic_write;
 pub mod error;
+pub mod harden;
 pub mod keys;
 pub mod model_options;
 pub mod paths;
@@ -15,6 +16,7 @@ pub mod timeout;
 pub mod validation;
 
 pub use error::ConfigError;
+pub use harden::harden_config_permissions;
 pub use keys::{load_keys, save_keys};
 pub use model_options::{apply_model_options, default_model_options, load_model_options};
 pub use paths::{config_dir, data_dir, ensure_private_dir};

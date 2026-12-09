@@ -203,7 +203,7 @@ Manual (if `setup` didn't find it):
 ### Codex CLI
 
 ```bash
-openvidia setup    # writes ~/.codex/config.toml automatically
+openvidia run codex    # sets the variables for one process and prints the provider block; writes nothing
 codex --model openvidia
 ```
 
@@ -222,7 +222,7 @@ wire_api = "responses"
 ```
 
 ```bash
-export OPENVIDIA_API_KEY=ignored   # also added automatically by setup
+export OPENVIDIA_API_KEY=ignored   # `openvidia run codex` sets this in the child process
 ```
 
 ---
@@ -251,7 +251,7 @@ claude --model openvidia
 ### Grok (xAI)
 
 ```bash
-openvidia setup    # writes ~/.grok/config.toml automatically
+openvidia run grok    # sets the OpenAI-compatible variables for one process; writes nothing
 grok -m openvidia
 ```
 
