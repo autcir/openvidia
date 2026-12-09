@@ -57,7 +57,7 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
 - `cargo test --workspace --locked --offline`: 274 tests, all green after U2,
-  U3, the route replay and the CLI cases. `ov-app` has 99 unit tests plus 27 integration tests.
+  U3, the route replay and the CLI cases.
 - Dashboard route replay (`tests/dashboard_route_replay.rs`): 9 cases covering
   token/origin/host, masked keys and reveal, model/presets, thinking/effort/
   fallback, health/lifecycle, probe guard and the log stream, plus the removed
