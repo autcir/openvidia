@@ -80,7 +80,10 @@ run systemctl --user daemon-reload
 say "3. stop openvidia.service, start openvidia-rs.service"
 # Only one of the two units is enabled, so a reboot never starts both on the same port.
 run systemctl --user disable --now openvidia.service
-run systemctl --user enable --now openvidia-rs.service
+# `enable --now` is a no-op on an already-active unit: the old process would
+# keep the deleted inode and the swapped binary would never run. Enable, then restart.
+run systemctl --user enable openvidia-rs.service
+run systemctl --user restart openvidia-rs.service
 if [ "$MODE" = "--prova" ]; then
     say "[prova] wait for /health, then check /ops/health and a chat with openvidia and inkling"
     say "[prova] on any failure: stop openvidia-rs.service and start openvidia.service"

@@ -134,11 +134,14 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
    describes the Rust binary as the install path, the browser dashboard, and the
    Python package as rollback for one release, sharing `~/.config/openvidia`.
    `openvidia-rs` 2.3.0 is installed at `~/.local/bin/openvidia-rs` and
-   `openvidia-rs.service` is enabled and running on :1919. The cutover script
-   passed `/ops/health` and two real chats (`openvidia`,
-   `thinkingmachines/inkling-2-small`). `/health`, `/ready`, the dashboard and
-   `/api/status` (401 without the token, 200 with it) answer correctly, and the
-   installed binary is byte-identical to the published tarball.
+   `openvidia-rs.service` is enabled and running on :1919 with the new binary:
+   `enable --now` had left the December 8 process alive with the replaced
+   inode, so the unit was restarted and `passa-a-rust.sh` now does
+   `enable` then `restart`. The cutover script passed `/ops/health` and two real
+   chats (`openvidia`, `thinkingmachines/inkling-2-small`). `/health`, `/ready`,
+   the dashboard and `/api/status` (401 without the token, 200 with it) answer
+   correctly, and the running process is byte-identical to the published
+   tarball binary.
 
 ## Rollback
 
