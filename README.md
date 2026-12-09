@@ -1,5 +1,6 @@
 # OpenVidia
 
+![Rust](https://img.shields.io/badge/Rust-1.89%2B-orange?logo=rust&logoColor=white)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
 [![CI](https://github.com/autcir/openvidia/actions/workflows/ci.yml/badge.svg)](https://github.com/autcir/openvidia/actions/workflows/ci.yml)
@@ -8,13 +9,13 @@
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
 [![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
 
-**Multi-key proxy for NVIDIA NIM with dynamic model adaptation, resilient multi-tier fallback, and a native desktop dashboard.**
+**Multi-key proxy for NVIDIA NIM with dynamic model adaptation, resilient multi-tier fallback, and a browser dashboard.**
 
 <p align="center">
   <img src="openvidia/web/assets/dashboard.gif" alt="OpenVidia dashboard — pooled keys, ★ Starred model shortlist, live activity log" width="400">
 </p>
 
-Pool multiple free-tier API keys behind one endpoint. Automatic rotation, per-key cooldown, sliding-window RPM limiting, dynamic per-model adaptation, and a compact desktop app — no browser needed.
+Pool multiple free-tier API keys behind one endpoint. Automatic rotation, per-key cooldown, sliding-window RPM limiting, dynamic per-model adaptation, and a dashboard served by the proxy itself, so the same page works in any modern browser.
 
 Built for [opencode](https://opencode.ai), [Codex CLI](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Grok](https://x.ai), [Jcode](https://github.com/1jehuang/jcode), and any OpenAI-compatible client.
 
@@ -24,7 +25,29 @@ Built for [opencode](https://opencode.ai), [Codex CLI](https://github.com/openai
 
 ## Quick Start
 
-### Linux (Arch / Ubuntu / Fedora)
+### Rust binary (2.3.0, recommended)
+
+The release tarball is a single `openvidia-rs` binary with no Python runtime.
+
+```bash
+V=2.3.0
+BASE=https://github.com/autcir/openvidia/releases/download/v$V
+curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
+curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar xzf openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
+cd openvidia-rs-$V-x86_64-unknown-linux-gnu
+./install.sh --service    # binary in ~/.local/bin, user service on :1919
+openvidia-rs setup         # configure opencode and Jcode, with backups
+```
+
+`openvidia-rs` opens the dashboard in your browser; `openvidia-rs foreground` keeps the server in the terminal. `update` is not part of the Rust binary: replace it with the next release tarball, and roll back to the Python package with `docs/rust/ROLLBACK.md`.
+
+### Python package (legacy, rollback for one release)
+
+The Python package installs the same proxy and reads the same `~/.config/openvidia` files. It stays supported for one release as the rollback path.
+
+#### Linux (Arch / Ubuntu / Fedora)
 
 ```bash
 git clone https://github.com/autcir/openvidia.git
@@ -51,7 +74,7 @@ openvidia setup
 openvidia
 ```
 
-### macOS
+#### macOS
 
 ```bash
 brew install python@3.12
@@ -65,7 +88,7 @@ openvidia
 > pywebview on macOS uses system WebKit (native, no extra deps).
 > GTK/PyGObject is not required for the native macOS backend.
 
-### Windows
+#### Windows
 
 ```cmd
 git clone https://github.com/autcir/openvidia.git
@@ -87,9 +110,8 @@ openvidia
 │                     OpenVidia (:1919)                       │
 │                                                             │
 │  ┌─────────────────────────────────────────────────────┐    │
-│  │               Desktop App (pywebview)               │    │
-│  │  310×570 native window — Keys, Presets, Models,     │    │
-│  │  Activity log, CLI setup — all in one panel         │    │
+│  │               Dashboard (browser)                   │    │
+│  │  Keys, Presets, Models, Activity log, CLI setup     │    │
 │  └─────────────────────────────────────────────────────┘    │
 │                          │                                  │
 │  ┌─────────────────────────────────────────────────────┐    │
@@ -149,13 +171,13 @@ NVIDIA rate limits and shared worker availability vary by model and account. Bur
 
 | Command | Description |
 |---------|-------------|
-| `openvidia` | Start proxy in background + open desktop app |
-| `openvidia foreground` | Foreground mode (logs to stdout, no UI) |
-| `openvidia setup` | Configure opencode and Jcode (backs up config first) |
-| `openvidia run <cli> [args]` | Run any CLI against the proxy for one process without modifying configuration files |
-| `openvidia update <action>` | Check, install, or roll back verified release updates (`check`, `install`, `rollback`) |
-| `openvidia foreground` | Foreground mode (logs to stdout, no UI) |
-| `openvidia setup` | Configure opencode and Jcode; other clients use `openvidia run <cli>` |
+| `openvidia-rs` | Start proxy if needed + open the dashboard in your browser |
+| `openvidia-rs foreground` | Foreground mode (logs to stdout) |
+| `openvidia-rs serve` | Alias of `foreground` |
+| `openvidia-rs setup` | Configure opencode and Jcode (backs up config first) |
+| `openvidia-rs run <cli> [args]` | Run any CLI against the proxy for one process without modifying configuration files |
+
+The Python package keeps the older `openvidia` command, its native pywebview window and `openvidia update`; both binaries listen on `:1919` and share the configuration directory. Do not run them at the same time.
 
 ---
 
@@ -458,9 +480,11 @@ Optional — create `~/.config/openvidia/compaction.json` (built-in defaults sho
 
 ---
 
-## Desktop App
+## Dashboard Window
 
-Native window via [pywebview](https://pywebview.flowrl.com/). Opens at **310×570 px** — a compact utility panel, like a phone in portrait. Resize freely.
+The Rust binary opens the dashboard in the system browser at `http://localhost:1919/?token=…`; the token is stripped from the visible URL and kept in `sessionStorage` for the session. The Python package still offers the optional native window below.
+
+Native window via [pywebview](https://pywebview.flowrl.com/), Python package only. Opens at **310×570 px** — a compact utility panel, like a phone in portrait. Resize freely.
 
 | Backend | Platform | Engine |
 |---------|----------|--------|
@@ -818,14 +842,22 @@ scale across machines.
 
 ## Tech Stack
 
+The `openvidia-rs` binary:
+
+- **[axum](https://github.com/tokio-rs/axum) + [tokio](https://tokio.rs/)** — HTTP server and async runtime
+- **[reqwest](https://github.com/seanmonstar/reqwest)** — upstream client, HTTP/2 and streaming
+- **[serde_json](https://serde.rs/)** — payload handling
+- **[toml_edit](https://github.com/toml-rs/toml)** — TOML config editing that preserves comments
+- **Vanilla HTML/CSS/JS** — dashboard served by the proxy, zero frontend build
+
+The Python package (legacy, rollback for one release):
+
 - **[FastAPI](https://fastapi.tiangolo.com/)** — async web framework
 - **[httpx](https://www.python-httpx.org/)** — HTTP/2 client for upstream
 - **[uvicorn](https://www.uvicorn.org/)** — ASGI server
-- **[pywebview](https://pywebview.flowrl.com/)** — native desktop window (Qt/GTK/WebKit/EdgeChromium)
+- **[pywebview](https://pywebview.flowrl.com/)** — optional native desktop window (Qt/GTK/WebKit/EdgeChromium)
 - **[psutil](https://github.com/giampaolo/psutil)** — cross-platform process management
 - **[tomlkit](https://github.com/sdispater/tomlkit)** — TOML config editing (preserves comments)
-- **Vanilla HTML/CSS/JS** — zero frontend build, no node_modules
-- **Python 3.12+** — single process, no external services
 - **[redis](https://redis.io/)** (optional) — multi-node state sync via `redis-py`
 
 ---
