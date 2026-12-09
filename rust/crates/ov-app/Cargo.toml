@@ -12,6 +12,7 @@ name = "openvidia-rs"
 path = "src/main.rs"
 
 [dependencies]
+ov-config-core = { path = "../ov-config-core" }
 ov-http = { path = "../ov-http" }
 ov-probe = { path = "../ov-probe" }
 ov-protocol = { path = "../ov-protocol" }
@@ -24,6 +25,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 subtle = { workspace = true }
 tokio = { workspace = true }
+toml_edit = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

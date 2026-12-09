@@ -1,18 +1,27 @@
-//! `openvidia-rs`: the Rust front door as a command. Only the foreground owner is
-//! ported (`foreground`, `serve`); `setup` and `run` are not, and say so.
+//! `openvidia-rs`: the Rust front door.
 //!
-//! Starting never rewrites client configuration and never stops an existing
-//! listener: if the port is busy the command reports it and exits.
+//! `foreground`/`serve` own the listener, `setup` edits client configuration,
+//! `run` points one child process at the proxy and writes nothing. With no
+//! command the launcher opens the dashboard in the system browser, starting
+//! the server only when nothing serves the port (ADR-003: no native window
+//! and no tray in the first release).
 
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
+use std::path::Path;
+use std::process::Command;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use ov_app::app::{DEFAULT_PORT, build};
-use ov_app::{config, server};
+use ov_app::{config, run, server, setup};
 
 const HELP: &str = "openvidia-rs: multi-key proxy for NVIDIA NIM (Rust)\n\n\
-USAGE:\n    openvidia-rs [foreground|serve] [--port N]\n    openvidia-rs --help | --version\n\n\
-`setup` and `run` are not available in this build; use the Python `openvidia` command.\n";
+USAGE:\n    openvidia-rs [--port N]              open the dashboard, start the server if needed\n    \
+openvidia-rs foreground [--port N]   run the server in the foreground\n    \
+openvidia-rs serve [--port N]        alias of foreground\n    \
+openvidia-rs setup                   configure opencode and Jcode (backs up first)\n    \
+openvidia-rs run <cli> [args...]     run a client against the proxy, writing nothing\n    \
+openvidia-rs --help | --version\n";
 
 enum Exit {
     Stop,
@@ -34,11 +43,102 @@ fn parse_port(args: &[String]) -> Result<u16, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
+    if port == 0 {
+        return Err("the port must be between 1 and 65535".to_string());
+    }
     Ok(port)
 }
 
-async fn run_once(port: u16) -> Result<Exit, String> {
+async fn proxy_is_serving(port: u16) -> bool {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(1))
+        .build()
+    else {
+        return false;
+    };
+    let Ok(response) = client
+        .get(format!("http://127.0.0.1:{port}/health"))
+        .send()
+        .await
+    else {
+        return false;
+    };
+    let Ok(text) = response.text().await else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return false;
+    };
+    value.get("service").and_then(|v| v.as_str()) == Some("openvidia")
+        && value.get("port").and_then(|v| v.as_u64()) == Some(u64::from(port))
+}
+
+fn port_is_open(port: u16) -> bool {
+    let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+    TcpStream::connect_timeout(&address, Duration::from_millis(500)).is_ok()
+}
+
+fn read_token(path: &Path) -> Option<String> {
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|token| token.trim().to_string())
+        .filter(|token| !token.is_empty())
+}
+
+/// The dashboard takes its control token from the URL, like Jupyter; the page
+/// moves it into sessionStorage and out of the address bar. Never printed.
+fn dashboard_url(port: u16, token: Option<&str>) -> String {
+    match token {
+        Some(token) => format!("http://localhost:{port}/?token={token}"),
+        None => format!("http://localhost:{port}/"),
+    }
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(url);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(url);
+        command
+    };
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", "", url]);
+        command
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(url);
+        command
+    };
+    if command.spawn().is_err() {
+        println!("Could not open the browser; open {url}");
+    }
+}
+
+async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
     let dir = config::config_dir();
+    let repaired = ov_config_core::harden_config_permissions(&dir);
+    if !repaired.is_empty() {
+        eprintln!(
+            "  ✓ tightened permissions on {} (was world-readable)",
+            repaired.join(", ")
+        );
+    }
+    if config::load_keys(&dir).is_empty() {
+        return Err(format!(
+            "No keys found. Add keys to {} or run `openvidia-rs setup`",
+            dir.join("keys.json").display()
+        ));
+    }
     let built = build(&dir, port, true)?;
     let keys = built.state.pool.key_count();
     built.state.owner_present.store(true, Ordering::Relaxed);
@@ -48,10 +148,11 @@ async fn run_once(port: u16) -> Result<Exit, String> {
         server.port
     );
     eprintln!("dashboard token: {}", built.token_path.display());
+    if open_dashboard {
+        let token = read_token(&built.token_path);
+        open_browser(&dashboard_url(server.port, token.as_deref()));
+    }
     let state = built.state.clone();
-    ov_app::prober::spawn_live_catalog(state.clone());
-    ov_app::activemodel::spawn(state.clone());
-    ov_app::keycheck::spawn(state.clone());
     let exit = tokio::select! {
         _ = tokio::signal::ctrl_c() => Exit::Stop,
         _ = async {
@@ -69,46 +170,123 @@ async fn run_once(port: u16) -> Result<Exit, String> {
     Ok(exit)
 }
 
+async fn launch(port: u16) -> Result<(), String> {
+    if proxy_is_serving(port).await {
+        let dir = config::config_dir();
+        let token = read_token(&config::control_token_path(&dir));
+        println!("OpenVidia is already running at http://localhost:{port} — opening the dashboard");
+        open_browser(&dashboard_url(port, token.as_deref()));
+        return Ok(());
+    }
+    if port_is_open(port) {
+        return Err(format!(
+            "Port {port} belongs to another or unhealthy service; it was left untouched"
+        ));
+    }
+    println!(
+        "Starting OpenVidia on http://localhost:{port}; the dashboard opens in your browser \
+         (no native window or tray in this release)"
+    );
+    let mut open_dashboard = true;
+    loop {
+        match run_once(port, open_dashboard).await? {
+            Exit::Stop => return Ok(()),
+            Exit::Restart => {
+                open_dashboard = false;
+                eprintln!("restarting");
+            }
+        }
+    }
+}
+
+async fn foreground(port: u16) -> Result<(), String> {
+    loop {
+        match run_once(port, false).await? {
+            Exit::Stop => return Ok(()),
+            Exit::Restart => eprintln!("restarting"),
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (cmd, rest) = match args.split_first() {
-        Some((c, r)) if !c.starts_with('-') => (c.as_str(), r),
-        _ => ("foreground", args.as_slice()),
-    };
-    match cmd {
-        "foreground" | "serve" => {}
-        "setup" | "run" => {
+    let first = args.first().map(String::as_str);
+    match first {
+        Some("-h" | "--help" | "help") => {
+            print!("{HELP}");
+        }
+        Some("--version" | "-V" | "version") => {
+            println!("openvidia-rs {}", env!("CARGO_PKG_VERSION"));
+        }
+        Some("setup") => {
+            let port = std::env::var("OPENVIDIA_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(DEFAULT_PORT);
+            match setup::setup_cmd(port) {
+                Ok(()) => {}
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("run") => {
+            let port = std::env::var("OPENVIDIA_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(DEFAULT_PORT);
+            let dir = config::config_dir();
+            std::process::exit(run::run_cmd(&args[1..], port, &dir));
+        }
+        Some("foreground" | "serve") => match parse_port(&args[1..]) {
+            Ok(port) => {
+                if let Err(error) = foreground(port).await {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
+            }
+            Err(error) => {
+                eprintln!("{error}\n\n{HELP}");
+                std::process::exit(2);
+            }
+        },
+        Some("update") => {
             eprintln!(
-                "`{cmd}` is not available in this build; use the Python `openvidia` command."
+                "`update` is replaced by binary releases in this build; install a new release instead."
             );
             std::process::exit(2);
         }
-        _ => {}
-    }
-    if rest.iter().any(|a| a == "--help" || a == "-h") || cmd == "--help" {
-        print!("{HELP}");
-        return;
-    }
-    if rest.iter().any(|a| a == "--version") || cmd == "--version" {
-        println!("openvidia-rs {}", env!("CARGO_PKG_VERSION"));
-        return;
-    }
-    let port = match parse_port(rest) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("{e}\n\n{HELP}");
+        Some(other) if !other.starts_with('-') => {
+            eprintln!("✗ unknown command: {other}\n\n{HELP}");
             std::process::exit(2);
         }
-    };
-    loop {
-        match run_once(port).await {
-            Ok(Exit::Stop) => break,
-            Ok(Exit::Restart) => eprintln!("restarting"),
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(1);
+        _ => match parse_port(&args) {
+            Ok(port) => {
+                if let Err(error) = launch(port).await {
+                    eprintln!("{error}");
+                    std::process::exit(1);
+                }
             }
-        }
+            Err(error) => {
+                eprintln!("{error}\n\n{HELP}");
+                std::process::exit(2);
+            }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dashboard_url_carries_the_token_only_when_known() {
+        assert_eq!(
+            dashboard_url(1919, Some("abc")),
+            "http://localhost:1919/?token=abc"
+        );
+        assert_eq!(dashboard_url(1919, None), "http://localhost:1919/");
     }
 }

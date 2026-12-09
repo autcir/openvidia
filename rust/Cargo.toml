@@ -37,3 +37,5 @@ axum = { version = "0.8", default-features = false, features = ["json", "tokio",
 tower = { version = "0.5", features = ["util"] }
 subtle = "2.6"
 http-body-util = "0.1"
+# Approved by the owner for `setup` (ADR-015): comment-preserving Jcode edits.
+toml_edit = "0.25"
