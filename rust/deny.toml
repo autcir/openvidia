@@ -1,0 +1,32 @@
+# Dependency policy for `cargo deny check`.
+#
+# Advisories are errors. A single unfixed advisory may be ignored only with an
+# issue link and an expiry date, never for convenience.
+[advisories]
+version = 2
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+# Path dependencies inside this workspace have no version requirement.
+wildcards = "allow"
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "Unlicense",
+    "CDLA-Permissive-2.0",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

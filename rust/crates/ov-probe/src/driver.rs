@@ -68,9 +68,26 @@ impl ProofStore {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, &self.path)
+        // Unique temporary + lock: two probe cycles or a dashboard-triggered check
+        // must never truncate the file or replace each other's partial write.
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_extension("json.lock"))?;
+        lock.lock()?;
+        let tmp = self.path.with_file_name(format!(
+            ".model-proof-{}-{}.tmp",
+            std::process::id(),
+            clock::now() as u64
+        ));
+        let result = std::fs::write(&tmp, text)
+            .and_then(|()| std::fs::rename(&tmp, &self.path))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&tmp);
+            });
+        let _ = lock.unlock();
+        result
     }
 }
 
@@ -267,6 +284,51 @@ mod tests {
     }
 
     // The cycle writes the Python-schema validation file and never touches other config files.
+    #[test]
+    fn concurrent_proof_saves_never_truncate_the_file() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(ProofStore::new(dir.path()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut handles = Vec::new();
+        for n in 0..4 {
+            let store = store.clone();
+            let stop = stop.clone();
+            handles.push(std::thread::spawn(move || {
+                let mut i = 0u64;
+                while !stop.load(Ordering::Relaxed) {
+                    let mut proofs = BTreeMap::new();
+                    proofs.insert(
+                        format!("vendor/model-{n}"),
+                        Proof {
+                            checked_at: i,
+                            vision: Some(true),
+                            ..Proof::default()
+                        },
+                    );
+                    store.save(&proofs).unwrap();
+                    i += 1;
+                }
+            }));
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
+        while std::time::Instant::now() < deadline {
+            let text = std::fs::read_to_string(&store.path).unwrap_or_default();
+            if !text.is_empty() {
+                assert!(serde_json::from_str::<Value>(&text).is_ok(), "{text}");
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for h in handles {
+            h.join().unwrap();
+        }
+        let text = std::fs::read_to_string(&store.path).unwrap();
+        let parsed: Value = serde_json::from_str(&text).unwrap();
+        assert!(parsed["models"].is_object(), "{text}");
+    }
+
     #[tokio::test]
     async fn evidence_files_are_written_and_nothing_else() {
         let cfg = tempfile::tempdir().unwrap();
