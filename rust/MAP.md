@@ -36,7 +36,7 @@ it. `done` means its gate and replay results are recorded here.
 
 | ID | Unit | Python source | Rust target | State | Proof |
 | --- | --- | --- | --- | --- | --- |
-| U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | in progress | dashboard route replay (8 cases: token, origin/host, keys, model, presets, settings, health/lifecycle, log stream), protocol streams (3), models/catalog (7); CLI app cases pending |
+| U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | in progress | dashboard route replay (8 cases), protocol streams (3), models/catalog (7), browser replay at two viewports; CLI app cases pending |
 | U1 | Pure config core | `config.py`, `safe_file.py` | `ov-config-core` | ported; app replay pending | 13 core tests; `ov-app::config` delegates; atomic writes, token, endpoints and harden shared |
 | U2 | Model profiles | `model_profiles.py`, `model_validation.py` | `ov-app::model_profiles`, `forward`, `ov-probe::validation` | ported; app replay pending | exact, namespace and keyword resolution with the shipped tables; payload normalization; per-profile read timeout, 529 budget/backoff and 15 s keepalive; unit tests |
 | U3 | Catalog | `catalog.py` | `ov-app::catalog`, `proxy` models route | ported; app replay pending | Next Flight parsing, detail default resolution, schema 2 one-hour cache, enrichment; 4 catalog route tests and 3 models route tests |
@@ -44,7 +44,7 @@ it. `done` means its gate and replay results are recorded here.
 | U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-app::pool`, `ov-probe` | ported; app replay pending | key pool, cooldowns, circuits, health counters matching `ModelHealth.as_dict()` and validation store; Redis and per-key history out of scope |
 | U6 | HTTP, rotation and protocols | `_upstream_utils`, `upstream_router`, `provider_fallback`, rotation, shims, SSE | `ov-http`, `ov-rotation`, `ov-protocol` | ported; live client smoke green | 3 route-level stream replays; live OpenCode 2.4.6, Codex 0.174.0 and Claude Code 2.1.339 each answered `ok` with `nemotron-3.5-bolt-e4b`; app replay pending |
 | U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | recovered on `lavoro/port-rust-puro` | fmt, clippy, workspace tests green; app replay pending |
-| U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7 | `/api/test-model`, thinking, effort and fallback routes present; dashboard replay pending |
+| U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7; dashboard replay green | `/api/test-model`, thinking, effort and fallback routes present; 8 dashboard route cases and the browser report `docs/rust/collaudo-2026-12-09.md` |
 | U9 | `setup` and `run` | `__main__.py` | `ov-app` CLI and config | ported; app replay pending | 12 setup tests, 7 run tests, isolated `setup` twice with no new backup, token URL on launcher, README corrected |
 | U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | lift done; package built; release workflow attaches it | no PyO3 in lock/tree/binary, release 5.9 MB; tarball 2.9 MB with SHA-256, installer, unit and rollback note; isolated install served health/ready/status/dashboard; tag job builds and attaches |
 

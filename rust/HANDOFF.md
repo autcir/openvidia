@@ -80,6 +80,13 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
   through `/v1/messages`. Each used 2 output tokens. Codex warned only about
   unknown model metadata; Claude warned only about the context window for an
   unknown model id.
+- Dashboard browser replay with Obscura headless (`1440x900` and `390x844`),
+  isolated `HOME`, synthetic keys and a local mock upstream: every page route
+  200, `/api/status` 401 without or with a wrong token, token removed from the
+  URL and kept in `sessionStorage`, key add plus remove persisted across
+  reloads, model/presets/thinking/effort/fallback persisted, zero console
+  errors, zero uncaught exceptions, zero 5xx, zero unexpected 404 and zero
+  horizontal overflow. Report: `docs/rust/collaudo-2026-12-09.md`.
 - `cargo tree -p ov-app | grep pyo3`: empty. `Cargo.lock` has no PyO3. `ldd` on
   the release binary: no Python.
 - Release binary: 5.8 MB, `--help` in 2-4 ms, `/health` in 16 ms, 8.7 MB RSS
