@@ -1,0 +1,68 @@
+# OpenVidia improvement loop: 35 items
+
+This file is the queue for the recurring improvement loop. The loop handles
+exactly one item per run, in numeric order, and never starts a second item while
+one is `in_progress`.
+
+Status values: `pending`, `in_progress`, `done`, `blocked`.
+
+The loop must add the test that proves the change, update the row with the
+commit and evidence, and push each commit before moving on. A task that needs a
+product decision or a new dependency is marked `blocked` with the reason instead
+of being guessed. Tasks are independent unless their acceptance criteria say
+otherwise.
+
+| # | Priority | Task | Acceptance |
+| ---: | --- | --- | --- |
+| 1 | P0 | Make `/api/status` and `/api/stats` honest about upstream health, rotations and active key. | The API either reports measured values or explicitly reports unavailable metrics; the dashboard does not show fake zeroes. Route tests cover the shape. |
+| 2 | P0 | Activate vision in Responses and Messages from verified model proof. | Images are forwarded only for a model with fresh `vision=true` evidence and replaced otherwise; tests cover both paths. |
+| 3 | P0 | Start the opt-in live-catalog cycle from the foreground process. | `OPENVIDIA_LIVE_CATALOG=1` starts one delayed cycle and the 24-hour loop; unset starts nothing. A paused-time test covers the scheduler. |
+| 4 | P0 | Implement `timeouts.json` precedence for connect, read, write and pool timeouts. | File values override defaults, environment and model profiles keep their documented precedence, and invalid values are rejected. Tests cover defaults, overrides and malformed input. |
+| 5 | P0 | Remove or complete every README claim that does not match the binary. | A documentation review finds no unimplemented `timeouts.json`, update, tray, Redis or Python-runtime claim. Record the check in the handoff. |
+| 6 | P1 | Extend provider fallback to Responses and Messages when policy allows it. | Both protocol paths use the same fallback gate as chat, never after output, and return the served model; tests cover success, refusal and no replay. |
+| 7 | P1 | Add a bounded retry after a queue `503` for clients that do not retry. | A request waits at most one `Retry-After`, reuses the same payload, and stops on client disconnect; tests prove the bound and the retry. |
+| 8 | P1 | Add per-model and global in-flight limits. | Configuration caps concurrent streams, excess requests get `429`, permits are released on cancellation, and tests cover the boundaries. |
+| 9 | P1 | Record per-key rotation and served-model metrics. | `/api/keys/stats` and `/ops/keys` show measured rotations and last served model; tests cover the counters and reset behavior. |
+| 10 | P1 | Make the live catalog cycle configurable and budgeted. | Interval, model limit and a pause under pool pressure are configurable; an exceeded budget skips the cycle and logs why. Tests cover the limits. |
+| 11 | P1 | Add a sanitized recorded NVIDIA catalog case to the route replay. | A fixture captured from a real response replays without secrets and covers a malformed or missing field; the existing mocks stay. |
+| 12 | P1 | Add a Windows and macOS check or declare Linux-only support. | Either a portable workflow covers the Rust build and tests, or README, packaging and SECURITY state Linux-only explicitly with the reason. |
+| 13 | P1 | Make the tarball reproducible and attestable. | The build uses a fixed `SOURCE_DATE_EPOCH`, equal inputs produce equal hashes, and the release workflow publishes provenance evidence. |
+| 14 | P1 | Restore a controlled deployment workflow for tagged Rust releases. | A tag installs the tarball, restarts the user unit, verifies `/health` and the binary hash, and never deploys a failed CI run. |
+| 15 | P2 | Add a bounded soak test with real or mock streams. | The test runs for a fixed duration, records latency and failures, cleans up, and does not depend on an unbounded external provider. |
+| 16 | P2 | Test a real client disconnect in the middle of a stream. | The in-flight claim is released, the model is not penalized, the listener stays healthy, and the test asserts all three. |
+| 17 | P2 | Replay fragmented SSE through the full proxy. | An upstream that splits an event across arbitrary byte boundaries yields the same ordered events and `[DONE]` as a whole-body response. |
+| 18 | P2 | Test two proxy processes sharing one config directory or document the refusal. | Either a lock or a test proves safe coexistence, or the binary refuses with a clear error and the docs say one process per config dir. |
+| 19 | P2 | Harden `model-proof.json` against concurrent writes. | Concurrent probe and dashboard reads/writes never truncate the file; a locked atomic write and a concurrency test prove it. |
+| 20 | P2 | Handle SIGTERM and SIGHUP explicitly. | SIGTERM drains within the grace period, SIGHUP does not kill active streams silently, and a process test covers both. |
+| 21 | P2 | Add optional structured logs. | A setting selects JSON lines without changing the default text log; tokens and keys stay redacted, with a test. |
+| 22 | P2 | Add a model-health view to the dashboard. | The page shows median TTFT, timeouts, failures and circuit state per model, with empty/loading/error states and a browser test. |
+| 23 | P2 | Show the served model after a failover in the dashboard. | A swap is visible in the model list or activity area, using the real served-model evidence, with a UI test. |
+| 24 | P2 | Give every dashboard section a loading, empty and error state. | A route or UI test exercises each state; no section fails silently. |
+| 25 | P2 | Remove the viewport zoom block. | The page allows browser zoom; the browser replay confirms no horizontal overflow and readable layout at 200 percent. |
+| 26 | P2 | Declare the dark-first theme and verify both themes. | The reason for dark-first is written down; toggle behavior, contrast and focus are checked in both themes. |
+| 27 | P2 | Add the browser dashboard replay to CI. | A headless run covers both viewports and fails on console errors, 5xx, overflow or a dead control. |
+| 28 | P2 | Add dependency vulnerability scanning. | `cargo audit` or `cargo deny` runs in CI with a documented, tested policy for advisories. |
+| 29 | P2 | Add `cargo machete` to CI. | The job fails on an unused dependency and passes on the current workspace. |
+| 30 | P2 | Mark historical Rust migration documents as archived. | `ANALYZE*`, `ESITO-ONDATA-*` and the old plan are in an archive directory or have a clear historical banner; current docs point only to live material. |
+| 31 | P2 | Align `AGENTS.md`, `rust/MAP.md` and `rust/HANDOFF.md` with Rust-only `main`. | No stale branch, cutover-pending or Python-runtime statement remains. A review records the check. |
+| 32 | P2 | Choose and implement the Rust release line. | The next tag is clearly Rust, for example `v3.0.0`, with a release note that separates it from the Python `v2.x` history; packaging and tests use the same version. |
+| 33 | P2 | Add a one-command Python rollback script. | The script uses `python-final`, verifies the port and token, and restores the Rust service on failure; a dry run is recorded. |
+| 34 | P2 | Decide the installed Python service fate. | The unit is removed or kept as a documented one-release rollback with an explicit disable/enable procedure; no ambiguous state remains. |
+| 35 | P2 | Remove Python residue from the working tree and ignore rules. | `openvidia.egg-info/`, caches and stray Python artifacts are gone; a clean clone contains no tracked Python file and the ignore rules match. |
+
+## Run contract
+
+- Read this table, pick the lowest-numbered `pending` item. If one row is
+  `in_progress`, stop and report that instead of starting another.
+- Change only what the item needs. Add or update the closest test first, then
+  run the focused test, workspace test, Clippy and the dashboard test when the
+  change touches the browser.
+- Update the row with status, commit and a one-line evidence pointer. Do not
+  mark `done` without a command result.
+- Commit in English, run gitleaks on the same command line as the push, and push
+  the same branch. One item per commit.
+- If the item needs a product decision, a new dependency or a production change
+  outside the repository, set `blocked` with the reason and continue with the
+  next item on the following run.
+- When all rows are `done` or `blocked`, pause and remove the loop automation
+  and report the final table.
