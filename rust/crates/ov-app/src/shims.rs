@@ -75,6 +75,16 @@ fn with_retry(mut r: Response, f: &Failure) -> Response {
     r
 }
 
+/// Name the alternative provider that answered, like the catch-all route does.
+fn with_provider(mut r: Response, provider: Option<&str>) -> Response {
+    if let Some(p) = provider
+        && let Ok(v) = HeaderValue::from_str(p)
+    {
+        r.headers_mut().insert("x-openvidia-provider", v);
+    }
+    r
+}
+
 /// The model a shim request runs on. A client that names an explicit NVIDIA model
 /// (`provider/model`) gets that model; Claude Code and Codex send their own names
 /// (`claude-*`, `gpt-*`, `openvidia`), which carry no provider prefix and mean "the model
@@ -349,7 +359,7 @@ pub async fn messages_handler(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
-            provider_fallback: false,
+            provider_fallback: true,
         },
     )
     .await;
@@ -369,10 +379,14 @@ pub async fn messages_handler(
         }
         Ok(fwd) => {
             let served = fwd.model.clone();
+            let provider = fwd.provider.clone();
             match read_json(fwd).await {
                 Some(chat) => {
                     let mut g = |p: &str| new_id(p);
-                    json_response(200, anth::chat_to_response(&chat, &served, &mut g))
+                    with_provider(
+                        json_response(200, anth::chat_to_response(&chat, &served, &mut g)),
+                        provider.as_deref(),
+                    )
                 }
                 None => anthropic_error(502, "api_error", "upstream returned an unreadable body"),
             }
@@ -467,7 +481,7 @@ pub async fn responses_handler(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
-            provider_fallback: false,
+            provider_fallback: true,
         },
     )
     .await;
@@ -482,6 +496,7 @@ pub async fn responses_handler(
         }
         Ok(fwd) => {
             let served = fwd.model.clone();
+            let provider = fwd.provider.clone();
             match read_json(fwd).await {
                 Some(chat) => {
                     let mut g = |p: &str| new_id(p);
@@ -492,7 +507,7 @@ pub async fn responses_handler(
                     if let Ok(v) = HeaderValue::from_str(&served) {
                         r.headers_mut().insert("x-openvidia-served-model", v);
                     }
-                    r
+                    with_provider(r, provider.as_deref())
                 }
                 None => json_response(
                     502,
