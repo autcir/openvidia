@@ -101,7 +101,10 @@ pub fn apply_model_options(config_dir: &Path, payload: Value) -> Result<Value, C
         .cloned()
         .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
 
-    if let Some(extra) = per_model.get("extra_payload").filter(|value| value.is_object()) {
+    if let Some(extra) = per_model
+        .get("extra_payload")
+        .filter(|value| value.is_object())
+    {
         fill_missing(&mut payload, extra);
     }
 
@@ -178,10 +181,14 @@ fn value_to_string(value: &Value) -> String {
 }
 
 fn truthy(value: &Value) -> bool {
-    !matches!(
-        value,
-        Value::Null | Value::Bool(false) | Value::String(text) if text.is_empty()
-    )
+    match value {
+        Value::Null | Value::Bool(false) => false,
+        Value::Bool(true) => true,
+        Value::String(text) => !text.is_empty(),
+        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
 }
 
 #[cfg(test)]
@@ -223,11 +230,8 @@ mod tests {
         });
         save_model_options(temp.path(), &options).unwrap();
 
-        let payload = apply_model_options(
-            temp.path(),
-            serde_json::json!({"model": "test-model"}),
-        )
-        .unwrap();
+        let payload =
+            apply_model_options(temp.path(), serde_json::json!({"model": "test-model"})).unwrap();
 
         assert_eq!(
             payload["chat_template_kwargs"]["enable_thinking"],

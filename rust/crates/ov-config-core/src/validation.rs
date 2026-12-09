@@ -8,9 +8,7 @@ pub fn is_valid_model_id(model: &str) -> bool {
 
     let mut count = 0usize;
     for character in characters {
-        if !(character.is_ascii_alphanumeric()
-            || matches!(character, '.' | '_' | '/' | '-'))
-        {
+        if !(character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '/' | '-')) {
             return false;
         }
 
