@@ -45,6 +45,7 @@ struct KeyState {
     requests: u64,
     success: u64,
     failed: u64,
+    last_served_model: Option<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -73,6 +74,8 @@ struct Inner {
     recent_429: VecDeque<(Instant, String)>,
     throttled_until: Option<Instant>,
     jitter: u64,
+    rotations: u64,
+    last_used: Option<usize>,
 }
 
 pub struct NativePool {
@@ -93,6 +96,7 @@ pub struct KeyView {
     pub requests: u64,
     pub success: u64,
     pub failed: u64,
+    pub last_served_model: Option<String>,
 }
 
 impl NativePool {
@@ -112,6 +116,7 @@ impl NativePool {
                         requests: 0,
                         success: 0,
                         failed: 0,
+                        last_served_model: None,
                     },
                 )
             })
@@ -125,6 +130,8 @@ impl NativePool {
                 recent_429: VecDeque::new(),
                 throttled_until: None,
                 jitter: 0x9e37_79b9_7f4a_7c15,
+                rotations: 0,
+                last_used: None,
             }),
             log,
         }
@@ -149,6 +156,7 @@ impl NativePool {
                 requests: 0,
                 success: 0,
                 failed: 0,
+                last_served_model: None,
             });
             g.states.insert(k.clone(), st);
         }
@@ -233,9 +241,20 @@ impl NativePool {
                     requests: s.requests,
                     success: s.success,
                     failed: s.failed,
+                    last_served_model: s.last_served_model.clone(),
                 })
             })
             .collect()
+    }
+
+    /// Rotations from one key to another, measured from live traffic.
+    pub fn rotations(&self) -> u64 {
+        self.g().rotations
+    }
+
+    /// Index of the key used by the latest attempt, `None` before the first one.
+    pub fn active_index(&self) -> Option<usize> {
+        self.g().last_used
     }
 
     pub fn record_success_stat(&self, key: &str) {
@@ -397,6 +416,9 @@ impl KeyPool for NativePool {
     fn record_request(&self, key: &str) {
         let mut g = self.g();
         let now = Instant::now();
+        if let Some(i) = g.keys.iter().position(|k| k == key) {
+            g.last_used = Some(i);
+        }
         if let Some(s) = g.states.get_mut(key) {
             while s
                 .sent
@@ -408,6 +430,14 @@ impl KeyPool for NativePool {
             s.sent.push_back(now);
             s.requests += 1;
         }
+    }
+
+    fn record_rotation(&self) {
+        let mut g = self.g();
+        if g.last_used.is_some() {
+            g.rotations = g.rotations.saturating_add(1);
+        }
+        g.last_used = None;
     }
 
     fn begin_in_flight(&self, key: &str) {
@@ -468,6 +498,7 @@ impl KeyPool for NativePool {
             p.success += 1;
             if let Some(s) = g.states.get_mut(key) {
                 s.failures = 0;
+                s.last_served_model = Some(model.to_string());
                 if s.max_rpm > 0 {
                     s.max_rpm = (s.max_rpm + ADAPTIVE_REHAB_STEP).min(MAX_RPM);
                     if s.max_rpm >= MAX_RPM {
@@ -643,6 +674,23 @@ mod tests {
             },
         );
         assert!(!p.is_model_circuit_open("m"));
+    }
+
+    #[test]
+    fn rotations_and_active_key_come_from_live_traffic() {
+        let p = pool(2);
+        assert_eq!(p.rotations(), 0);
+        assert_eq!(p.active_index(), None);
+        p.record_request("k1");
+        assert_eq!(p.active_index(), Some(1));
+        p.record_rotation();
+        assert_eq!(p.rotations(), 1);
+        assert_eq!(p.active_index(), None);
+        p.record_request("k0");
+        p.record_key_model_result("k0", "vendor/model", true, Some(0.4));
+        let view = p.key_views().into_iter().find(|v| v.index == 0).unwrap();
+        assert_eq!(p.active_index(), Some(0));
+        assert_eq!(view.last_served_model.as_deref(), Some("vendor/model"));
     }
 
     #[tokio::test(start_paused = true)]

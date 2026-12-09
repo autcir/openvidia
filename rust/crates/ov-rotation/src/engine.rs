@@ -64,6 +64,8 @@ pub trait KeyPool {
     fn key_can_send_rpm(&self, key: &str) -> bool;
     fn is_key_on_cooldown(&self, key: &str) -> bool;
     fn record_request(&self, key: &str);
+    /// Called when a request moves from one key to another, not on a 529 retry.
+    fn record_rotation(&self) {}
     fn begin_in_flight(&self, key: &str);
     fn end_in_flight(&self, key: &str);
     fn record_model_result(&self, model: &str, r: ModelResult);
@@ -160,6 +162,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
     let mut attempts = 0usize;
     let mut exhausted_waits = 0u32;
     let mut network_errors = 0u32;
+    let mut last_key: Option<String> = None;
     let mut outcome = Outcome::default();
     macro_rules! stop {
         () => {
@@ -192,6 +195,12 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 continue;
             }
             attempts += 1;
+            if last_key.as_deref() != Some(key.as_str()) {
+                if last_key.is_some() {
+                    pool.record_rotation();
+                }
+                last_key = Some(key.clone());
+            }
             pool.record_request(&key);
             pool.begin_in_flight(&key);
             let mut claim = InFlight::new(pool, &key);

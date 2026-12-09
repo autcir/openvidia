@@ -57,12 +57,34 @@ fn index_of(body: &Value, len: usize) -> Result<usize, &'static str> {
         .ok_or("index out of range")
 }
 
+fn upstream_payload(st: &AppState) -> Value {
+    let endpoints = st.breaker.as_dict()["endpoints"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let total = endpoints.len();
+    let healthy = endpoints
+        .iter()
+        .filter(|endpoint| endpoint["healthy"] == json!(true))
+        .count();
+    let status = if total == 0 {
+        "unknown"
+    } else if healthy == total {
+        "ok"
+    } else if healthy == 0 {
+        "down"
+    } else {
+        "degraded"
+    };
+    json!({"status": status, "healthy": healthy, "total": total, "endpoints": endpoints})
+}
+
 async fn status(State(st): State<Arc<AppState>>) -> Response {
     let (live, total) = st.pool.count_live();
     json_response(
         200,
         json!({"running": st.running.load(Ordering::Relaxed), "port": st.port, "keys": total,
-            "cooldowns": total - live.min(total), "upstream": {},
+            "cooldowns": total - live.min(total), "upstream": upstream_payload(&st),
             "keys_file_differs": crate::keycheck::state_differs(&st)}),
     )
 }
@@ -74,9 +96,9 @@ async fn stats(State(st): State<Arc<AppState>>) -> Response {
         200,
         json!({
             "requests": st.requests.load(Ordering::Relaxed),
-            "rotations": 0,
+            "rotations": st.pool.rotations(),
             "success": st.success.load(Ordering::Relaxed),
-            "active_index": 0,
+            "active_index": st.pool.active_index(),
             "cooldowns": total - live.min(total),
             "total_rpm": views.iter().map(|v| v.rpm).sum::<usize>(),
             "healthy": live,
@@ -142,6 +164,7 @@ async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
             v.index.to_string(),
             json!({
                 "requests": v.requests, "success": v.success, "failed": v.failed,
+                "last_served_model": v.last_served_model,
                 "cooldown": if v.cooldown_remaining_s > 0.0 { (v.cooldown_remaining_s * 10.0).round() / 10.0 } else { 0.0 },
                 "cooldown_reason": if v.cooldown_remaining_s > 0.0 { v.cooldown_reason.clone() } else { String::new() },
                 "rpm": v.rpm, "rpm_ceiling": v.rpm_ceiling.unwrap_or(28),
@@ -149,7 +172,10 @@ async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
             }),
         );
     }
-    json_response(200, json!({"active_index": 0, "key_stats": map}))
+    json_response(
+        200,
+        json!({"active_index": st.pool.active_index(), "key_stats": map}),
+    )
 }
 
 async fn model_get(State(st): State<Arc<AppState>>) -> Response {
@@ -418,6 +444,19 @@ pub fn routes() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upstream_payload_reports_breaker_state_honestly() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = crate::app::build(dir.path(), 1919, false).unwrap().state;
+        assert_eq!(upstream_payload(&st)["status"], json!("ok"));
+        st.breaker
+            .mark_failure("https://integrate.api.nvidia.com/v1/chat/completions");
+        let down = upstream_payload(&st);
+        assert_eq!(down["status"], json!("down"));
+        assert_eq!(down["healthy"], json!(0));
+        assert_eq!(down["total"], json!(1));
+    }
 
     #[test]
     fn model_id_rule_matches_config_py() {

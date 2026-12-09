@@ -9,6 +9,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use ov_app::app::{Built, build_with};
+use ov_http::breaker::BreakerState;
 use ov_rotation::engine::{KeyPool, ModelResult};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -412,6 +413,48 @@ async fn health_stats_and_lifecycle_track_the_pool() {
     let (_, stats) = get(&e, "/api/stats").json().await;
     assert_eq!(stats["healthy"], json!(2));
     assert_eq!(stats["in_flight"], json!(0));
+    assert_eq!(stats["rotations"], json!(0));
+    assert_eq!(stats["active_index"], Value::Null);
+
+    // The measured values change together: one request moved from one key to
+    // another, and the last served model belongs to the second key.
+    e.built.state.pool.record_request(KEY_A);
+    e.built.state.pool.record_rotation();
+    e.built.state.pool.record_request(KEY_B);
+    e.built
+        .state
+        .pool
+        .record_key_model_result(KEY_B, "vendor/current", true, Some(0.2));
+    let (_, stats) = get(&e, "/api/stats").json().await;
+    assert_eq!(stats["rotations"], json!(1));
+    assert_eq!(stats["active_index"], json!(1));
+    let (_, keys) = get(&e, "/api/keys/stats").json().await;
+    assert_eq!(keys["active_index"], json!(1));
+    assert_eq!(
+        keys["key_stats"]["1"]["last_served_model"],
+        json!("vendor/current")
+    );
+
+    // Upstream health is the endpoint breaker's real state, not an empty object.
+    let (_, status) = get(&e, "/api/status").json().await;
+    assert_eq!(status["upstream"]["status"], json!("ok"));
+    assert_eq!(status["upstream"]["healthy"], json!(1));
+    assert_eq!(status["upstream"]["endpoints"][0]["healthy"], json!(true));
+    e.built
+        .state
+        .breaker
+        .mark_failure("https://integrate.api.nvidia.com/v1/chat/completions");
+    let (_, status) = get(&e, "/api/status").json().await;
+    assert_eq!(status["upstream"]["status"], json!("down"));
+    assert_eq!(status["upstream"]["healthy"], json!(0));
+    assert_eq!(status["upstream"]["endpoints"][0]["healthy"], json!(false));
+    assert_eq!(
+        e.built
+            .state
+            .breaker
+            .state("https://integrate.api.nvidia.com/v1/"),
+        Some(BreakerState::Open)
+    );
 
     e.built.state.pool.record_model_result(
         "vendor/failing",

@@ -103,9 +103,12 @@ function renderUpstream(up) {
   } else if (st === 'slow') {
     txt.textContent = ms != null ? `slow ${Math.round(ms)}ms` : 'slow'
     badge.title = `NVIDIA metadata is slow (${(up && up.detail) || 'high latency'}); this does not establish inference or key health`
+  } else if (st === 'degraded') {
+    txt.textContent = `${(up && up.healthy) || 0}/${(up && up.total) || 0} up`
+    badge.title = 'Some NVIDIA endpoints are blacklisted after failures; the proxy is still serving through the others'
   } else if (st === 'down') {
     txt.textContent = 'down'
-    badge.title = `NVIDIA metadata is unreachable (${(up && up.detail) || 'no response'}); inference availability may differ`
+    badge.title = 'Every NVIDIA endpoint is blacklisted after failures; requests wait for the breaker to half-open'
   } else {
     txt.textContent = '…'
     badge.title = 'NVIDIA metadata reachability has not been measured yet'

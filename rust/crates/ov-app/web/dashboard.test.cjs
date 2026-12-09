@@ -61,10 +61,19 @@ for (const [action, route, variable, before, after, response] of [
 }
 
 test('status reports the port actually bound', async () => {
-  const d = dashboard(async url => url === '/api/status' ? reply({running:true,port:1974,keys:2}) : reply({}))
+  const d = dashboard(async url => url === '/api/status' ? reply({running:true,port:1974,keys:2,upstream:{status:'ok',latency_ms:42}}) : reply({}))
   await d.run('updateRunningState()')
   assert.equal(d.nodes.get('portDisplay').textContent, '1974')
   assert.equal(d.nodes.get('hKeyCount').textContent, '2 keys')
+  assert.equal(d.nodes.get('upText').textContent, '42ms')
+  assert.match(d.nodes.get('hUpstream').className, /up-ok/)
+})
+
+test('upstream degradation is visible, not shown as healthy', async () => {
+  const d = dashboard(async () => reply({running:true,port:1919,keys:2,upstream:{status:'degraded',healthy:1,total:2}}))
+  await d.run('updateRunningState()')
+  assert.equal(d.nodes.get('upText').textContent, '1/2 up')
+  assert.match(d.nodes.get('hUpstream').className, /up-degraded/)
 })
 
 test('catalog refresh discovers new models and preserves the last good list after an outage', async () => {
