@@ -142,6 +142,6 @@ backups.
 
 ## Push
 
-The branch is pushed to `origin/lavoro/port-rust-puro`, 31 commits on top of
+The branch is pushed to `origin/lavoro/port-rust-puro`, over 30 commits on top of
 `origin/main`. Run gitleaks on the same command line as every push; the owner
 decides the cutover tag.
