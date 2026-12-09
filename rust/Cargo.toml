@@ -16,7 +16,7 @@ codegen-units = 1
 strip = "symbols"
 
 [workspace.package]
-version = "3.0.0"
+version = "3.0.1"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"

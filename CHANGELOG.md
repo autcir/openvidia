@@ -5,6 +5,19 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-09
+
+### Added
+- `OPENVIDIA_MAX_IN_FLIGHT` sets an optional cap on concurrent forwarded
+  requests (off by default). When full the proxy answers `429` with
+  `Retry-After: 5`; the slot is released when the reply ends or the client
+  disconnects.
+- `OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` and
+  `OPENVIDIA_LIVE_CATALOG_MAX_MODELS` tune the opt-in live-catalog cycle. A
+  fully cooling or throttled key pool skips the cycle and logs it.
+- One process per configuration directory is enforced by an exclusive
+  `proxy.lock`; a second `foreground` exits with a clear error.
+
 ## [3.0.0] - 2026-12-09
 
 The first Rust-only release. It replaces the Python `2.x` line, which remains
