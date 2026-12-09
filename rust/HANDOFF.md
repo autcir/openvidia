@@ -73,6 +73,13 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
   YAML parses. Installed into an isolated `HOME` with `XDG_CONFIG_HOME`: health
   200, ready 200, `/api/status` 401 without token and 200 with it, dashboard
   200, listener closed on SIGTERM.
+- Live client smoke against the new binary on port 1974 with
+  `nvidia/nemotron-3.5-bolt-e4b`, isolated client configs, real key pool:
+  OpenCode 2.4.6 returned `ok` through `/v1/chat/completions`; Codex 0.174.0
+  returned `ok` through `/v1/responses`; Claude Code 2.1.339 returned `ok`
+  through `/v1/messages`. Each used 2 output tokens. Codex warned only about
+  unknown model metadata; Claude warned only about the context window for an
+  unknown model id.
 - `cargo tree -p ov-app | grep pyo3`: empty. `Cargo.lock` has no PyO3. `ldd` on
   the release binary: no Python.
 - Release binary: 5.8 MB, `--help` in 2-4 ms, `/health` in 16 ms, 8.7 MB RSS
@@ -108,10 +115,8 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
    source only (ADR-014). Dashboard routes and the three protocol streams already
    replay; the CLI and the remaining HTTP edges are open. Replay the Rust binary
    at 100% before calling any unit done.
-2. Live one-shot smoke with OpenCode 2.4.6, Codex 0.174.0 and Claude Code
-   2.1.339 in isolated configs.
-3. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
-4. At cutover: README desktop statements change (browser dashboard, no native
+2. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
+3. At cutover: README desktop statements change (browser dashboard, no native
    window or tray), and the Python package stays documented as rollback for one
    release, sharing `~/.config/openvidia` and the same key files.
 
