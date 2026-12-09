@@ -36,12 +36,12 @@ it. `done` means its gate and replay results are recorded here.
 
 | ID | Unit | Python source | Rust target | State | Proof |
 | --- | --- | --- | --- | --- | --- |
-| U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | claimed by this session 2026-12-09 | reconstructed cases, then Rust replay |
+| U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | in progress | dashboard route replay (8 cases: token, origin/host, keys, model, presets, settings, health/lifecycle, log stream), protocol streams (3), models/catalog (7); CLI app cases pending |
 | U1 | Pure config core | `config.py`, `safe_file.py` | `ov-config-core` | ported; app replay pending | 13 core tests; `ov-app::config` delegates; atomic writes, token, endpoints and harden shared |
-| U2 | Model profiles | `model_profiles.py`, `model_validation.py` | `ov-app::forward`, `ov-probe::validation` | partial | one default rotation profile in `forward.rs`; model-specific profiles not ported |
-| U3 | Catalog | `catalog.py` | `ov-app::proxy` models route | not ported | `/v1/models` lists models that then answer 404 (gemma-3-4b, inkling-2-mini) or time out (minimax, glm); Build metadata and Recent ordering missing |
-| U4 | Honest failover | `failover.py` | `ov-app::swap` | ported; app replay pending | 6 swap tests; policy kept |
-| U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-app::pool`, `ov-probe` | partial | key pool, cooldowns, circuits and validation store ported; Redis and per-key history out of scope |
+| U2 | Model profiles | `model_profiles.py`, `model_validation.py` | `ov-app::model_profiles`, `forward`, `ov-probe::validation` | ported; app replay pending | exact, namespace and keyword resolution with the shipped tables; payload normalization; per-profile read timeout, 529 budget/backoff and 15 s keepalive; unit tests |
+| U3 | Catalog | `catalog.py` | `ov-app::catalog`, `proxy` models route | ported; app replay pending | Next Flight parsing, detail default resolution, schema 2 one-hour cache, enrichment; 4 catalog route tests and 3 models route tests |
+| U4 | Honest failover | `failover.py` | `ov-app::swap` | ported; app replay pending | 6 swap tests; policy kept; provider fallback only on the catch-all chat route |
+| U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-app::pool`, `ov-probe` | ported; app replay pending | key pool, cooldowns, circuits, health counters matching `ModelHealth.as_dict()` and validation store; Redis and per-key history out of scope |
 | U6 | HTTP, rotation and protocols | `_upstream_utils`, `upstream_router`, `provider_fallback`, rotation, shims, SSE | `ov-http`, `ov-rotation`, `ov-protocol` | ported; edge parity open | live chat, SSE `[DONE]`, `responses` and `messages` all 200 with `nemotron-3.5-bolt-e4b`; unit tests green; app replay pending |
 | U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | recovered on `lavoro/port-rust-puro` | fmt, clippy, workspace tests green; app replay pending |
 | U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7 | `/api/test-model`, thinking, effort and fallback routes present; dashboard replay pending |
@@ -56,8 +56,8 @@ before cutover:
 
 1. App cases: reconstruct CLI and HTTP cases from `tests/` and recorded traces,
    run twice, and replay the Rust binary at 100%. No unit is marked done until
-   this passes (ADR-006, ADR-007). U2, U3 and U5 stay partial until the replay
-   says which missing behavior a real client can see.
+   this passes (ADR-006, ADR-007). Dashboard routes and the three protocol
+   streams already replay; the CLI and the remaining HTTP edges are open.
 2. Dashboard replay in a browser with the real token: the launcher passes
    `?token=` and `/api/status` answers 200 with the token and 401 without it;
    the full route replay is still owed.

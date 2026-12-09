@@ -267,6 +267,34 @@ pub fn record(data_dir: &Path, swap: &Failover) {
     }
 }
 
+/// `recent_counts` (`failover.py:223-241`): swaps per requested model in the
+/// last `hours` hours. A missing log is zero, never an error.
+pub fn recent_counts(data_dir: &Path, hours: f64) -> std::collections::HashMap<String, i64> {
+    let cutoff = ov_probe::clock::now() - hours * 3600.0;
+    let mut counts = std::collections::HashMap::new();
+    let Ok(text) = std::fs::read_to_string(data_dir.join(LOG_NAME)) else {
+        return counts;
+    };
+    for line in text.lines() {
+        let Ok(row) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let (Some(ts), Some(model)) = (
+            row.get("ts").and_then(Value::as_str),
+            row.get("requested").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let Some(when) = ov_probe::clock::parse_iso(ts) else {
+            continue;
+        };
+        if when >= cutoff {
+            *counts.entry(model.to_string()).or_insert(0) += 1;
+        }
+    }
+    counts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,6 +5,7 @@
 
 pub mod activemodel;
 pub mod app;
+pub mod catalog;
 pub mod compact;
 pub mod config;
 pub mod embeddings;
@@ -13,6 +14,7 @@ pub mod guard;
 pub mod keycheck;
 pub mod logbuf;
 pub mod model_options;
+pub mod model_profiles;
 pub mod pool;
 pub mod prober;
 pub mod proxy;

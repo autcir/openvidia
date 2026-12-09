@@ -176,6 +176,7 @@ async fn models(State(st): State<Arc<AppState>>) -> Response {
             raw_body: None,
             headers: &headers,
             strict_model: true,
+            provider_fallback: false,
         },
     )
     .await;
@@ -190,8 +191,11 @@ async fn models(State(st): State<Arc<AppState>>) -> Response {
     let Ok(Value::Object(mut data)) = serde_json::from_slice::<Value>(&bytes) else {
         return json_response(503, json!({"error": "all keys failed"}));
     };
-    let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "OpenVidia (dashboard auto-select)"});
-    if let Some(Value::Array(mut list)) = data.get("data").cloned() {
+
+    // One enriched source for both formats (`proxy_app.py:598-631`). The upstream
+    // `models` copy is never trusted: it may carry stale rows, and the enriched
+    // `data` is what both lists must show.
+    if let Some(Value::Array(mut list)) = data.remove("data") {
         // Live catalog (`ov-probe`): once a cycle has run, only models that passed a probe
         // (and have not left after N "not served" probes) are listed.
         if let Ok(live) = st.live.lock()
@@ -203,21 +207,74 @@ async fn models(State(st): State<Arc<AppState>>) -> Response {
                     .is_some_and(|id| live.contains(id))
             });
         }
-        let mut compat: Vec<Value> = list
-            .iter()
-            .map(|m| {
-                let mut m = m.clone();
-                let id = m.get("id").cloned().unwrap_or_else(|| json!(""));
-                m["slug"] = id.clone();
-                m["display_name"] = id;
-                m
-            })
-            .collect();
-        let mut dat = list;
-        dat.insert(0, alias.clone());
-        compat.insert(0, alias);
-        data.insert("data".into(), Value::Array(dat));
-        data.insert("models".into(), Value::Array(compat));
+        let info = st.catalog.enrich(&mut list).await;
+        data.insert("catalog".into(), info);
+        // Local evidence only: an upstream `validation` key is not evidence, so it
+        // is removed first and re-added only for a model the store knows.
+        let evidence: std::collections::HashMap<String, serde_json::Map<String, Value>> =
+            ov_probe::validation::ValidationStore::new(&st.config_dir)
+                .load()
+                .into_iter()
+                .collect();
+        for model in list.iter_mut() {
+            let Some(obj) = model.as_object_mut() else {
+                continue;
+            };
+            obj.remove("validation");
+            let row = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| evidence.get(id))
+                .cloned();
+            if let Some(row) = row {
+                obj.insert("validation".into(), Value::Object(row));
+            }
+        }
+
+        // Rebuild the compatibility list from the same enriched entries, with the
+        // slug fields other clients read (and the `data` rows keep them too,
+        // Python shares the same dicts).
+        for model in list.iter_mut() {
+            if let Some(obj) = model.as_object_mut() {
+                let id = obj.get("id").cloned().unwrap_or_else(|| json!(""));
+                obj.insert("slug".into(), id.clone());
+                obj.insert("display_name".into(), id);
+            }
+        }
+        data.insert("models".into(), Value::Array(list.clone()));
+        data.insert("data".into(), Value::Array(list));
+    }
+
+    // Health learned from real traffic, and swaps from the last day, on both lists.
+    let health: std::collections::HashMap<String, Value> =
+        st.pool.model_health().into_iter().collect();
+    let swaps = crate::swap::recent_counts(&st.data_dir, 24.0);
+    for key in ["data", "models"] {
+        let Some(Value::Array(list)) = data.get_mut(key) else {
+            continue;
+        };
+        for model in list.iter_mut() {
+            let Some(obj) = model.as_object_mut() else {
+                continue;
+            };
+            let Some(id) = obj.get("id").and_then(Value::as_str).map(str::to_string) else {
+                continue;
+            };
+            if let Some(h) = health.get(&id) {
+                obj.insert("health".into(), h.clone());
+            }
+            if let Some(n) = swaps.get(&id) {
+                obj.insert("failovers_24h".into(), json!(n));
+            }
+        }
+    }
+
+    // The `openvidia` alias, first in both lists, so CLI pickers can select it.
+    let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "OpenVidia (dashboard auto-select)"});
+    for key in ["models", "data"] {
+        if let Some(Value::Array(list)) = data.get_mut(key) {
+            list.insert(0, alias.clone());
+        }
     }
     json_response(200, Value::Object(data))
 }
@@ -375,6 +432,7 @@ async fn catch_all(
             raw_body,
             headers: &parts.headers,
             strict_model: strict,
+            provider_fallback: true,
         },
     )
     .await;

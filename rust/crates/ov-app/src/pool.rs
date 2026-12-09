@@ -59,6 +59,9 @@ struct ModelState {
     opened_at: Option<Instant>,
     requests: u64,
     success: u64,
+    gateway_timeouts: u64,
+    rate_limited: u64,
+    too_slow: u64,
     ttfts: VecDeque<f64>,
 }
 
@@ -261,6 +264,60 @@ impl NativePool {
         out.sort();
         out
     }
+
+    /// `ModelHealth.as_dict()` for every model that served or failed a request.
+    /// Reading it also auto-resets a circuit whose 120 s window has passed, as the
+    /// Python property does.
+    pub fn model_health(&self) -> Vec<(String, serde_json::Value)> {
+        let mut g = self.g();
+        let mut out = Vec::with_capacity(g.models.len());
+        for (model, s) in g.models.iter_mut() {
+            if s.failures >= CIRCUIT_OPEN_AFTER {
+                let expired = s
+                    .opened_at
+                    .is_none_or(|t| t.elapsed() > CIRCUIT_RESET_AFTER);
+                if expired {
+                    s.failures = 0;
+                    s.opened_at = None;
+                }
+            }
+            let circuit_open = s.failures >= CIRCUIT_OPEN_AFTER;
+            let mut sorted: Vec<f64> = s.ttfts.iter().copied().collect();
+            sorted.sort_by(|a, b| a.total_cmp(b));
+            let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
+            let rate = if s.requests == 0 {
+                0.0
+            } else {
+                1.0 - (s.success as f64 / s.requests as f64)
+            };
+            out.push((
+                model.clone(),
+                serde_json::json!({
+                    "requests": s.requests,
+                    "success": s.success,
+                    "gateway_timeouts": s.gateway_timeouts,
+                    "rate_limited": s.rate_limited,
+                    "too_slow": s.too_slow,
+                    "median_ttft": round_to(median, 1),
+                    "failure_rate": round_to(rate, 2),
+                    "circuit_open": circuit_open,
+                    "consecutive_failures": s.failures,
+                }),
+            ));
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+}
+
+/// `round(value, decimals)` as JSON clients see it; Rust's decimal formatting
+/// rounds ties to even like Python's `round`, without a float multiply.
+fn round_to(value: f64, decimals: usize) -> f64 {
+    let text = match decimals {
+        1 => format!("{value:.1}"),
+        _ => format!("{value:.2}"),
+    };
+    text.parse().unwrap_or(value)
 }
 
 fn rpm_ok(s: &KeyState, now: Instant) -> bool {
@@ -387,6 +444,13 @@ impl KeyPool for NativePool {
         m.failures += 1;
         if m.failures == CIRCUIT_OPEN_AFTER {
             m.opened_at = Some(Instant::now());
+        }
+        if r.too_slow {
+            m.too_slow += 1;
+        } else if matches!(r.status, 502..=504) {
+            m.gateway_timeouts += 1;
+        } else if r.status == 429 {
+            m.rate_limited += 1;
         }
     }
 

@@ -118,6 +118,37 @@ fn lossy(body: &[u8]) -> String {
     String::from_utf8_lossy(body).chars().take(500).collect()
 }
 
+/// Releases a send's in-flight claim on every exit, including cancellation of the
+/// whole phase when the client leaves mid-request. The successful path disarms it
+/// and transfers the claim to the caller (`forward::Claim`).
+struct InFlight<'a, P: KeyPool> {
+    pool: &'a P,
+    key: String,
+    armed: bool,
+}
+
+impl<'a, P: KeyPool> InFlight<'a, P> {
+    fn new(pool: &'a P, key: &str) -> Self {
+        Self {
+            pool,
+            key: key.to_string(),
+            armed: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl<P: KeyPool> Drop for InFlight<'_, P> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.pool.end_in_flight(&self.key);
+        }
+    }
+}
+
 pub async fn rotation_phase<P: KeyPool, S: Sender>(
     pool: &P,
     sender: &S,
@@ -163,6 +194,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             attempts += 1;
             pool.record_request(&key);
             pool.begin_in_flight(&key);
+            let mut claim = InFlight::new(pool, &key);
             let t0 = Instant::now();
             let timeout = match cfg.probe_timeout {
                 Some(p) if attempts == 1 => p,
@@ -181,6 +213,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                         },
                     );
                     pool.record_key_model_result(&key, model, true, Some(ttft));
+                    claim.disarm();
                     return PhaseResult {
                         resp: Some((resp, key, idx)),
                         outcome,
@@ -199,7 +232,6 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                         },
                     );
                     pool.record_key_model_result(&key, model, false, None);
-                    pool.end_in_flight(&key);
                     outcome = Outcome {
                         status: Some(504),
                         body: "model produced no first byte".into(),
@@ -212,7 +244,6 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     pool.log(&format!(
                         "  {log_tag}: key[{idx}] {msg} (network — not a key fault)"
                     ));
-                    pool.end_in_flight(&key);
                     if network_errors >= MAX_NETWORK_ERRORS {
                         pool.log(&format!(
                             "  {log_tag}: {network_errors} consecutive network errors — network appears down, stopping rotation"
@@ -234,7 +265,6 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 SendResult::Other(msg) => {
                     pool.log(&format!("  {log_tag}: key[{idx}] {msg} (rotating)"));
-                    pool.end_in_flight(&key);
                     pool.mark_key_failed(&key, None, None, None);
                     outcome = Outcome {
                         status: None,
@@ -247,10 +277,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     status,
                     body,
                     retry_after,
-                } => {
-                    pool.end_in_flight(&key);
-                    (status, body, retry_after)
-                }
+                } => (status, body, retry_after),
             };
             pool.log(&format!("  {log_tag}: key[{idx}] HTTP {status}"));
             let mut class = classify(status, Some(&body_bytes));
@@ -307,7 +334,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                                 },
                             );
                             pool.record_key_model_result(&key, model, true, Some(ttft));
-                            pool.begin_in_flight(&key);
+                            claim.disarm();
                             return PhaseResult {
                                 resp: Some((resp, key, idx)),
                                 outcome,

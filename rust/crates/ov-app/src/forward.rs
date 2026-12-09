@@ -53,6 +53,8 @@ pub struct AppState {
     pub vision: Mutex<HashSet<String>>,
     /// Models admitted by probes (`ov-probe`); empty until a cycle has run.
     pub live: Mutex<ov_probe::live::LiveCatalog>,
+    /// Optional Build metadata, one shared one-hour cache (`build-catalog.json`).
+    pub catalog: Arc<crate::catalog::BuildCatalog>,
     /// One tool check at a time (`/api/validate-model`).
     pub probe_lock: tokio::sync::Mutex<()>,
     /// Summarising compaction: rolling cache and background jobs.
@@ -128,6 +130,9 @@ pub struct Request<'a> {
     pub raw_body: Option<Bytes>,
     pub headers: &'a AxumHeaders,
     pub strict_model: bool,
+    /// Only the catch-all chat route tries the opt-in provider fallback; the
+    /// protocol shims never do (`responses_shim.py`, `anthropic_shim.py`).
+    pub provider_fallback: bool,
 }
 
 /// Port of `_upstream_error_message` / `_failure_message`.
@@ -164,13 +169,14 @@ pub fn circuit_message(model: &str, retry_after: u64, reason: &str) -> String {
     format!("{model} is down (circuit open), {reason}; retry in {retry_after} seconds")
 }
 
-fn phase_config(st: &AppState, probe: bool) -> PhaseConfig {
+fn phase_config(model: &str, probe: bool) -> PhaseConfig {
+    let profile = crate::model_profiles::get(Some(model));
     PhaseConfig {
         max_attempts: MAX_ROTATE_ATTEMPTS,
-        read_timeout: st.up.first_byte,
+        read_timeout: profile.read_timeout,
         probe_timeout: probe.then_some(MODEL_PROBE_TIMEOUT),
-        max_529_retries: 2,
-        backoff_529: Duration::from_secs(2),
+        max_529_retries: profile.max_529_retries,
+        backoff_529: profile.backoff_529,
     }
 }
 
@@ -192,18 +198,31 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             .and_then(|p| p.get("stream"))
             .and_then(Value::as_bool)
             == Some(true);
+    // `_rotation_phase` normalizes every JSON payload with the profile of the model
+    // the client named, then re-serializes it (`responses_shim.py:259-267`). The
+    // handler's own payload stays untouched, as in Python: provider fallback and
+    // dashboard switches read it later.
+    let profile = crate::model_profiles::get(Some(&model));
     let mut body = match (&req.raw_body, &req.payload) {
-        (Some(b), _) => Some(b.clone()),
-        (None, Some(p)) => Some(Bytes::from(
-            serde_json::to_vec(p).map_err(|_| Failure::new(400, "invalid payload"))?,
-        )),
+        (_, Some(p)) if p.is_object() => {
+            let mut normalized = p.clone();
+            crate::model_profiles::normalize_payload(&profile, &mut normalized);
+            Some(Bytes::from(
+                serde_json::to_vec(&normalized)
+                    .map_err(|_| Failure::new(400, "invalid payload"))?,
+            ))
+        }
+        (Some(raw), _) => Some(raw.clone()),
         _ => None,
     };
 
     let mut candidates = st.pool.candidates(&model);
     if candidates.is_empty() {
         st.log("✗ No valid keys available");
-        if is_chat && let Some(f) = provider_fallback(st, &req, &model).await {
+        if req.provider_fallback
+            && is_chat
+            && let Some(f) = provider_fallback(st, &req, &model).await
+        {
             return Ok(f);
         }
         return Err(Failure::new(503, "no valid keys available"));
@@ -239,7 +258,10 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             }
         }
         if !refused.is_empty() {
-            if is_chat && let Some(f) = provider_fallback(st, &req, &model).await {
+            if req.provider_fallback
+                && is_chat
+                && let Some(f) = provider_fallback(st, &req, &model).await
+            {
                 return Ok(f);
             }
             return Err(Failure {
@@ -380,7 +402,10 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             retry_after: None,
         });
     }
-    if is_chat && let Some(f) = provider_fallback(st, &req, &model).await {
+    if req.provider_fallback
+        && is_chat
+        && let Some(f) = provider_fallback(st, &req, &model).await
+    {
         return Ok(f);
     }
     if outcome.class == Some(FailureClassTag::QueueTimeout) {
@@ -425,7 +450,14 @@ fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<By
     payload["model"] = json!(target);
     model_options::apply(&st.config_dir, payload);
     req.raw_body = None;
-    serde_json::to_vec(payload).ok().map(Bytes::from)
+    // The next rotation call normalizes with the new model's profile; the stored
+    // payload stays as the handler wrote it, as in Python.
+    let mut outbound = payload.clone();
+    crate::model_profiles::normalize_payload(
+        &crate::model_profiles::get(Some(target)),
+        &mut outbound,
+    );
+    serde_json::to_vec(&outbound).ok().map(Bytes::from)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -454,7 +486,7 @@ async fn rotate_once(
         &sender,
         model,
         eligible,
-        &phase_config(st, true),
+        &phase_config(model, true),
         "catch-all",
     )
     .await

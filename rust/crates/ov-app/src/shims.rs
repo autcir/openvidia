@@ -18,7 +18,7 @@ use bytes::Bytes;
 use futures_util::stream;
 use ov_protocol::anthropic as anth;
 use ov_protocol::responses as resp;
-use ov_protocol::sse::{FrameSplitter, KEEPALIVE_INTERVAL, keepalive_until};
+use ov_protocol::sse::{FrameSplitter, keepalive_until};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -285,6 +285,7 @@ pub async fn messages_handler(
         }
         let (tx, rx) = mpsc::channel::<Bytes>(32);
         let st2 = st.clone();
+        let keepalive = crate::model_profiles::get(Some(&model)).keepalive_interval;
         tokio::spawn(async move {
             let msg_id = new_id("msg_");
             if tx
@@ -303,9 +304,10 @@ pub async fn messages_handler(
                     raw_body: None,
                     headers: &headers,
                     strict_model: strict,
+                    provider_fallback: false,
                 },
             );
-            let Some(res) = keepalive_until(fut, KEEPALIVE_INTERVAL, &tx).await else {
+            let Some(res) = keepalive_until(fut, keepalive, &tx).await else {
                 return;
             };
             let fwd = match res {
@@ -341,6 +343,7 @@ pub async fn messages_handler(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
+            provider_fallback: false,
         },
     )
     .await;
@@ -410,6 +413,7 @@ pub async fn responses_handler(
         let (tx, rx) = mpsc::channel::<Bytes>(32);
         let st2 = st.clone();
         let served_model = model.clone();
+        let keepalive = crate::model_profiles::get(Some(&model)).keepalive_interval;
         tokio::spawn(async move {
             let mut gen_id = |p: &str| new_id(p);
             let mut tr = resp::StreamTranslator::new(&served_model, now_secs(), &mut gen_id);
@@ -425,9 +429,10 @@ pub async fn responses_handler(
                     raw_body: None,
                     headers: &headers,
                     strict_model: strict,
+                    provider_fallback: false,
                 },
             );
-            let Some(res) = keepalive_until(fut, KEEPALIVE_INTERVAL, &tx).await else {
+            let Some(res) = keepalive_until(fut, keepalive, &tx).await else {
                 return;
             };
             match res {
@@ -456,6 +461,7 @@ pub async fn responses_handler(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
+            provider_fallback: false,
         },
     )
     .await;
