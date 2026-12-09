@@ -1,7 +1,7 @@
 # OpenVidia Rust port: handoff
 
-Date: 2026-12-09. Branch: `lavoro/port-rust-puro`, based on `main` at `00da9d7`.
-Worktree: `/home/autcir/.local/share/opencode/worktree/358d34/port-rust-puro`.
+Date: 2026-12-09. Delivery branch: `main` (Rust only). The worktree is a
+detached checkout of `main` at the last release commit.
 Plan: `rust/MAP.md`. Decisions: `rust/DECISIONS.md` (ADR-001 … ADR-016).
 Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 
@@ -130,12 +130,14 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
 
 ## Open work, in order
 
-1. U0 app cases and replay. No Python runtime in this repository: reconstruct
-   cases from `tests/` and from sanitized client traces. Python is reference
-   source only (ADR-014). Dashboard routes and the three protocol streams already
-   replay; the CLI and the remaining HTTP edges are open. Replay the Rust binary
-   at 100% before calling any unit done.
-2. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
+The live queue is `docs/rust/LOOP-MIGLIORAMENTI-35.md`; its state file is
+`docs/rust/LOOP-STATO.md`. Items marked `blocked` need an owner decision, a new
+server tool or a production change and are not silently skipped.
+
+1. U0 app cases and replay: dashboard routes and the three protocol streams
+   replay; remaining HTTP edges are still open. Replay the Rust binary before
+   calling any unit done.
+2. `main` protection is applied.
 3. Cutover done on 2026-12-09: PR #30 merged into `main` by rebase; README
    describes the Rust binary as the install path, the browser dashboard, and the
    Python package as rollback for one release, sharing `~/.config/openvidia`.

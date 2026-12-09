@@ -8,6 +8,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const CAPACITY: usize = 500;
 
+/// `OPENVIDIA_LOG_FORMAT=json` selects one JSON object per line on stderr.
+/// The dashboard ring keeps the same shape either way.
+pub fn json_format(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.eq_ignore_ascii_case("json"))
+}
+
+/// One stderr line, redacted first. JSON carries the same fields as the ring
+/// event so a log collector does not need a second parser.
+pub fn stderr_line(msg: &str, timestamp: f64, json: bool) -> String {
+    let clean = redact(msg);
+    if !json {
+        return clean;
+    }
+    serde_json::json!({"ts": timestamp, "msg": clean}).to_string()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogEvent {
     pub id: u64,
@@ -148,6 +164,19 @@ mod tests {
             "GET /x?token=[REDACTED]&a=1"
         );
         assert_eq!(redact("task-nvapi plain sk-"), "task-nvapi plain sk-");
+    }
+
+    #[test]
+    fn json_lines_are_redacted_and_default_is_text() {
+        assert!(json_format(Some("JSON")));
+        assert!(!json_format(Some("text")));
+        assert!(!json_format(None));
+        let line = stderr_line("key nvapi-secret-1 failed", 12.5, true);
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["ts"], 12.5);
+        assert_eq!(v["msg"], "key [REDACTED] failed");
+        assert!(!line.contains("nvapi-secret-1"));
+        assert_eq!(stderr_line("plain", 1.0, false), "plain");
     }
 
     #[test]

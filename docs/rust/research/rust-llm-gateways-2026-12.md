@@ -12,7 +12,7 @@ Come leggere: solo ricerca web con estratti; **non ho letto il codice né provat
 | litellm-rs | porta di LiteLLM, soglie `failure_threshold`, recupero, successo | <https://docs.rs/crate/litellm-rs/0.6.0> | stessa famiglia di soglie |
 | Helicone AI Gateway | limiti GCRA per chiave con burst; rifiuta o spiana, non mette in coda | <https://docs.helicone.ai/ai-gateway/concepts/rate-limiting> | conferma che `governor`/GCRA non fa «finestra 60 s con tetto appreso» (già respinto nel piano) |
 | SMG (lightseekorg) | API OpenAI e Anthropic su motori di inferenza propri | <https://github.com/lightseekorg/smg> | non pertinente (inferenza propria) |
-| OmniRoute (TypeScript) | 22 strategie, tre strati di resilienza | già letto il 5/12, vedi `ANALISI-ABLATIVA-2026-12.md` §7.7 | già selezionato cosa prendere |
+| OmniRoute (TypeScript) | 22 strategie, tre strati di resilienza | già letto il 5/12, vedi `docs/archive/rust/ANALISI-ABLATIVA-2026-12.md` §7.7 | già selezionato cosa prendere |
 
 ## 2. Le cinque pratiche richieste, con quello che le fonti dicono davvero
 
