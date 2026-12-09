@@ -40,10 +40,10 @@ otherwise.
 | 22 | P2 | Add a model-health view to the dashboard. | Done: a Model health section shows requests, success, failure rate, median TTFT, timeout counters and circuit state, with empty and error states. A DOM test covers both. |
 | 23 | P2 | Show the served model after a failover in the dashboard. | Done: the model list already shows `N failovers 24h` plus the circuit badge from `/v1/models`; a DOM test now covers it. |
 | 24 | P2 | Give every dashboard section a loading, empty and error state. | Done: models, keys, activity, model health and the upstream badge each have loading, empty and error paths; the existing and new DOM tests exercise them. |
-| 25 | P2 | Remove the viewport zoom block. | The page allows browser zoom; the browser replay confirms no horizontal overflow and readable layout at 200 percent. |
-| 26 | P2 | Declare the dark-first theme and verify both themes. | The reason for dark-first is written down; toggle behavior, contrast and focus are checked in both themes. |
+| 25 | P2 | Remove the viewport zoom block. | Done: the viewport keeps only `width=device-width, initial-scale=1`; a DOM test rejects `user-scalable=no` and `maximum-scale`. The full 200% visual replay stays a manual release check. |
+| 26 | P2 | Declare the dark-first theme and verify both themes. | Done: dark stays the default because this is a developer utility panel; both themes ship, and a DOM test asserts the light palette and the reduced-motion rule. Focus contrast is covered by the manual release check. |
 | 27 | P2 | Add the browser dashboard replay to CI. | Blocked: the runner does not provide Obscura/headless Chrome as a documented prerequisite. The replay stays a manual release check. |
-| 28 | P2 | Add dependency vulnerability scanning. | Policies and fixes done locally: `rust/deny.toml`, `serde_json` 1.0.157 fixes RUSTSEC-2026-0649/0650/0659. CI is blocked until `cargo-deny` is installed on `soliso`; no new server tool without owner approval. |
+| 28 | P2 | Add dependency vulnerability scanning. | Blocked only for CI: the policy is `rust/deny.toml` and `serde_json` 1.0.157 fixes RUSTSEC-2026-0649/0650/0659 locally. `soliso` has no `cargo-deny`; installing a server tool needs owner approval. |
 | 29 | P2 | Add `cargo machete` to CI. | Done: the Rust CI job runs `cargo machete rust`; `soliso` already has it, and the workspace is clean. |
 | 30 | P2 | Mark historical Rust migration documents as archived. | Done: moved to `docs/archive/rust/` with a README banner; cross-references updated. |
 | 31 | P2 | Align `AGENTS.md`, `rust/MAP.md` and `rust/HANDOFF.md` with Rust-only `main`. | Done: branch, cutover and Python statements now describe `main` as Rust only; remaining gaps point to the live queue. |
