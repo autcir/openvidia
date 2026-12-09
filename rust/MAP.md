@@ -36,7 +36,7 @@ it. `done` means its gate and replay results are recorded here.
 
 | ID | Unit | Python source | Rust target | State | Proof |
 | --- | --- | --- | --- | --- | --- |
-| U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | in progress | dashboard route replay (8 cases), protocol streams (3), models/catalog (7), browser replay at two viewports; CLI app cases pending |
+| U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | in progress | dashboard route replay (8 cases), protocol streams (3), models/catalog (7), CLI cases (4), browser replay at two viewports; remaining HTTP edges open |
 | U1 | Pure config core | `config.py`, `safe_file.py` | `ov-config-core` | ported; app replay pending | 13 core tests; `ov-app::config` delegates; atomic writes, token, endpoints and harden shared |
 | U2 | Model profiles | `model_profiles.py`, `model_validation.py` | `ov-app::model_profiles`, `forward`, `ov-probe::validation` | ported; app replay pending | exact, namespace and keyword resolution with the shipped tables; payload normalization; per-profile read timeout, 529 budget/backoff and 15 s keepalive; unit tests |
 | U3 | Catalog | `catalog.py` | `ov-app::catalog`, `proxy` models route | ported; app replay pending | Next Flight parsing, detail default resolution, schema 2 one-hour cache, enrichment; 4 catalog route tests and 3 models route tests |

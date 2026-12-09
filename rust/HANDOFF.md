@@ -65,6 +65,9 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
   Anthropic tool stream with one `message_stop`, Responses stream with one
   `response.completed`.
 - Catalog and models replay: 4 catalog cases and 3 `/v1/models` cases.
+- CLI cases (`tests/cli_cases.rs`): help/version/unknown command/bad port,
+  `setup` template without touching any client config, `run` with a missing
+  binary (exit 127) and `foreground` on a busy port (exit 1).
 - `cargo machete`: no unused dependency.
 - Packaging: `packaging/rust/package.sh 2.3.0` produced
   `openvidia-rs-2.3.0-x86_64-unknown-linux-gnu.tar.gz` (2.9 MB) and a valid
