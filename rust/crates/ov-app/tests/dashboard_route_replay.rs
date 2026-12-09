@@ -170,6 +170,86 @@ async fn token_origin_and_host_are_enforced() {
 }
 
 #[tokio::test]
+async fn removed_and_guarded_edges_stay_closed() {
+    let e = env();
+    // test_security.py: POST /api/keys (full overwrite) is gone.
+    let (status, _) = Call::new(&e.built.router, "POST", "/api/keys")
+        .token(&e.token)
+        .body(r#"{"keys":["attacker-key"]}"#)
+        .send()
+        .await;
+    assert_eq!(status, 405);
+    let keys = std::fs::read_to_string(e.built.state.config_dir.join("keys.json")).unwrap();
+    assert!(!keys.contains("attacker-key"));
+
+    // The dashboard origin and origin-less clients (curl, CLIs) are allowed.
+    assert_eq!(
+        get(&e, "/api/keys")
+            .origin("http://localhost:1919")
+            .send()
+            .await
+            .0,
+        200
+    );
+    assert_eq!(get(&e, "/api/keys").send().await.0, 200);
+
+    // Destructive routes reject a foreign origin before doing anything.
+    for path in [
+        "/api/keys/remove",
+        "/api/keys/add",
+        "/api/keys/reveal",
+        "/api/restart",
+    ] {
+        let (status, _) = post(&e, path, r#"{"index":0}"#)
+            .origin("https://evil.example")
+            .send()
+            .await;
+        assert_eq!(status, 403, "{path}");
+    }
+
+    // Lifecycle and ops routes need the token even with a localhost host.
+    for path in ["/api/stop", "/api/start", "/api/restart"] {
+        let (status, _) = Call::new(&e.built.router, "POST", path)
+            .host("localhost:1919")
+            .send()
+            .await;
+        assert_eq!(status, 401, "{path}");
+    }
+    for path in ["/ops/keys", "/ops/health"] {
+        let (status, _) = Call::new(&e.built.router, "GET", path)
+            .host("localhost:1919")
+            .send()
+            .await;
+        assert_eq!(status, 401, "{path}");
+        assert_eq!(get(&e, path).send().await.0, 200, "{path}");
+    }
+
+    // CORS never answers the wildcard, even for the dashboard's own origin.
+    let resp = e
+        .built
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/keys")
+                .header("host", "localhost:1919")
+                .header("x-openvidia-token", &e.token)
+                .header("origin", "http://localhost:1919")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_ne!(
+        resp.headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("*")
+    );
+}
+
+#[tokio::test]
 async fn static_assets_are_served_with_their_types() {
     let e = env();
     for (uri, kind) in [

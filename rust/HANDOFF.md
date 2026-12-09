@@ -58,9 +58,11 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
 - `cargo test --workspace --locked --offline`: 269 tests, all green after U2,
   U3 and the route replay. `ov-app` has 99 unit tests plus 27 integration tests.
-- Dashboard route replay (`tests/dashboard_route_replay.rs`): 8 cases covering
+- Dashboard route replay (`tests/dashboard_route_replay.rs`): 9 cases covering
   token/origin/host, masked keys and reveal, model/presets, thinking/effort/
-  fallback, health/lifecycle, probe guard and the log stream.
+  fallback, health/lifecycle, probe guard and the log stream, plus the removed
+  overwrite route, destructive-route origin guard, lifecycle/ops token gate and
+  the CORS wildcard refusal.
 - Protocol stream replay (`tests/protocol_streams.rs`): chat order and `[DONE]`,
   Anthropic tool stream with one `message_stop`, Responses stream with one
   `response.completed`.
