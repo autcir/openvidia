@@ -44,6 +44,13 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
   the release binary: no Python.
 - Release binary: 5.8 MB, `--help` in 2-4 ms, `/health` in 16 ms, 8.7 MB RSS
   idle, Ctrl-C closes the listener.
+- Live NVIDIA smoke with one real key and `nvidia/nemotron-3.5-bolt-e4b`:
+  chat 200 `ok`; SSE 200, TTFT 0.156 s, `[DONE]`; `/v1/responses` 200 `ok`;
+  `/v1/messages` 200 `ok`. With a warm connection the proxy added about 5-20 ms
+  to a 2-token reply. No model speed increase, as expected: inference is remote.
+- Catalog defect seen live: `google/gemma-3-4b-it` and
+  `thinkingmachines/inkling-2-mini` are listed but return 404; minimax and glm
+  did not answer within 30 s.
 - Isolated `setup` twice with fixture files: byte-identical output, two backups
   total (one per edited file), modes 0644/0644/0600, comments preserved.
 - `run echo hello`: warned that nothing served the port, set the three OpenAI

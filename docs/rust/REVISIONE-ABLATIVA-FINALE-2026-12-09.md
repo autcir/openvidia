@@ -12,11 +12,11 @@ replay dei client, non ancora per il taglio.
 
 ## Metodo e limiti
 
-Ho letto il codice, misurato il binario release, eseguito il gate completo e
-provato il servizio in una home isolata. Non ho eseguito Python, non ho fatto
-chiamate vive a NVIDIA e non ho un banco di throughput. I numeri valgono su
-questo PC. Il confronto testa a testa con Python non c'è, perché il mandato
-vieta di eseguirlo.
+Ho letto il codice, misurato il binario release, eseguito il gate completo,
+provato il servizio in una home isolata e fatto una prova viva breve con una
+chiave reale e modelli NVIDIA economici. Non ho eseguito Python e non ho un
+banco di throughput. I numeri valgono su questo PC. Il confronto testa a testa
+con Python non c'è, perché il mandato vieta di eseguirlo.
 
 ## Cosa è stato tolto
 
@@ -72,6 +72,48 @@ Scelte deliberate:
 - Niente `target-cpu=native`. Il binario deve girare anche su un'altra macchina.
 - Niente `opt-level` esplicito: il default release è già 3.
 
+## Prova viva NVIDIA (9 dicembre)
+
+Binario release in una home isolata, porta 1972, una chiave reale, endpoint
+NVIDIA vero. Nessuna chiave stampata. Il modello di prova è
+`nvidia/nemotron-3.5-bolt-e4b`, instruct e senza pensiero.
+
+| Prova | Esito | Dettaglio |
+| --- | --- | --- |
+| Chat non in flusso | 200 | contenuto `ok`, 2 token di uscita |
+| Streaming SSE | 200 | TTFT 0,156 s, totale 0,156 s, 4 righe `data:`, `[DONE]` presente, contenuto `ok` |
+| Codex `/v1/responses` | 200 | testo `ok`, 2 token di uscita |
+| Claude `/v1/messages` | 200 | testo `ok`, 2 token di uscita |
+| Modello di ragionamento `nemotron-3.5-lightning` | 200 | 32 token spesi nel pensiero, contenuto finale vuoto per il tetto basso, non un errore del proxy |
+
+### Velocità: modello contro proxy
+
+Tre chiamate nella stessa connessione, stesso modello, stesso prompt:
+
+| Giro | Diretto a NVIDIA | Attraverso il proxy |
+| ---: | ---: | ---: |
+| 1, apre la connessione | 0,338 s | 0,357 s |
+| 2 | 0,161 s | 0,166 s |
+| 3 | 0,146 s | 0,164 s |
+
+A regime il proxy aggiunge circa 5-20 ms per una risposta da 2 token. La
+differenza grossa vista nei primi giri (0,37 s contro 0,15 s) era il costo della
+connessione TLS nuova del curl diretto, non un guadagno del proxy. Con la
+connessione calda i due percorsi sono quasi uguali.
+
+Questa prova non dice che i modelli NVIDIA sono più veloci. La velocità del
+modello è di NVIDIA. Il proxy aggiunge un passaggio locale piccolo e può tenere
+calda la connessione, ma non cambia l'inferenza.
+
+### Difetti visti nel catalogo vivo
+
+- `google/gemma-3-4b-it` e `thinkingmachines/inkling-2-mini` sono elencati da
+  `/v1/models` ma hanno risposto 404.
+- `minimaxai/minimax-m3.1-flash` e `z-ai/glm-5.3-flash` non hanno risposto entro
+  30 s.
+- Questo conferma perché U3, catalogo e prove per modello, non è un dettaglio
+  del pannello: la lista dell'API non prova che un modello risponda.
+
 ## SOTA dicembre 2026
 
 - Edition 2024, MSRV 1.89, toolchain fissata.
@@ -96,7 +138,7 @@ Scelte deliberate:
 | U3, catalogo Build e Recent | `/v1/models` restituisce la lista viva con il filtro delle prove, senza date Build né ordinamento Recent | P1 |
 | U5, Redis e storico per chiave | Fuori scope per ADR-005. Il pool del prodotto copre cooldown, circuiti e tetti | P2 |
 | Pacchetto release, checksum, rollback | La unit systemd c'è, il tarball no | P1 |
-| Prova viva dei tre client | Dopo il replay, una prova breve per client con modello economico | P0 |
+| Prova viva dei tre programmi client | Le rotte chat, `responses` e `messages` rispondono 200; manca l'esecuzione di OpenCode, Codex CLI e Claude Code veri | P0 |
 | Protezione di `main` | Separata dal diff, prima della PR di taglio | P1 |
 
 ## Ordine prima del 26 dicembre
