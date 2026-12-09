@@ -157,8 +157,34 @@ fn open_browser(url: &str) {
     }
 }
 
+/// One process per configuration directory: two servers would race on
+/// `keys.json`, the validation cache and the failover log. The lock is
+/// advisory and released when the process exits.
+fn acquire_instance_lock(dir: &Path) -> Result<std::fs::File, String> {
+    use std::fs::TryLockError;
+
+    config::ensure_private_dir(dir);
+    let path = dir.join("proxy.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(&path)
+        .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(format!(
+            "another openvidia-rs already uses {}; stop it before starting this one",
+            dir.display()
+        )),
+        Err(TryLockError::Error(e)) => Err(format!("cannot lock {}: {e}", path.display())),
+    }
+}
+
 async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
     let dir = config::config_dir();
+    let _instance = acquire_instance_lock(&dir)?;
     let repaired = ov_config_core::harden_config_permissions(&dir);
     if !repaired.is_empty() {
         eprintln!(

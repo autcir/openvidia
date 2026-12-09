@@ -318,8 +318,11 @@ pub async fn fetch_api_ids(st: &Arc<AppState>) -> Option<Vec<String>> {
 }
 
 /// One live-catalog cycle over the current API list. Returns how many models were probed.
-pub async fn live_cycle(st: &Arc<AppState>) -> Option<usize> {
-    let ids = fetch_api_ids(st).await?;
+pub async fn live_cycle(st: &Arc<AppState>, max_models: usize) -> Option<usize> {
+    let mut ids = fetch_api_ids(st).await?;
+    if max_models > 0 {
+        ids.truncate(max_models);
+    }
     let t = AppTransport {
         st: st.clone(),
         timeout: PROBE_CALL_TIMEOUT,
@@ -360,6 +363,59 @@ pub fn live_catalog_enabled(value: Option<&str>) -> bool {
     value == Some("1")
 }
 
+/// Live-cycle policy. Defaults match the shipped opt-in: first run after 60 s,
+/// then daily, all API models.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LiveCatalogSettings {
+    pub initial: Duration,
+    pub every: Duration,
+    /// Zero means every API model.
+    pub max_models: usize,
+}
+
+impl Default for LiveCatalogSettings {
+    fn default() -> Self {
+        Self {
+            initial: Duration::from_secs(60),
+            every: Duration::from_secs(24 * 3600),
+            max_models: 0,
+        }
+    }
+}
+
+fn positive_secs(value: Option<&str>) -> Option<Duration> {
+    value
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(Duration::from_secs_f64)
+}
+
+/// `OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` and
+/// `OPENVIDIA_LIVE_CATALOG_MAX_MODELS`; invalid values keep the defaults.
+pub fn live_catalog_settings(
+    interval_hours: Option<&str>,
+    max_models: Option<&str>,
+) -> LiveCatalogSettings {
+    let mut out = LiveCatalogSettings::default();
+    if let Some(d) = positive_secs(interval_hours) {
+        out.every = d * 3600;
+    }
+    if let Some(n) = max_models
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0)
+    {
+        out.max_models = n;
+    }
+    out
+}
+
+/// `true` while at least one key can still serve; the live cycle never competes
+/// with a fully saturated or cooling pool.
+pub fn live_cycle_has_headroom(st: &AppState) -> bool {
+    let (live, total) = st.pool.count_live();
+    total == 0 || live > 0
+}
+
 /// One delayed cycle, then one every `every`. Generic so paused-time tests
 /// can prove the schedule without touching the network.
 async fn periodic<F, Fut>(initial: Duration, every: Duration, mut tick: F)
@@ -377,22 +433,29 @@ where
 /// Opt-in (`OPENVIDIA_LIVE_CATALOG=1`): a cycle shortly after start and then every 24 hours.
 /// It spends upstream requests, so it never starts by itself.
 pub fn spawn_live_catalog(st: Arc<AppState>) {
-    let enabled = std::env::var("OPENVIDIA_LIVE_CATALOG").ok();
-    if !live_catalog_enabled(enabled.as_deref()) {
+    if !live_catalog_enabled(std::env::var("OPENVIDIA_LIVE_CATALOG").ok().as_deref()) {
         return;
     }
-    tokio::spawn(periodic(
-        Duration::from_secs(60),
-        Duration::from_secs(24 * 3600),
-        move || {
-            let st = st.clone();
-            async move {
-                if live_cycle(&st).await.is_none() {
-                    st.log("live catalog: could not list the API models; will retry next cycle");
-                }
+    let settings = live_catalog_settings(
+        std::env::var("OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS")
+            .ok()
+            .as_deref(),
+        std::env::var("OPENVIDIA_LIVE_CATALOG_MAX_MODELS")
+            .ok()
+            .as_deref(),
+    );
+    tokio::spawn(periodic(settings.initial, settings.every, move || {
+        let st = st.clone();
+        async move {
+            if !live_cycle_has_headroom(&st) {
+                st.log("live catalog: pool saturated, cycle skipped");
+                return;
             }
-        },
-    ));
+            if live_cycle(&st, settings.max_models).await.is_none() {
+                st.log("live catalog: could not list the API models; will retry next cycle");
+            }
+        }
+    }));
 }
 
 #[cfg(test)]
@@ -410,6 +473,39 @@ mod tests {
         for value in [None, Some(""), Some("0"), Some("true"), Some("on")] {
             assert!(!live_catalog_enabled(value), "{value:?}");
         }
+    }
+
+    #[test]
+    fn live_catalog_settings_keep_defaults_on_invalid_values() {
+        assert_eq!(
+            live_catalog_settings(None, None),
+            LiveCatalogSettings::default()
+        );
+        let s = live_catalog_settings(Some("6"), Some("5"));
+        assert_eq!(s.every, Duration::from_secs(6 * 3600));
+        assert_eq!(s.max_models, 5);
+        for bad in [Some("0"), Some("-3"), Some("NaN"), Some("x")] {
+            assert_eq!(
+                live_catalog_settings(bad, bad),
+                LiveCatalogSettings::default(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_saturated_pool_skips_the_live_cycle() {
+        use ov_rotation::engine::KeyPool;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("keys.json"), r#"["nvapi-test-key-1"]"#).unwrap();
+        let built = crate::app::build(dir.path(), 1919, false).unwrap();
+        assert!(live_cycle_has_headroom(&built.state));
+        built
+            .state
+            .pool
+            .mark_key_failed("nvapi-test-key-1", Some(429), None, Some("60"));
+        assert!(!live_cycle_has_headroom(&built.state));
     }
 
     #[tokio::test(start_paused = true)]

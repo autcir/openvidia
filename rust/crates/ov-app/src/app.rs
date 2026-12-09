@@ -113,6 +113,10 @@ pub fn build_with_catalog(
         compactor: crate::compact::Compactor::default(),
         restart_requested: AtomicBool::new(false),
         owner_present: AtomicBool::new(false),
+        max_in_flight: crate::forward::max_in_flight(
+            std::env::var("OPENVIDIA_MAX_IN_FLIGHT").ok().as_deref(),
+        ),
+        in_flight: Arc::new(AtomicU64::new(0)),
     });
     let token_path = config::control_token_path(dir);
     let guard = Guard::new(&token, port, &token_path.display().to_string());
