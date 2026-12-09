@@ -852,6 +852,57 @@ context_window = 202752` },
   container.appendChild(wrap)
 }
 
+/* ── Model health ───────────────────────────── */
+function renderHealth(list) {
+  const box = $('healthList')
+  if (!box) return
+  box.innerHTML = ''
+  const models = allModels
+    .filter(m => m.health && (m.health.requests > 0 || m.health.circuit_open))
+    .sort((a, b) => Number(b.health.circuit_open) - Number(a.health.circuit_open) || String(a.id).localeCompare(String(b.id)))
+  $('healthCount').textContent = String(models.length)
+  $('healthStatus').className = 'catalog-status'
+  if (!models.length) {
+    $('healthStatus').textContent = 'No model traffic yet. Health appears after a real request.'
+    box.innerHTML = '<div class="browser-empty">No model traffic yet.</div>'
+    return
+  }
+  $('healthStatus').textContent = `${models.length} model(s) with traffic.`
+  for (const m of models) {
+    const h = m.health
+    const item = document.createElement('div'); item.className = 'browser-item'
+    const info = document.createElement('div'); info.className = 'browser-info'
+    const nm = document.createElement('span'); nm.className = 'browser-name'; nm.textContent = m.id
+    info.appendChild(nm)
+    const detail = document.createElement('span'); detail.className = 'browser-date'
+    const ttft = Number.isFinite(h.median_ttft) ? ` · median TTFT ${h.median_ttft}s` : ''
+    detail.textContent = `${h.requests} req · ${h.success} ok · ${Math.round((h.failure_rate || 0) * 100)}% fail${ttft}`
+    detail.title = `gateway timeouts ${h.gateway_timeouts || 0}; rate limits ${h.rate_limited || 0}; too slow ${h.too_slow || 0}`
+    info.appendChild(detail)
+    if (h.circuit_open) {
+      const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'circuit open'
+      info.appendChild(badge)
+    } else if (h.consecutive_failures > 0) {
+      const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'failing'
+      info.appendChild(badge)
+    }
+    item.appendChild(info)
+    box.appendChild(item)
+  }
+}
+
+async function pollHealth() {
+  try {
+    const rows = await api('GET', '/api/model-health')
+    const map = rows && typeof rows === 'object' ? rows : {}
+    allModels = allModels.map(m => ({ ...m, health: map[m.id] || m.health || null }))
+    renderHealth(rows)
+  } catch (e) {
+    const st = $('healthStatus')
+    if (st) { st.className = 'catalog-status warn'; st.textContent = `Health unavailable: ${e.message}` }
+  }
+}
+
 /* ── Init ───────────────────────────────────── */
 ;(async () => {
   try {
@@ -868,5 +919,7 @@ context_window = 202752` },
   await updateRunningState()
   renderCliTabs()
   renderUsage()
+  await pollHealth()
   setInterval(pollKeyStats, 2000)
+  setInterval(pollHealth, 5000)
 })()

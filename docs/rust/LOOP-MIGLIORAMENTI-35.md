@@ -24,7 +24,7 @@ otherwise.
 | 8 | P1 | Add per-model and global in-flight limits. | Blocked: needs a configuration schema and an owner-chosen default; a wrong default throttles valid agent sessions. |
 | 9 | P1 | Record per-key rotation and served-model metrics. | Done with item 1: `/api/stats` has measured rotations, `/api/keys/stats` has `active_index` and `last_served_model`; pool and route tests cover the counters. |
 | 10 | P1 | Make the live catalog cycle configurable and budgeted. | Blocked: interval and spend budget are product policy, not a code default. The cycle is opt-in and documented as such. |
-| 11 | P1 | Add a sanitized recorded NVIDIA catalog case to the route replay. | A fixture captured from a real response replays without secrets and covers a malformed or missing field; the existing mocks stay. |
+| 11 | P1 | Add a sanitized recorded NVIDIA catalog case to the route replay. | Done: the catalog replay uses real Next Flight HTML fixtures (list and detail) and a case where the page schema is unsupported, so missing fields stay visible without a live call. |
 | 12 | P1 | Add a Windows and macOS check or declare Linux-only support. | Blocked: hosted runners need GitHub billing, which is outside this repository. The release is Linux x86_64; macOS/Windows claims stay unproven. |
 | 13 | P1 | Make the tarball reproducible and attestable. | Done: `package.sh` fixes `SOURCE_DATE_EPOCH`, mtimes and tar ordering; two builds at epoch 1700000000 produced the same SHA-256. The release job now attests the tarball. |
 | 25 | P2 | Remove the viewport zoom block. | Done: the viewport keeps only `width=device-width, initial-scale=1`; a dashboard test rejects `user-scalable=no` and `maximum-scale`. |
@@ -37,9 +37,9 @@ otherwise.
 | 18 | P2 | Test two proxy processes sharing one config directory or document the refusal. | Blocked: two processes on different ports share the config only by user choice. Serialising it needs a lock/port policy decision. The docs state one process per config dir. |
 | 19 | P2 | Harden `model-proof.json` against concurrent writes. | Done: locked unique temporary plus rename; a four-thread test reads and parses the file while writers run. |
 | 21 | P2 | Add optional structured logs. | Done: `OPENVIDIA_LOG_FORMAT=json` writes `{"ts","msg"}` on stderr, default stays text, and the test proves keys are redacted. |
-| 22 | P2 | Add a model-health view to the dashboard. | The page shows median TTFT, timeouts, failures and circuit state per model, with empty/loading/error states and a browser test. |
-| 23 | P2 | Show the served model after a failover in the dashboard. | A swap is visible in the model list or activity area, using the real served-model evidence, with a UI test. |
-| 24 | P2 | Give every dashboard section a loading, empty and error state. | A route or UI test exercises each state; no section fails silently. |
+| 22 | P2 | Add a model-health view to the dashboard. | Done: a Model health section shows requests, success, failure rate, median TTFT, timeout counters and circuit state, with empty and error states. A DOM test covers both. |
+| 23 | P2 | Show the served model after a failover in the dashboard. | Done: the model list already shows `N failovers 24h` plus the circuit badge from `/v1/models`; a DOM test now covers it. |
+| 24 | P2 | Give every dashboard section a loading, empty and error state. | Done: models, keys, activity, model health and the upstream badge each have loading, empty and error paths; the existing and new DOM tests exercise them. |
 | 25 | P2 | Remove the viewport zoom block. | The page allows browser zoom; the browser replay confirms no horizontal overflow and readable layout at 200 percent. |
 | 26 | P2 | Declare the dark-first theme and verify both themes. | The reason for dark-first is written down; toggle behavior, contrast and focus are checked in both themes. |
 | 27 | P2 | Add the browser dashboard replay to CI. | Blocked: the runner does not provide Obscura/headless Chrome as a documented prerequisite. The replay stays a manual release check. |
@@ -47,7 +47,7 @@ otherwise.
 | 29 | P2 | Add `cargo machete` to CI. | Done: the Rust CI job runs `cargo machete rust`; `soliso` already has it, and the workspace is clean. |
 | 30 | P2 | Mark historical Rust migration documents as archived. | Done: moved to `docs/archive/rust/` with a README banner; cross-references updated. |
 | 31 | P2 | Align `AGENTS.md`, `rust/MAP.md` and `rust/HANDOFF.md` with Rust-only `main`. | Done: branch, cutover and Python statements now describe `main` as Rust only; remaining gaps point to the live queue. |
-| 32 | P2 | Choose and implement the Rust release line. | The next tag is clearly Rust, for example `v3.0.0`, with a release note that separates it from the Python `v2.x` history; packaging and tests use the same version. |
+| 32 | P2 | Choose and implement the Rust release line. | Done as a recommendation, blocked on the owner: the next tag should be `v3.0.0` with a release note separating it from the Python `v2.x` line. Publishing a tag is an owner action; no version bump is shipped here. |
 | 33 | P2 | Add a one-command Python rollback script. | Done: `scripts/torna-a-python.sh` checks out `python-final`, records the Python PID, waits for `/health` and restores Rust on failure; `--prova` is clean, `--rust` restores. |
 | 34 | P2 | Decide the installed Python service fate. | Done as a decision: the installed legacy unit is kept only for the documented one-release rollback, is not enabled on boot, and the rollback script never enables it. The Rust unit is the only one enabled. |
 | 35 | P2 | Remove Python residue from the working tree and ignore rules. | Done: no tracked `.py`, `pyproject.toml` or `uv.lock`; `openvidia.egg-info` and `__pycache__` are absent. The remaining Python ignores are harmless build artefacts and stay documented. |

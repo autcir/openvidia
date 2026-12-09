@@ -73,6 +73,41 @@ test('both themes are shipped and the dark default has a reason', () => {
   assert.match(css, /prefers-reduced-motion:\s*reduce/)
 })
 
+test('model health shows measured traffic and circuit state, with empty state', async () => {
+  const d = dashboard(async url => {
+    if (url === '/api/model-health') return reply({
+      'vendor/good': {requests: 10, success: 9, failure_rate: 0.1, median_ttft: 0.4, gateway_timeouts: 0, rate_limited: 1, too_slow: 0, circuit_open: false, consecutive_failures: 0},
+      'vendor/down': {requests: 4, success: 0, failure_rate: 1, median_ttft: 0, gateway_timeouts: 4, rate_limited: 0, too_slow: 0, circuit_open: true, consecutive_failures: 3}
+    })
+    return reply({})
+  })
+  d.run("allModels = [{id:'vendor/good'},{id:'vendor/down'}]")
+  await d.run('pollHealth()')
+  assert.equal(d.nodes.get('healthCount').textContent, '2')
+  const rows = d.nodes.get('healthList').children
+  assert.match(rows[0].children[0].children[1].textContent, /4 req/)
+  assert.match(rows[0].children[0].children[2].textContent, /circuit open/)
+  assert.match(rows[1].children[0].children[1].textContent, /median TTFT 0.4s/)
+
+  const empty = dashboard(async url => url === '/api/model-health' ? reply({}) : reply({}))
+  empty.run("allModels = [{id:'vendor/good'}]")
+  await empty.run('pollHealth()')
+  assert.equal(empty.nodes.get('healthCount').textContent, '0')
+  assert.match(empty.nodes.get('healthStatus').textContent, /No model traffic yet/)
+})
+
+test('a failed failover is visible in the model list', async () => {
+  const d = dashboard(async url => url === '/v1/models' ? reply({data: [
+    {id: 'vendor/down', failovers_24h: 3, health: {requests: 3, success: 0, failure_rate: 1, median_ttft: 0, circuit_open: true, consecutive_failures: 3}}
+  ]}) : reply({model: 'vendor/down'}))
+  d.run("modelFilter = 'all'")
+  await d.run('fetchModels()')
+  const item = d.nodes.get('modelList').children[0]
+  const texts = item.children.map(c => c.textContent)
+  assert.ok(texts.some(t => /3 failovers 24h/.test(t)), JSON.stringify(texts))
+  assert.ok(texts.some(t => /down/.test(t)), JSON.stringify(texts))
+})
+
 test('status reports the port actually bound', async () => {
   const d = dashboard(async url => url === '/api/status' ? reply({running:true,port:1974,keys:2,upstream:{status:'ok',latency_ms:42}}) : reply({}))
   await d.run('updateRunningState()')
