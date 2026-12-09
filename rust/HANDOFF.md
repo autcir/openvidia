@@ -47,6 +47,10 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
     releases the count on abort, proven by a paused-time test.
 14. Provider fallback hidden behind `Request.provider_fallback`; only the
     catch-all chat route sets it, matching the Python shims.
+15. Packaging: `packaging/rust/package.sh` builds the release tarball with the
+    binary, installer, systemd user unit, rollback note and license, plus its
+    SHA-256. `release.yml` builds the same tarball on a `v*` tag and attaches it
+    to the GitHub release. Workspace version is 2.3.0, the product version.
 
 ## Evidence (2026-12-09)
 
@@ -62,6 +66,13 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
   `response.completed`.
 - Catalog and models replay: 4 catalog cases and 3 `/v1/models` cases.
 - `cargo machete`: no unused dependency.
+- Packaging: `packaging/rust/package.sh 2.3.0` produced
+  `openvidia-rs-2.3.0-x86_64-unknown-linux-gnu.tar.gz` (2.9 MB) and a valid
+  SHA-256. The tarball holds the 5.9 MB binary (`--version` 2.3.0), installer,
+  unit, README, rollback note and license. `shellcheck` is clean and the release
+  YAML parses. Installed into an isolated `HOME` with `XDG_CONFIG_HOME`: health
+  200, ready 200, `/api/status` 401 without token and 200 with it, dashboard
+  200, listener closed on SIGTERM.
 - `cargo tree -p ov-app | grep pyo3`: empty. `Cargo.lock` has no PyO3. `ldd` on
   the release binary: no Python.
 - Release binary: 5.8 MB, `--help` in 2-4 ms, `/health` in 16 ms, 8.7 MB RSS
@@ -97,12 +108,10 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
    source only (ADR-014). Dashboard routes and the three protocol streams already
    replay; the CLI and the remaining HTTP edges are open. Replay the Rust binary
    at 100% before calling any unit done.
-2. Packaging: release tarball, checksum, rollback note; the systemd unit from
-   wave 8 is present. Add the Rust binary release workflow.
-3. Live one-shot smoke with OpenCode 2.4.6, Codex 0.174.0 and Claude Code
+2. Live one-shot smoke with OpenCode 2.4.6, Codex 0.174.0 and Claude Code
    2.1.339 in isolated configs.
-4. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
-5. At cutover: README desktop statements change (browser dashboard, no native
+3. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
+4. At cutover: README desktop statements change (browser dashboard, no native
    window or tray), and the Python package stays documented as rollback for one
    release, sharing `~/.config/openvidia` and the same key files.
 
