@@ -55,6 +55,8 @@ jobs:
     runs-on: [self-hosted, soliso, autcir, openvidia]
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,3 +80,9 @@ jobs:
           files: |
             rust/target/package/${{ steps.artifact.outputs.name }}
             rust/target/package/${{ steps.artifact.outputs.name }}.sha256
+
+      # Provenance binds the published bytes to this repository, commit and workflow.
+      - name: Attest the tarball provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: rust/target/package/${{ steps.artifact.outputs.name }}

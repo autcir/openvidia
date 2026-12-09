@@ -60,6 +60,19 @@ for (const [action, route, variable, before, after, response] of [
   }
 }
 
+test('the viewport allows browser zoom', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+  assert.doesNotMatch(html, /user-scalable=no|maximum-scale=1/)
+})
+
+test('both themes are shipped and the dark default has a reason', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')
+  assert.match(html, /data-theme="dark"/)
+  assert.match(css, /\[data-theme="light"\]/)
+  assert.match(css, /prefers-reduced-motion:\s*reduce/)
+})
+
 test('status reports the port actually bound', async () => {
   const d = dashboard(async url => url === '/api/status' ? reply({running:true,port:1974,keys:2,upstream:{status:'ok',latency_ms:42}}) : reply({}))
   await d.run('updateRunningState()')
