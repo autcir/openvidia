@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Dashboard metrics are measured instead of placeholder values: `/api/status` reports endpoint breaker health, `/api/stats` reports real rotations and the active key, and `/api/keys/stats` names the last served model per key.
 - `main` is now Rust only. The Python package, its tests, packaging, CI jobs and release path were removed; the last Python tree is archived on branch `python` and tag `python-final` (`e36ec6d`). The dashboard bundle and catalog fixtures now live under `rust/crates/ov-app`.
 - Fallback never moves a request to a weaker model. Models have a quality class (`small` < `fast` < `strong` < `frontier`, overridable with `model_classes`); the automatic target must be of the same class or higher, or come from an ordered per-model `fallback_to` list (default `moonshotai/kimi-k3.1-pro` -> `z-ai/glm-5.3-flash`). With no allowed target the proxy answers `503` with `Retry-After` and a clear message, on circuit-open, queue-deadline and failed rotation, for chat completions, Responses and Messages.
 - A gateway `503` no longer puts the key on cooldown, and a queue deadline (`queue max_wait_ms limit reached`) no longer counts against the model circuit. Equally loaded keys are ranked by their record on the requested model, and summaries wait after an upstream timeout (changes made on 4 December and first committed here).

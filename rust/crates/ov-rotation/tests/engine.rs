@@ -18,6 +18,8 @@ struct Pool {
     in_flight: Mutex<i64>,
     exhausted: Mutex<u32>,
     logs: Mutex<Vec<String>>,
+    rotations: Mutex<u32>,
+    last_key: Mutex<Option<String>>,
 }
 
 impl KeyPool for Pool {
@@ -33,7 +35,13 @@ impl KeyPool for Pool {
     fn is_key_on_cooldown(&self, k: &str) -> bool {
         self.failed.lock().unwrap().iter().any(|(f, _)| f == k)
     }
-    fn record_request(&self, _k: &str) {}
+    fn record_request(&self, k: &str) {
+        *self.last_key.lock().unwrap() = Some(k.to_string());
+    }
+    fn record_rotation(&self) {
+        *self.rotations.lock().unwrap() += 1;
+        *self.last_key.lock().unwrap() = None;
+    }
     fn begin_in_flight(&self, _k: &str) {
         *self.in_flight.lock().unwrap() += 1;
     }
@@ -121,6 +129,16 @@ async fn auth_failure_marks_the_key_and_rotates() {
     assert_eq!(r.resp.map(|x| x.1), Some("k1".to_string()));
     assert_eq!(p.failed.lock().unwrap()[0], ("k0".to_string(), Some(401)));
     assert_eq!(*p.in_flight.lock().unwrap(), 1);
+    assert_eq!(*p.rotations.lock().unwrap(), 1);
+}
+
+/// A 529 retry on the same key is not a rotation from one key to another.
+#[tokio::test(start_paused = true)]
+async fn overload_retry_on_the_same_key_is_not_a_rotation() {
+    let p = pool(2);
+    let r = run(&p, vec![fail(529, "busy"), SendResult::Success("ok")]).await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k0".to_string()));
+    assert_eq!(*p.rotations.lock().unwrap(), 0);
 }
 
 /// Bench classes: 404 and 400 stop the phase and never score the model circuit.
