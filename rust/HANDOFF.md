@@ -5,6 +5,8 @@ Worktree: `/home/autcir/.local/share/opencode/worktree/358d34/port-rust-puro`.
 Plan: `rust/MAP.md`. Decisions: `rust/DECISIONS.md` (ADR-001 … ADR-016).
 Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 
+Owner approved merge and cutover on 2026-12-09.
+
 ## What is on the branch
 
 1. `ov-config-core` recovered from `feat/full-rust` and repaired: it did not
@@ -128,9 +130,10 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
    replay; the CLI and the remaining HTTP edges are open. Replay the Rust binary
    at 100% before calling any unit done.
 2. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
-3. At cutover: README desktop statements change (browser dashboard, no native
-   window or tray), and the Python package stays documented as rollback for one
-   release, sharing `~/.config/openvidia` and the same key files.
+3. Cutover: README now describes the Rust binary as the install path, the
+   browser dashboard, and the Python package as rollback for one release,
+   sharing `~/.config/openvidia` and the same key files. Installing the new
+   binary and restarting `openvidia-rs.service` is the remaining step.
 
 ## Rollback
 
