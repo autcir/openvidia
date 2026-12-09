@@ -14,7 +14,7 @@ otherwise.
 
 | # | Priority | Task | Acceptance |
 | ---: | --- | --- | --- |
-| 1 | P0 | Make `/api/status` and `/api/stats` honest about upstream health, rotations and active key. | Done: `/api/status` reports breaker `status`/`healthy`/`total`/`endpoints`; `/api/stats` reports measured `rotations` and `active_index`; `/api/keys/stats` adds `last_served_model`. Route, pool, engine and dashboard tests cover it. |
+| 1 | P0 | Make `/api/status` and `/api/stats` honest about upstream health, rotations and active key. | Done in `40a45d4`: `/api/status` reports breaker `status`/`healthy`/`total`/`endpoints`; `/api/stats` reports measured `rotations` and `active_index`; `/api/keys/stats` adds `last_served_model`. 314 workspace tests, 29 dashboard tests, Clippy and fmt green. |
 | 2 | P0 | Activate vision in Responses and Messages from verified model proof. | Images are forwarded only for a model with fresh `vision=true` evidence and replaced otherwise; tests cover both paths. |
 | 3 | P0 | Start the opt-in live-catalog cycle from the foreground process. | `OPENVIDIA_LIVE_CATALOG=1` starts one delayed cycle and the 24-hour loop; unset starts nothing. A paused-time test covers the scheduler. |
 | 4 | P0 | Implement `timeouts.json` precedence for connect, read, write and pool timeouts. | File values override defaults, environment and model profiles keep their documented precedence, and invalid values are rejected. Tests cover defaults, overrides and malformed input. |
