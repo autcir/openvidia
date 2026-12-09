@@ -355,21 +355,44 @@ pub async fn live_cycle(st: &Arc<AppState>) -> Option<usize> {
     Some(summary.probed)
 }
 
+/// `OPENVIDIA_LIVE_CATALOG=1` opts in; anything else leaves the cycle off.
+pub fn live_catalog_enabled(value: Option<&str>) -> bool {
+    value == Some("1")
+}
+
+/// One delayed cycle, then one every `every`. Generic so paused-time tests
+/// can prove the schedule without touching the network.
+async fn periodic<F, Fut>(initial: Duration, every: Duration, mut tick: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    tokio::time::sleep(initial).await;
+    loop {
+        tick().await;
+        tokio::time::sleep(every).await;
+    }
+}
+
 /// Opt-in (`OPENVIDIA_LIVE_CATALOG=1`): a cycle shortly after start and then every 24 hours.
 /// It spends upstream requests, so it never starts by itself.
 pub fn spawn_live_catalog(st: Arc<AppState>) {
-    if std::env::var("OPENVIDIA_LIVE_CATALOG").as_deref() != Ok("1") {
+    let enabled = std::env::var("OPENVIDIA_LIVE_CATALOG").ok();
+    if !live_catalog_enabled(enabled.as_deref()) {
         return;
     }
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        loop {
-            if live_cycle(&st).await.is_none() {
-                st.log("live catalog: could not list the API models; will retry next cycle");
+    tokio::spawn(periodic(
+        Duration::from_secs(60),
+        Duration::from_secs(24 * 3600),
+        move || {
+            let st = st.clone();
+            async move {
+                if live_cycle(&st).await.is_none() {
+                    st.log("live catalog: could not list the API models; will retry next cycle");
+                }
             }
-            tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
-        }
-    });
+        },
+    ));
 }
 
 #[cfg(test)]
@@ -381,6 +404,45 @@ mod tests {
     }
 
     // webui.py:466-517 — every status maps to the same code and sentence as the Python.
+    #[test]
+    fn live_catalog_is_off_unless_the_value_is_one() {
+        assert!(live_catalog_enabled(Some("1")));
+        for value in [None, Some(""), Some("0"), Some("true"), Some("on")] {
+            assert!(!live_catalog_enabled(value), "{value:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn periodic_waits_before_the_first_cycle_and_between_cycles() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let runs = Arc::new(AtomicUsize::new(0));
+        let r = runs.clone();
+        let task = tokio::spawn(periodic(
+            Duration::from_secs(60),
+            Duration::from_secs(3600),
+            move || {
+                let r = r.clone();
+                async move {
+                    r.fetch_add(1, Ordering::Relaxed);
+                }
+            },
+        ));
+        tokio::task::yield_now().await;
+        assert_eq!(runs.load(Ordering::Relaxed), 0);
+        tokio::time::advance(Duration::from_secs(59)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(runs.load(Ordering::Relaxed), 0);
+        tokio::time::advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(runs.load(Ordering::Relaxed), 1);
+        tokio::time::advance(Duration::from_secs(3600)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(runs.load(Ordering::Relaxed), 2);
+        task.abort();
+    }
+
     #[test]
     fn statuses_map_to_the_python_codes() {
         assert_eq!(availability(429, b"").unwrap_err().0, "rate_limited");

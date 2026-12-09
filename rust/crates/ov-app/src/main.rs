@@ -142,6 +142,7 @@ async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
     let built = build(&dir, port, true)?;
     let keys = built.state.pool.key_count();
     built.state.owner_present.store(true, Ordering::Relaxed);
+    ov_app::prober::spawn_live_catalog(built.state.clone());
     let server = server::start(port, built.router).await?;
     eprintln!(
         "openvidia-rs listening on http://localhost:{} ({keys} keys)",
