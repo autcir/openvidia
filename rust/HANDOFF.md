@@ -130,10 +130,15 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
    replay; the CLI and the remaining HTTP edges are open. Replay the Rust binary
    at 100% before calling any unit done.
 2. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
-3. Cutover: README now describes the Rust binary as the install path, the
-   browser dashboard, and the Python package as rollback for one release,
-   sharing `~/.config/openvidia` and the same key files. Installing the new
-   binary and restarting `openvidia-rs.service` is the remaining step.
+3. Cutover done on 2026-12-09: PR #30 merged into `main` by rebase; README
+   describes the Rust binary as the install path, the browser dashboard, and the
+   Python package as rollback for one release, sharing `~/.config/openvidia`.
+   `openvidia-rs` 2.3.0 is installed at `~/.local/bin/openvidia-rs` and
+   `openvidia-rs.service` is enabled and running on :1919. The cutover script
+   passed `/ops/health` and two real chats (`openvidia`,
+   `thinkingmachines/inkling-2-small`). `/health`, `/ready`, the dashboard and
+   `/api/status` (401 without the token, 200 with it) answer correctly, and the
+   installed binary is byte-identical to the published tarball.
 
 ## Rollback
 
@@ -145,6 +150,7 @@ backups.
 
 ## Push
 
-The branch is pushed to `origin/lavoro/port-rust-puro`, over 30 commits on top of
-`origin/main`. Run gitleaks on the same command line as every push; the owner
-decides the cutover tag.
+`main` is the integration branch; PR #30 was merged by rebase on 2026-12-09 and
+the delivery branch can be deleted. Run gitleaks on the same command line as
+every push. The released binary is `openvidia-rs` 2.3.0, attached to the v2.3.0
+release with its SHA-256.
