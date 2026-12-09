@@ -36,7 +36,7 @@ otherwise.
 | 20 | P2 | Handle SIGTERM and SIGHUP explicitly. | Done: `stop_signal` waits on Ctrl-C, SIGTERM or SIGHUP and drains within the grace period. A real release binary answered health, exited on SIGTERM and released :1988. |
 | 18 | P2 | Test two proxy processes sharing one config directory or document the refusal. | Blocked: two processes on different ports share the config only by user choice. Serialising it needs a lock/port policy decision. The docs state one process per config dir. |
 | 19 | P2 | Harden `model-proof.json` against concurrent writes. | Done: locked unique temporary plus rename; a four-thread test reads and parses the file while writers run. |
-| 21 | P2 | Add optional structured logs. | A setting selects JSON lines without changing the default text log; tokens and keys stay redacted, with a test. |
+| 21 | P2 | Add optional structured logs. | Done: `OPENVIDIA_LOG_FORMAT=json` writes `{"ts","msg"}` on stderr, default stays text, and the test proves keys are redacted. |
 | 22 | P2 | Add a model-health view to the dashboard. | The page shows median TTFT, timeouts, failures and circuit state per model, with empty/loading/error states and a browser test. |
 | 23 | P2 | Show the served model after a failover in the dashboard. | A swap is visible in the model list or activity area, using the real served-model evidence, with a UI test. |
 | 24 | P2 | Give every dashboard section a loading, empty and error state. | A route or UI test exercises each state; no section fails silently. |
@@ -45,12 +45,12 @@ otherwise.
 | 27 | P2 | Add the browser dashboard replay to CI. | Blocked: the runner does not provide Obscura/headless Chrome as a documented prerequisite. The replay stays a manual release check. |
 | 28 | P2 | Add dependency vulnerability scanning. | Policies and fixes done locally: `rust/deny.toml`, `serde_json` 1.0.157 fixes RUSTSEC-2026-0649/0650/0659. CI is blocked until `cargo-deny` is installed on `soliso`; no new server tool without owner approval. |
 | 29 | P2 | Add `cargo machete` to CI. | Done: the Rust CI job runs `cargo machete rust`; `soliso` already has it, and the workspace is clean. |
-| 30 | P2 | Mark historical Rust migration documents as archived. | `ANALYZE*`, `ESITO-ONDATA-*` and the old plan are in an archive directory or have a clear historical banner; current docs point only to live material. |
-| 31 | P2 | Align `AGENTS.md`, `rust/MAP.md` and `rust/HANDOFF.md` with Rust-only `main`. | No stale branch, cutover-pending or Python-runtime statement remains. A review records the check. |
+| 30 | P2 | Mark historical Rust migration documents as archived. | Done: moved to `docs/archive/rust/` with a README banner; cross-references updated. |
+| 31 | P2 | Align `AGENTS.md`, `rust/MAP.md` and `rust/HANDOFF.md` with Rust-only `main`. | Done: branch, cutover and Python statements now describe `main` as Rust only; remaining gaps point to the live queue. |
 | 32 | P2 | Choose and implement the Rust release line. | The next tag is clearly Rust, for example `v3.0.0`, with a release note that separates it from the Python `v2.x` history; packaging and tests use the same version. |
-| 33 | P2 | Add a one-command Python rollback script. | The script uses `python-final`, verifies the port and token, and restores the Rust service on failure; a dry run is recorded. |
-| 34 | P2 | Decide the installed Python service fate. | The unit is removed or kept as a documented one-release rollback with an explicit disable/enable procedure; no ambiguous state remains. |
-| 35 | P2 | Remove Python residue from the working tree and ignore rules. | `openvidia.egg-info/`, caches and stray Python artifacts are gone; a clean clone contains no tracked Python file and the ignore rules match. |
+| 33 | P2 | Add a one-command Python rollback script. | Done: `scripts/torna-a-python.sh` checks out `python-final`, records the Python PID, waits for `/health` and restores Rust on failure; `--prova` is clean, `--rust` restores. |
+| 34 | P2 | Decide the installed Python service fate. | Done as a decision: the installed legacy unit is kept only for the documented one-release rollback, is not enabled on boot, and the rollback script never enables it. The Rust unit is the only one enabled. |
+| 35 | P2 | Remove Python residue from the working tree and ignore rules. | Done: no tracked `.py`, `pyproject.toml` or `uv.lock`; `openvidia.egg-info` and `__pycache__` are absent. The remaining Python ignores are harmless build artefacts and stay documented. |
 
 ## Run contract
 

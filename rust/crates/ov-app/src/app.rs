@@ -72,12 +72,17 @@ pub fn build_with_catalog(
         Upstream::new(&client_cfg).map_err(|e| format!("cannot build the upstream client: {e}"))?;
     let logs = Arc::new(LogBuffer::default());
     let sink = logs.clone();
+    let json_logs =
+        crate::logbuf::json_format(std::env::var("OPENVIDIA_LOG_FORMAT").ok().as_deref());
     let pool = Arc::new(NativePool::new(
         keys,
         Box::new(move |line| {
             sink.push(line);
             if echo_logs {
-                eprintln!("{}", crate::logbuf::redact(line));
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0.0, |d| d.as_secs_f64());
+                eprintln!("{}", crate::logbuf::stderr_line(line, ts, json_logs));
             }
         }),
     ));

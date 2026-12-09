@@ -10,6 +10,21 @@ separate tree, not a runtime dependency of the Rust binary.
 
 ## Order
 
+The one-command path:
+
+```bash
+scripts/torna-a-python.sh --prova   # print the commands, change nothing
+scripts/torna-a-python.sh           # stop Rust, start the archive, verify /health
+scripts/torna-a-python.sh --rust    # stop the archive process, restore Rust
+```
+
+The script records the Python PID in
+`~/.local/state/openvidia/python-rollback.pid`, writes its output to
+`python-rollback.log`, and restores Rust on its own if the archive does not
+answer `/health`.
+
+Manual path:
+
 1. Stop the Rust service and confirm the port is free:
 
    ```bash
@@ -17,8 +32,7 @@ separate tree, not a runtime dependency of the Rust binary.
    ss -ltnp 'sport = :1919'
    ```
 
-2. Start the Python service already installed on the machine, or install the
-   archived tree in an isolated worktree:
+2. Install the archived tree in an isolated worktree and start it:
 
    ```bash
    git worktree add ~/.local/share/openvidia-python python-final
@@ -55,10 +69,10 @@ same ones.
 
 ## Back to Rust
 
-Stop the Python process, then:
+Stop the recorded Python process, then enable and restart the Rust unit:
 
 ```bash
-systemctl --user enable --now openvidia-rs.service
+scripts/torna-a-python.sh --rust
 curl -fsS http://localhost:1919/health
 ```
 

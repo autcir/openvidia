@@ -5,7 +5,8 @@ reference. The binary owns the HTTP server, dashboard, protocol shims and the
 `foreground`, `serve`, `setup` and `run` commands. Decisions are in
 `DECISIONS.md`; domain names are in `GLOSSARY.md`.
 
-Branch: `lavoro/port-rust-puro`, based on `main` at `00da9d7` (2026-12-09).
+Branch: `main` (Rust only since 2026-12-09). The original port started from
+`main` at `00da9d7`; that branch name and the pre-cutover tree are history.
 The worktree is temporary; the branch is the delivery line.
 
 ## ADR index
@@ -43,27 +44,20 @@ it. `done` means its gate and replay results are recorded here.
 | U4 | Honest failover | `failover.py` | `ov-app::swap` | ported; app replay pending | 6 swap tests; policy kept; provider fallback only on the catch-all chat route |
 | U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-app::pool`, `ov-probe` | ported; app replay pending | key pool, cooldowns, circuits, health counters matching `ModelHealth.as_dict()` and validation store; Redis and per-key history out of scope |
 | U6 | HTTP, rotation and protocols | `_upstream_utils`, `upstream_router`, `provider_fallback`, rotation, shims, SSE | `ov-http`, `ov-rotation`, `ov-protocol` | ported; live client smoke green | 3 route-level stream replays; live OpenCode 2.4.6, Codex 0.174.0 and Claude Code 2.1.339 each answered `ok` with `nemotron-3.5-bolt-e4b`; app replay pending |
-| U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | recovered on `lavoro/port-rust-puro` | fmt, clippy, workspace tests green; app replay pending |
+| U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | in `main` | fmt, clippy and workspace tests green; app replay still open for uncovered edges |
 | U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7; dashboard replay green | `/api/test-model`, thinking, effort and fallback routes present; 9 dashboard route cases and the browser report `docs/rust/collaudo-2026-12-09.md` |
 | U9 | `setup` and `run` | `__main__.py` | `ov-app` CLI and config | ported; app replay pending | 12 setup tests, 7 run tests, isolated `setup` twice with no new backup, token URL on launcher, README corrected |
 | U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | lift done; package built; release workflow attaches it | no PyO3 in lock/tree/binary, release 5.9 MB; tarball 2.9 MB with SHA-256, installer, unit and rollback note; isolated install served health/ready/status/dashboard; tag job builds and attaches |
 
-## Current wave: U0, then packaging
+## Current state
 
-The lift is done: six pure crates, no PyO3 in the lock, the tree or the binary.
-Waves 7 and 8 and `setup`/`run` are on the branch with a green gate. What remains
-before cutover:
+Cutover is done (2026-12-09): six pure crates, no PyO3 in the lock, the tree or
+the binary; dashboard and the three protocol streams replay; the release tarball,
+checksum, installer and rollback note are published; `main` is protected.
 
-1. App cases: reconstruct CLI and HTTP cases from `tests/` and recorded traces,
-   run twice, and replay the Rust binary at 100%. No unit is marked done until
-   this passes (ADR-006, ADR-007). Dashboard routes and the three protocol
-   streams already replay; the CLI and the remaining HTTP edges are open.
-2. Dashboard replay in a browser with the real token: the launcher passes
-   `?token=` and `/api/status` answers 200 with the token and 401 without it;
-   the full route replay is still owed.
-3. Packaging: the wave 8 systemd unit is present; the release tarball, checksum
-   and rollback note are still owed.
-4. `main` protection: separate from the port diff; before the first cutover PR.
+The open improvement queue is `docs/rust/LOOP-MIGLIORAMENTI-35.md`. Remaining
+known gaps: the uncovered HTTP edges from U0, the items marked `blocked` in that
+queue, and the historical documents now under `docs/archive/rust/`.
 
 ## Recovery sources
 
@@ -84,22 +78,28 @@ history (`feat/full-rust`, `main`) as reference only. Do not add them back as
 `cdylib`; if their logic is still wanted, port it into one of the six pure
 crates.
 
-Historical documents `docs/rust/ANALYZE*`, `docs/rust/ESITO-ONDATA-*`,
-`docs/rust/PASSAGGIO-FINALE.md` and `docs/rust/PIANO-RUST.md` describe the
-PyO3-scaffolding phase. They are records, not current instructions. Current
-truth: this map, `DECISIONS.md`, `HANDOFF.md` and
-`docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+Historical documents `docs/archive/rust/ANALYZE*`,
+`docs/archive/rust/ESITO-ONDATA-*`, `docs/archive/rust/PASSAGGIO-FINALE.md` and
+`docs/archive/rust/PIANO-RUST.md` describe the PyO3-scaffolding phase. They are
+records, not current instructions. Current truth: this map, `DECISIONS.md`,
+`HANDOFF.md` and `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+
+Current state: `main` is Rust only (2026-12-09). The workspace has six pure
+crates, the dashboard bundle lives in `rust/crates/ov-app/web`, catalog fixtures
+in `rust/crates/ov-app/testdata`, and the release is a Rust tarball. The Python
+tree is archived on branch `python` and tag `python-final`; rollback is in
+`docs/rust/ROLLBACK.md`. The previous "branch `lavoro/port-rust-puro`" and
+"cutover pending" statements are history, not current work.
 
 ## Open questions
 
-1. Dependency approval for U9 and U8: `toml_edit` for comment-preserving Jcode
-   edits, `time` for microsecond backup names, `base64` for vision and prober
-   images. No new dependency is used before the owner's approval. U0 does not
-   need them.
-2. `main` protection is separate work, recommended before the first porting
-   commit. It is not part of the porting diff and must not block U0.
-3. README corrections for setup: it claims Codex and Grok config are written,
-   while the code writes only opencode and Jcode. The correction ships with U9.
+1. `cargo-deny` on the CI runner: the policy is `rust/deny.toml` and the
+   advisories were fixed locally, but `soliso` does not have `cargo-deny`.
+   Installing it needs the owner's approval.
+2. macOS/Windows CI needs GitHub-hosted runner billing. Until then the release
+   is Linux x86_64 and no cross-platform claim is made.
+3. Proxy-side retry after a queue `503`, in-flight caps and a budget for the
+   live catalog are product policy; see `docs/rust/LOOP-MIGLIORAMENTI-35.md`.
 
 ## Out of scope
 
