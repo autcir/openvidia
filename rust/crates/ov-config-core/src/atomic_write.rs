@@ -50,18 +50,16 @@ fn write_temporary_then_rename(
 
     file.write_all(content.as_bytes())
         .map_err(|source| ConfigError::io(temporary, source))?;
-    file.flush().map_err(|source| ConfigError::io(temporary, source))?;
-    file.sync_all().map_err(|source| ConfigError::io(temporary, source))?;
+    file.flush()
+        .map_err(|source| ConfigError::io(temporary, source))?;
+    file.sync_all()
+        .map_err(|source| ConfigError::io(temporary, source))?;
     drop(file);
 
     fs::rename(temporary, destination).map_err(|source| ConfigError::io(destination, source))?;
 
     #[cfg(unix)]
-    if let Ok(directory) = fs::File::open(
-        destination
-            .parent()
-            .unwrap_or_else(|| Path::new(".")),
-    ) {
+    if let Ok(directory) = fs::File::open(destination.parent().unwrap_or_else(|| Path::new("."))) {
         let _ = directory.sync_all();
     }
 
@@ -145,10 +143,7 @@ fn cleanup_old_backups(original: &Path, directory: &Path, keep: usize) {
                 .and_then(std::ffi::OsStr::to_str)
                 .unwrap_or_default();
 
-            if path.is_file()
-                && name.starts_with(&prefix)
-                && name.ends_with(&extension)
-            {
+            if path.is_file() && name.starts_with(&prefix) && name.ends_with(&extension) {
                 if let Ok(metadata) = path.metadata() {
                     if let Ok(modified) = metadata.modified() {
                         backups.push((modified, path));
@@ -158,7 +153,7 @@ fn cleanup_old_backups(original: &Path, directory: &Path, keep: usize) {
         }
     }
 
-    backups.sort_by(|left, right| right.0.cmp(&left.0));
+    backups.sort_by_key(|backup| std::cmp::Reverse(backup.0));
     for (_, path) in backups.into_iter().skip(keep) {
         let _ = fs::remove_file(path);
     }

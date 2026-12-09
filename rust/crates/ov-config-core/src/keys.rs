@@ -55,11 +55,7 @@ mod tests {
     fn load_keys_ignores_invalid_and_empty_entries() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("keys.json");
-        std::fs::write(
-            &path,
-            r#"["nvapi-key", "", "  ", 42, "another-key"]"#,
-        )
-        .unwrap();
+        std::fs::write(&path, r#"["nvapi-key", "", "  ", 42, "another-key"]"#).unwrap();
 
         assert_eq!(
             load_keys(temp.path()),
@@ -76,14 +72,12 @@ mod tests {
         save_keys(temp.path(), &["new-key".to_string()], true).unwrap();
 
         assert!(load_keys(temp.path()).contains(&"new-key".to_string()));
-        assert!(temp
-            .path()
-            .read_dir()
-            .unwrap()
-            .any(|entry| entry
+        assert!(temp.path().read_dir().unwrap().any(|entry| {
+            entry
                 .unwrap()
                 .file_name()
                 .to_string_lossy()
-                .starts_with("keys_backup_")));
+                .starts_with("keys_backup_")
+        }));
     }
 }
