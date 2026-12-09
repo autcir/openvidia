@@ -36,10 +36,8 @@ pub fn save_keys(
         .cloned()
         .collect();
 
-    if create_backup {
-        if let Err(error) = atomic_write::create_backup(&path) {
-            eprintln!("warning: keys.json backup failed: {error}");
-        }
+    if create_backup && let Err(error) = atomic_write::create_backup(&path) {
+        eprintln!("warning: keys.json backup failed: {error}");
     }
 
     let serialized = serde_json::to_string_pretty(&cleaned)
