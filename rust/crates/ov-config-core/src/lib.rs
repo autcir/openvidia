@@ -15,7 +15,9 @@ pub mod paths;
 pub mod token;
 
 pub use active_model::{first_preset, load_active_model};
-pub use endpoints::{UPSTREAM_BASE, http2_enabled, outbound_proxy, upstream_endpoints};
+pub use endpoints::{
+    Timeouts, UPSTREAM_BASE, http2_enabled, outbound_proxy, timeouts, upstream_endpoints,
+};
 pub use error::ConfigError;
 pub use harden::harden_config_permissions;
 pub use keys::{load_keys, save_keys};

@@ -51,6 +51,53 @@ pub fn http2_enabled() -> bool {
     )
 }
 
+/// `_TIMEOUT_DEFAULTS` (`config.py:57`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timeouts {
+    pub connect: f64,
+    pub read: f64,
+    pub write: f64,
+    pub pool: f64,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            connect: 5.0,
+            read: 180.0,
+            write: 30.0,
+            pool: 240.0,
+        }
+    }
+}
+
+/// `httpx_timeout_kwargs`: file values replace the matching defaults. A non-numeric
+/// or non-finite value is ignored; a malformed file leaves every default in place.
+pub fn timeouts(config_dir: &Path) -> Timeouts {
+    let mut out = Timeouts::default();
+    let Ok(text) = std::fs::read_to_string(config_dir.join("timeouts.json")) else {
+        return out;
+    };
+    let Ok(Value::Object(user)) = serde_json::from_str::<Value>(&text) else {
+        return out;
+    };
+    for (key, slot) in [
+        ("connect", &mut out.connect),
+        ("read", &mut out.read),
+        ("write", &mut out.write),
+        ("pool", &mut out.pool),
+    ] {
+        if let Some(value) = user
+            .get(key)
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite() && *v > 0.0)
+        {
+            *slot = value;
+        }
+    }
+    out
+}
+
 /// `OPENVIDIA_OUTBOUND_PROXY`, then the usual proxy variables, then the file.
 pub fn outbound_proxy(config_dir: &Path) -> Option<String> {
     [
@@ -79,6 +126,24 @@ pub fn outbound_proxy(config_dir: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timeouts_file_overrides_only_valid_numeric_values() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(timeouts(dir.path()), Timeouts::default());
+        std::fs::write(
+            dir.path().join("timeouts.json"),
+            r#"{"connect": 9, "read": 240.5, "write": "x", "pool": -1}"#,
+        )
+        .unwrap();
+        let t = timeouts(dir.path());
+        assert_eq!(t.connect, 9.0);
+        assert_eq!(t.read, 240.5);
+        assert_eq!(t.write, 30.0);
+        assert_eq!(t.pool, 240.0);
+        std::fs::write(dir.path().join("timeouts.json"), "{broken").unwrap();
+        assert_eq!(timeouts(dir.path()), Timeouts::default());
+    }
 
     #[test]
     fn endpoints_fall_back_to_nvidia_and_are_normalized() {

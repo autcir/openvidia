@@ -288,6 +288,11 @@ cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
 ```
 
+`timeouts.json` overrides the client defaults for `connect`, `read`, `write`
+and `pool`. A positive finite number replaces only its own key; an invalid or
+malformed file leaves the defaults in place. The per-model read profile still
+wins for the first and later attempts on its route.
+
 Build the release tarball and checksum:
 
 ```bash
