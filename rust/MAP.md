@@ -46,7 +46,7 @@ it. `done` means its gate and replay results are recorded here.
 | U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | recovered on `lavoro/port-rust-puro` | fmt, clippy, workspace tests green; app replay pending |
 | U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7 | `/api/test-model`, thinking, effort and fallback routes present; dashboard replay pending |
 | U9 | `setup` and `run` | `__main__.py` | `ov-app` CLI and config | ported; app replay pending | 12 setup tests, 7 run tests, isolated `setup` twice with no new backup, token URL on launcher, README corrected |
-| U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | lift done; packaging open | no PyO3 in lock/tree/binary, release 5.8 MB, health 16 ms, RSS 8.7 MB; tarball and checksum pending |
+| U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | lift done; package built; release workflow attaches it | no PyO3 in lock/tree/binary, release 5.9 MB; tarball 2.9 MB with SHA-256, installer, unit and rollback note; isolated install served health/ready/status/dashboard; tag job builds and attaches |
 
 ## Current wave: U0, then packaging
 
