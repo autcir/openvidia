@@ -64,6 +64,88 @@ async fn post(app: &Router, uri: &str, body: Value) -> (u16, String) {
     (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
+fn proof_file(dir: &std::path::Path, model: &str, vision: bool) {
+    let now = ov_probe::clock::now();
+    let doc = json!({
+        "schema_version": 1,
+        "models": {model: {
+            "checked_at": now as u64, "vision": vision,
+        }},
+    });
+    std::fs::write(dir.join("model-proof.json"), doc.to_string()).unwrap();
+}
+
+fn has_image(payload: &Value) -> bool {
+    payload["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m.get("content").and_then(Value::as_array))
+        .flatten()
+        .any(|p| p.get("type").and_then(Value::as_str) == Some("image_url"))
+}
+
+async fn image_route(uri: &str, body: Value, vision: bool) -> (u16, bool) {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("keys.json"), r#"["nvapi-test-key-1"]"#).unwrap();
+    std::fs::write(
+        dir.path().join("endpoints.json"),
+        json!({"endpoints": [format!("{}/v1", server.uri())]}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("active_model"), "vendor/vision").unwrap();
+    proof_file(dir.path(), "vendor/vision", vision);
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({"model": "vendor/vision"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "chatcmpl-1", "object": "chat.completion", "model": "vendor/vision",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "ok"}}],
+        })))
+        .mount(&server)
+        .await;
+    let built = build_with(dir.path(), 1919, false, data.path().to_path_buf()).unwrap();
+    let (status, _) = post(&built.router, uri, body).await;
+    let requests = server.received_requests().await.unwrap_or_default();
+    let parsed: Vec<Value> = requests
+        .iter()
+        .filter_map(|r| serde_json::from_slice(&r.body).ok())
+        .collect();
+    (status, parsed.iter().any(has_image))
+}
+
+// Images are forwarded only with a fresh vision proof, on both protocol paths.
+#[tokio::test]
+async fn messages_forwards_images_only_with_fresh_vision_proof() {
+    let body = json!({"model": "vendor/vision", "max_tokens": 16, "messages": [{"role": "user",
+        "content": [{"type": "text", "text": "what is this?"},
+                    {"type": "image", "source": {"type": "base64",
+                     "media_type": "image/png", "data": "AAAA"}}]}]});
+    assert_eq!(
+        image_route("/v1/messages", body.clone(), true).await,
+        (200, true)
+    );
+    assert_eq!(image_route("/v1/messages", body, false).await, (200, false));
+}
+
+#[tokio::test]
+async fn responses_forwards_images_only_with_fresh_vision_proof() {
+    let body = json!({"model": "vendor/vision", "input": [{"type": "message", "role": "user",
+        "content": [{"type": "input_text", "text": "what is this?"},
+                    {"type": "input_image", "image_url": "data:image/png;base64,AAAA"}]}]});
+    assert_eq!(
+        image_route("/v1/responses", body.clone(), true).await,
+        (200, true)
+    );
+    assert_eq!(
+        image_route("/v1/responses", body, false).await,
+        (200, false)
+    );
+}
+
 static TEXT_SSE: &str = concat!(
     "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n",
     "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}\n\n",

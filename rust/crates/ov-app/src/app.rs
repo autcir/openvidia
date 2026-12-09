@@ -1,6 +1,5 @@
 //! Assembly of a running proxy: configuration, key pool, upstream client, state, router.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
@@ -101,7 +100,6 @@ pub fn build_with_catalog(
         requests: AtomicU64::new(0),
         success: AtomicU64::new(0),
         logs,
-        vision: Mutex::new(HashSet::new()),
         live: Mutex::new(ov_probe::live::LiveCatalog::new()),
         catalog: Arc::new(catalog),
         probe_lock: tokio::sync::Mutex::new(()),

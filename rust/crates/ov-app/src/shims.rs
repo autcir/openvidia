@@ -99,8 +99,14 @@ fn invalid_request(status: u16) -> bool {
     matches!(status, 400 | 404 | 405 | 413 | 415 | 422)
 }
 
+/// A model may receive images only while `model-proof.json` holds a fresh
+/// `vision=true` proof. The proof is read on demand so a check run by the
+/// dashboard takes effect without restarting the proxy.
 fn model_has_vision(st: &AppState, model: &str) -> bool {
-    st.vision.lock().map(|v| v.contains(model)).unwrap_or(false)
+    ov_probe::driver::ProofStore::new(&st.config_dir)
+        .load(ov_probe::clock::now() as u64)
+        .get(model)
+        .is_some_and(|proof| proof.vision == Some(true))
 }
 
 async fn read_json(f: Forwarded) -> Option<Value> {
