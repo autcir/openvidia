@@ -1,0 +1,113 @@
+//! CLI front-door replay: help, version, argument errors, setup, run and a busy
+//! port. Derived from `tests/test_cli.py` and `tests/test_lifecycle.py`; the
+//! binary is exercised as a real process with an isolated HOME.
+
+// Every branch of `run` reaps the child through `wait_with_output`; clippy
+// cannot trace that through the `try_wait` result.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::zombie_processes
+)]
+
+use std::io::Write;
+use std::net::TcpListener;
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+fn spawn(args: &[&str], home: &Path) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_openvidia-rs"))
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env(
+            "PATH",
+            std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into()),
+        )
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+fn run(args: &[&str], home: &Path) -> Output {
+    let mut child = spawn(args, home);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if child.try_wait().unwrap().is_some() {
+            return child.wait_with_output().unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    child.kill().unwrap();
+    panic!("openvidia-rs {args:?} did not exit in 20 s");
+}
+
+fn config(home: &Path) -> std::path::PathBuf {
+    let dir = home.join(".config").join("openvidia");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn help_version_and_unknown_commands() {
+    let d = tempfile::tempdir().unwrap();
+    let help = run(&["--help"], d.path());
+    assert_eq!(help.status.code(), Some(0));
+    let text = String::from_utf8_lossy(&help.stdout);
+    for expected in ["foreground", "setup", "run <cli>", "--version"] {
+        assert!(text.contains(expected), "missing {expected}: {text}");
+    }
+
+    let version = run(&["--version"], d.path());
+    assert_eq!(version.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+
+    let unknown = run(&["definitely-not-a-command"], d.path());
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("unknown command"));
+
+    let bad_port = run(&["--port", "0"], d.path());
+    assert_eq!(bad_port.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&bad_port.stderr).contains("between 1 and 65535"));
+
+    let update = run(&["update"], d.path());
+    assert_eq!(update.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&update.stderr).contains("binary releases"));
+}
+
+#[test]
+fn setup_creates_the_proxy_template_without_any_client() {
+    let d = tempfile::tempdir().unwrap();
+    let out = run(&["setup"], d.path());
+    assert_eq!(out.status.code(), Some(0), "{:?}", out);
+    let dir = config(d.path());
+    let template = std::fs::read_to_string(dir.join("proxy_config.json")).unwrap();
+    assert!(template.contains("outbound_proxy"));
+    assert!(!d.path().join(".config/opencode/opencode.json").exists());
+}
+
+#[test]
+fn run_reports_a_missing_binary_with_127() {
+    let d = tempfile::tempdir().unwrap();
+    let out = run(&["run", "definitely-not-a-command-xyz"], d.path());
+    assert_eq!(out.status.code(), Some(127));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("is not on PATH"));
+}
+
+#[test]
+fn foreground_refuses_a_busy_port() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = config(d.path());
+    let mut keys = std::fs::File::create(dir.join("keys.json")).unwrap();
+    keys.write_all(br#"["nvapi-cli-case-key-123456"]"#).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let out = run(&["foreground", "--port", &port], d.path());
+    assert_eq!(out.status.code(), Some(1), "{:?}", out);
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("proxy failed to bind"), "{error}");
+}
