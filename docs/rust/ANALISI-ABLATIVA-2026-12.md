@@ -1,5 +1,8 @@
 # OpenVidia: analisi ablativa e piano SOTA (revisione del 6 dicembre 2026, sera)
 
+> Documento storico. La revisione finale del port Rust è in
+> `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+
 Riassunto in italiano semplice:
 
 1. Questa revisione risponde alla richiesta del titolare del 6/12 (20:15): sfruttare al massimo ogni modello NVIDIA. Per ogni parte di OpenVidia dice: cosa succede se la togli, cosa vale, cosa costa, e **tieni / togli / unisci / rifai**. Ogni giudizio ha una prova (file e riga, numeri del banco, log).

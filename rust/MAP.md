@@ -25,6 +25,9 @@ The worktree is temporary; the branch is the delivery line.
 | 011 | PyO3 only as a shadow, never in the final binary |
 | 012 | Honest fallback policy remains product law |
 | 013 | `ov-app` is the front door; use rust-anything for measurement |
+| 014 | Python is reference only, outside the Rust build |
+| 015 | `toml_edit` approved for `setup` |
+| 016 | Lift executed: six pure crates, max-performance release profile |
 
 ## Unit states
 
@@ -34,34 +37,33 @@ it. `done` means its gate and replay results are recorded here.
 | ID | Unit | Python source | Rust target | State | Proof |
 | --- | --- | --- | --- | --- | --- |
 | U0 | App cases and front-door parity | CLI, HTTP routes, client exchanges | `rust/app-cases/`, mock upstream | claimed by this session 2026-12-09 | reconstructed cases, then Rust replay |
-| U1 | Pure config core | `config.py`, `safe_file.py` | `ov-config-core` from `feat/full-rust`, then `ov-config` | core recovered; `ov-app` still has its own config slice | core tests + harden tests green; consolidation pending |
-| U2 | Model profiles | `model_profiles.py`, `model_validation.py` | `ov-models` | open | cases, diff, gate |
-| U3 | Catalog | `catalog.py` | `ov-catalog` | open | cases, diff, gate |
-| U4 | Honest failover | `failover.py` | `ov-failover` | open | cases, diff, gate |
-| U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-state` | open | cases, diff, gate |
-| U6 | HTTP, rotation and protocols | `_upstream_utils`, `upstream_router`, `provider_fallback`, rotation, shims, SSE | `ov-http`, `ov-rotation`, `ov-protocol` | ported in `main`; edge parity open | unit tests green; app replay pending |
+| U1 | Pure config core | `config.py`, `safe_file.py` | `ov-config-core` | ported; app replay pending | 13 core tests; `ov-app::config` delegates; atomic writes, token, endpoints and harden shared |
+| U2 | Model profiles | `model_profiles.py`, `model_validation.py` | `ov-app::forward`, `ov-probe::validation` | partial | one default rotation profile in `forward.rs`; model-specific profiles not ported |
+| U3 | Catalog | `catalog.py` | `ov-app::proxy` models route | not ported | `/v1/models` returns the live API list plus probe filtering; Build metadata and Recent ordering missing |
+| U4 | Honest failover | `failover.py` | `ov-app::swap` | ported; app replay pending | 6 swap tests; policy kept |
+| U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-app::pool`, `ov-probe` | partial | key pool, cooldowns, circuits and validation store ported; Redis and per-key history out of scope |
+| U6 | HTTP, rotation and protocols | `_upstream_utils`, `upstream_router`, `provider_fallback`, rotation, shims, SSE | `ov-http`, `ov-rotation`, `ov-protocol` | ported; edge parity open | unit tests green; app replay pending |
 | U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | recovered on `lavoro/port-rust-puro` | fmt, clippy, workspace tests green; app replay pending |
 | U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7 | `/api/test-model`, thinking, effort and fallback routes present; dashboard replay pending |
-| U9 | `setup` and `run` | `__main__.py` | `ov-app` CLI and config | ported; fixture tests and live CLI checks green | 12 setup tests, 7 run tests, isolated `setup` twice with no new backup, token URL on launcher, README corrected |
-| U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | open | pure binary replay, no PyO3 in `cargo tree` |
+| U9 | `setup` and `run` | `__main__.py` | `ov-app` CLI and config | ported; app replay pending | 12 setup tests, 7 run tests, isolated `setup` twice with no new backup, token URL on launcher, README corrected |
+| U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | lift done; packaging open | no PyO3 in lock/tree/binary, release 5.8 MB, health 16 ms, RSS 8.7 MB; tarball and checksum pending |
 
-## Current wave: U0 and U10
+## Current wave: U0, then packaging
 
+The lift is done: six pure crates, no PyO3 in the lock, the tree or the binary.
 Waves 7 and 8 and `setup`/`run` are on the branch with a green gate. What remains
 before cutover:
 
 1. App cases: reconstruct CLI and HTTP cases from `tests/` and recorded traces,
    run twice, and replay the Rust binary at 100%. No unit is marked done until
-   this passes (ADR-006, ADR-007).
-2. Lift: the workspace still contains the five PyO3 bridge crates. `ov-app`
-   links none of them (`cargo tree -p ov-app` has no PyO3), but the workspace
-   build still compiles them. U10 removes `cdylib`, PyO3, generated wrappers and
-   shadows; `cargo tree` of the final binary must stay clean.
+   this passes (ADR-006, ADR-007). U2, U3 and U5 stay partial until the replay
+   says which missing behavior a real client can see.
+2. Dashboard replay in a browser with the real token: the launcher passes
+   `?token=` and `/api/status` answers 200 with the token and 401 without it;
+   the full route replay is still owed.
 3. Packaging: the wave 8 systemd unit is present; the release tarball, checksum
-   and rollback note follow U10.
-4. Dashboard replay: the launcher now passes `?token=` and `/api/status` answers
-   200 with the token and 401 without it; the full dashboard route replay is
-   still owed.
+   and rollback note are still owed.
+4. `main` protection: separate from the port diff; before the first cutover PR.
 
 ## Recovery sources
 
@@ -76,6 +78,17 @@ Wave 7 and 8 were checked on 2026-12-09: neither `ov-app` nor `ov-probe`
 references PyO3 or the bridge crates. They are pure patches. They still touch
 `ov-app` files that U1 and U5 will change, so they are rebased, not imported
 unchanged.
+
+The bridge crates are removed from the workspace at ADR-016. They remain in
+history (`feat/full-rust`, `main`) as reference only. Do not add them back as
+`cdylib`; if their logic is still wanted, port it into one of the six pure
+crates.
+
+Historical documents `docs/rust/ANALYZE*`, `docs/rust/ESITO-ONDATA-*`,
+`docs/rust/PASSAGGIO-FINALE.md` and `docs/rust/PIANO-RUST.md` describe the
+PyO3-scaffolding phase. They are records, not current instructions. Current
+truth: this map, `DECISIONS.md`, `HANDOFF.md` and
+`docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 
 ## Open questions
 

@@ -264,3 +264,27 @@ Decision: the owner approved the `toml_edit` crate as the only new dependency fo
 
 Consequences: `setup` edits Jcode through `toml_edit` and keeps comments and
 formatting. No other new dependency is approved.
+
+## ADR-016: Lift executed; max-performance release profile
+
+Status: accepted (2026-12-09)
+
+Context: ADR-011 kept five PyO3 bridge crates as migration scaffolding. The
+binary linked none of them, but the workspace still compiled them and the map
+still listed them as porting units. The owner asked for Rust only and maximum
+performance.
+
+Decision: remove `ov-config`, `ov-models`, `ov-failover`, `ov-catalog` and
+`ov-state`, with their shadows, generated wrappers and `cdylib` targets. The
+product lives in six crates: `ov-app`, `ov-config-core`, `ov-http`, `ov-probe`,
+`ov-protocol`, `ov-rotation`. The release profile uses fat LTO, one codegen unit
+and stripped symbols. `panic = "abort"` is not used: a panic in one request must
+not kill the proxy. `target-cpu=native` is not used: the release binary must run
+on other machines.
+
+Consequences: `Cargo.lock`, `cargo tree -p ov-app` and the binary contain no
+PyO3 or Python. `cargo machete` is clean. U2-U5 are no longer bridge-crate
+units; their product behavior stays in the six crates and is gated by U0
+replay. The release binary is 5.8 MB, answers `/health` in 16 ms and uses
+8.7 MB of RSS when idle on this machine; evidence is in
+`docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.

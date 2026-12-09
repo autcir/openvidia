@@ -2,7 +2,8 @@
 
 Date: 2026-12-09. Branch: `lavoro/port-rust-puro`, based on `main` at `00da9d7`.
 Worktree: `/home/autcir/.local/share/opencode/worktree/358d34/port-rust-puro`.
-Plan: `rust/MAP.md`. Decisions: `rust/DECISIONS.md` (ADR-001 … ADR-015).
+Plan: `rust/MAP.md`. Decisions: `rust/DECISIONS.md` (ADR-001 … ADR-016).
+Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 
 ## What is on the branch
 
@@ -25,15 +26,24 @@ Plan: `rust/MAP.md`. Decisions: `rust/DECISIONS.md` (ADR-001 … ADR-015).
 6. `foreground` refuses to start with no keys, repairs key file permissions,
    binds IPv4 and IPv6 loopback, graceful shutdown on Ctrl-C.
 7. README: removed the false claims that `setup` writes Codex and Grok config.
+8. Lift (ADR-016): removed the five PyO3 bridge crates, their shadows, generated
+   wrappers and `cdylib` targets. The workspace is six pure crates. `ov-app::config`
+   delegates to `ov-config-core`; duplicate validation and atomic-write code was
+   removed; `cargo machete` is clean.
+9. Release profile: fat LTO, one codegen unit, stripped symbols. No
+   `panic = "abort"` and no `target-cpu=native` (reasons in ADR-016).
 
 ## Evidence (2026-12-09)
 
 - `cargo fmt --all -- --check`: clean.
-- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
-- `cargo test --workspace --locked`: 28 suites, all green. `ov-app` has 92 unit
-  tests plus 9 integration tests; `ov-config-core` has 20.
-- `cargo tree -p ov-app | grep pyo3`: empty. `ldd` on the debug binary: no
-  Python.
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
+- `cargo test --workspace --locked --offline`: 239 tests, all green. `ov-app` has
+  88 unit tests plus 10 integration tests; `ov-config-core` has 13.
+- `cargo machete`: no unused dependency.
+- `cargo tree -p ov-app | grep pyo3`: empty. `Cargo.lock` has no PyO3. `ldd` on
+  the release binary: no Python.
+- Release binary: 5.8 MB, `--help` in 2-4 ms, `/health` in 16 ms, 8.7 MB RSS
+  idle, Ctrl-C closes the listener.
 - Isolated `setup` twice with fixture files: byte-identical output, two backups
   total (one per edited file), modes 0644/0644/0600, comments preserved.
 - `run echo hello`: warned that nothing served the port, set the three OpenAI
@@ -58,9 +68,9 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
    source only (ADR-014). Replay the Rust binary at 100% before calling any unit
    done.
 2. Dashboard route replay in a browser with the real token.
-3. U10 lift: remove the five PyO3 bridge crates from the shipped workspace,
-   `cdylib`, wrappers and shadows; keep them only if needed as non-shipped
-   reference. `cargo tree` of the final binary must have no PyO3.
+3. U2 and U3 parity decision: model-specific profiles and Build/Recent catalog
+   metadata are not in the binary. Port them or record them as known differences
+   after the replay shows whether a client sees them.
 4. Packaging: release tarball, checksum, rollback note; the systemd unit from
    wave 8 is present.
 5. At cutover: README desktop statements change (browser dashboard, no native
@@ -77,5 +87,6 @@ backups.
 
 ## Push
 
-No push yet. The branch has 19 commits on top of `origin/main`; run gitleaks on
-the same command line as the push when the owner decides to publish.
+The branch is pushed to `origin/lavoro/port-rust-puro`, 21 commits on top of
+`origin/main`. Run gitleaks on the same command line as every push; the owner
+decides the cutover tag.
