@@ -47,6 +47,9 @@ jobs:
       - name: test
         run: cargo test --manifest-path rust/Cargo.toml --locked
 
+      - name: unused dependencies
+        run: cargo machete rust
+
   dashboard:
     # Dashboard behavior is executed from source, not from a build artifact.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
