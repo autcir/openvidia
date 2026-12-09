@@ -7,7 +7,7 @@ use std::path::Path;
 
 pub use ov_config_core::active_model::{first_preset, load_active_model};
 pub use ov_config_core::endpoints::{
-    UPSTREAM_BASE, http2_enabled, outbound_proxy, upstream_endpoints,
+    Timeouts, UPSTREAM_BASE, http2_enabled, outbound_proxy, timeouts, upstream_endpoints,
 };
 pub use ov_config_core::keys::load_keys;
 pub use ov_config_core::paths::{config_dir, data_dir};

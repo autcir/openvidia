@@ -61,10 +61,12 @@ pub fn build_with_catalog(
     let keys = config::load_keys(dir);
     let token = config::control_token(dir)
         .map_err(|e| format!("cannot read or create the control token: {e}"))?;
+    let timeouts = config::timeouts(dir);
     let client_cfg = ClientConfig {
+        connect: std::time::Duration::from_secs_f64(timeouts.connect),
+        read: std::time::Duration::from_secs_f64(timeouts.read),
         http2: config::http2_enabled(),
         outbound_proxy: config::outbound_proxy(dir),
-        ..ClientConfig::default()
     };
     let up =
         Upstream::new(&client_cfg).map_err(|e| format!("cannot build the upstream client: {e}"))?;
