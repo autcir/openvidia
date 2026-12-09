@@ -53,13 +53,19 @@ Owner approved merge and cutover on 2026-12-09.
     binary, installer, systemd user unit, rollback note and license, plus its
     SHA-256. `release.yml` builds the same tarball on a `v*` tag and attaches it
     to the GitHub release. Workspace version is 2.3.0, the product version.
+16. Timeout parity: the 90-second initial probe remains catch-all only. Responses
+    and Messages use the selected model profile from the first attempt, as the
+    Python shims do. Kimi starts at 180 seconds; MiniMax and z-ai start at 60.
 
 ## Evidence (2026-12-09)
 
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
-- `cargo test --workspace --locked --offline`: 274 tests, all green after U2,
-  U3, the route replay and the CLI cases.
+- `cargo test --workspace --locked --offline`: 277 tests, all green after U2,
+  U3, the route replay, the CLI cases and the timeout-parity follow-up.
+- Timeout tests prove catch-all keeps the 90-second first-attempt probe,
+  Responses and Messages skip it, and rotation uses the profile timeout on every
+  later attempt. Clippy remains clean with warnings denied.
 - Dashboard route replay (`tests/dashboard_route_replay.rs`): 9 cases covering
   token/origin/host, masked keys and reveal, model/presets, thinking/effort/
   fallback, health/lifecycle, probe guard and the log stream, plus the removed

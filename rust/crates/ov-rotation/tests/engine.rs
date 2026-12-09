@@ -194,6 +194,54 @@ async fn read_timeout_stops_the_phase_without_cooling_keys() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn probe_timeout_applies_only_to_the_first_attempt() {
+    struct Timeouts {
+        steps: Mutex<VecDeque<SendResult<&'static str>>>,
+        seen: Mutex<Vec<Duration>>,
+    }
+
+    impl Sender for Timeouts {
+        type Resp = &'static str;
+
+        async fn send(&self, _k: &str, _i: usize, t: Duration) -> SendResult<&'static str> {
+            self.seen.lock().unwrap().push(t);
+            self.steps.lock().unwrap().pop_front().unwrap()
+        }
+    }
+
+    for (probe_timeout, expected) in [
+        (Some(Duration::from_secs(90)), vec![90, 60]),
+        (None, vec![60, 60]),
+    ] {
+        let p = pool(2);
+        let s = Timeouts {
+            steps: Mutex::new(VecDeque::from([
+                fail(401, "rotate"),
+                SendResult::Success("ok"),
+            ])),
+            seen: Mutex::new(Vec::new()),
+        };
+        let r = rotation_phase(
+            &p,
+            &s,
+            "vendor/m",
+            &eligible(&p),
+            &PhaseConfig {
+                read_timeout: Duration::from_secs(60),
+                probe_timeout,
+                ..cfg()
+            },
+            "timeouts",
+        )
+        .await;
+        assert!(r.resp.is_some());
+        let seen = s.seen.lock().unwrap();
+        let seconds: Vec<u64> = seen.iter().map(Duration::as_secs).collect();
+        assert_eq!(seconds, expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn three_network_errors_report_503_and_spare_the_keys() {
     let p = pool(5);
     let steps = (0..5)
