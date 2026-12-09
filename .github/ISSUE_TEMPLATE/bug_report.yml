@@ -38,6 +38,6 @@ body:
     id: version
     attributes:
       label: OpenVidia version and OS
-      placeholder: 2.2.0, Ubuntu 24.04, Python 3.12
+      placeholder: 2.3.0, Ubuntu 24.04, Rust 1.89
     validations:
       required: true

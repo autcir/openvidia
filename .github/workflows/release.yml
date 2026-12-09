@@ -4,34 +4,22 @@ on:
   push:
     tags:
       - "v*"
-  # Publish an existing tag to PyPI again, e.g. after the trusted publisher
-  # was configured on pypi.org: gh workflow run release.yml -f tag=v2.2.0
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to publish to PyPI (vX.Y.Z)
-        required: true
 
-# Every action in this file is pinned to a full commit SHA: these jobs hold
-# contents:write and an OIDC token that can publish to PyPI, so a moved tag
-# must not be able to run new code here. Dependabot bumps the SHA and the
-# version comment together.
+# Release jobs hold contents:write, so every action is pinned to a full commit.
 permissions:
   contents: write
 
 jobs:
   release:
     if: github.event_name == 'push'
-    # Self-hosted runner on soliso: hosted jobs need GitHub Actions minutes and
-    # the account is locked for billing — the self-hosted runner is immune.
     runs-on: [self-hosted, soliso, autcir, openvidia]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      # Prefer the hand-written CHANGELOG entry when one exists for this tag;
-      # fall back to the commit log so a release is never empty.
       - name: Build release notes
         id: notes
         run: |
@@ -90,45 +78,3 @@ jobs:
           files: |
             rust/target/package/${{ steps.artifact.outputs.name }}
             rust/target/package/${{ steps.artifact.outputs.name }}.sha256
-
-  pypi:
-    # Trusted Publishing: PyPI trusts this workflow through OIDC, so no API
-    # token is stored anywhere. It needs a one-time "trusted publisher" entry
-    # on pypi.org for autcir/openvidia, workflow release.yml, environment pypi.
-    #
-    # Build and upload share one job: the account cannot store artifacts
-    # ("Artifact storage quota has been hit", billing lock), so a separate
-    # build job has no way to hand over dist/. The OIDC token exists only in
-    # this job, and every action in it is pinned to a commit SHA.
-    name: Build and publish to PyPI
-    needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch') }}
-    runs-on: [self-hosted, soliso, autcir, openvidia]
-    environment:
-      name: pypi
-      url: https://pypi.org/project/openvidia/
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Validate the tag
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: $TAG"; exit 1; }
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
-
-      - name: Build sdist and wheel
-        run: |
-          rm -rf dist
-          uv build
-
-      - name: Publish
-        run: uv publish --trusted-publishing always dist/*

@@ -551,7 +551,7 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    const LATEST: &str = include_str!("../../../../tests/fixtures/nvidia-build-latest.html");
+    const LATEST: &str = include_str!("../testdata/nvidia-build-latest.html");
 
     #[test]
     fn parses_the_real_next_flight_schema() {
@@ -590,7 +590,7 @@ mod tests {
 
     #[test]
     fn detail_schema_only_accepts_the_official_host() {
-        let html = include_str!("../../../../tests/fixtures/nvidia-build-glm-detail.html");
+        let html = include_str!("../testdata/nvidia-build-glm-detail.html");
         assert_eq!(
             parse_detail_api_ids(html).unwrap(),
             BTreeSet::from(["z-ai/glm-5.3-flash".to_string()])

@@ -13,8 +13,8 @@ use axum::routing::get;
 use ov_app::catalog::BuildCatalog;
 use serde_json::{Value, json};
 
-const GLM_LIST: &str = include_str!("../../../../tests/fixtures/nvidia-build-glm-list.html");
-const GLM_DETAIL: &str = include_str!("../../../../tests/fixtures/nvidia-build-glm-detail.html");
+const GLM_LIST: &str = include_str!("../testdata/nvidia-build-glm-list.html");
+const GLM_DETAIL: &str = include_str!("../testdata/nvidia-build-glm-detail.html");
 const CANONICAL: &str = "z-ai/glm-5.3-flash";
 
 struct Upstream {

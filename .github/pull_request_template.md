@@ -21,7 +21,8 @@ Fixes #<issue_number> (if applicable)
 
 Describe the tests you ran:
 
-- [ ] All existing tests pass (`pytest tests/`)
+- [ ] All existing tests pass (`cargo test --manifest-path rust/Cargo.toml --workspace`)
+- [ ] Clippy passes with warnings denied
 - [ ] New tests added for new functionality
 - [ ] Manual testing performed (describe scenario)
 
@@ -29,16 +30,16 @@ Test evidence (screenshots, logs, etc.):
 
 ```bash
 # Command/output showing tests passing
-pytest tests/test_proxy.py -v
+cargo test --manifest-path rust/Cargo.toml --workspace --locked
+node --test rust/crates/ov-app/web/dashboard.test.cjs
 ```
 
 ## Checklist
 
 - [ ] My code follows the project's code style
-- [ ] I have added type hints to new functions
-- [ ] I have added docstrings to new public functions/classes
+- [ ] I have documented non-obvious behavior
 - [ ] I have updated the documentation (README, CHANGELOG, etc.)
-- [ ] I have verified that the build passes (`python -m build`)
+- [ ] I have verified that the release build passes (`cargo build --release --manifest-path rust/Cargo.toml`)
 - [ ] My commit messages follow Conventional Commits format
 
 ## Additional Context

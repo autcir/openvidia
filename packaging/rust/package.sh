@@ -29,6 +29,7 @@ install -m 644 "$ROOT/packaging/rust/README.md" "$STAGE/README.md"
 install -m 644 "$ROOT/packaging/systemd/openvidia-rs.service" "$STAGE/openvidia-rs.service"
 install -m 644 "$ROOT/docs/rust/ROLLBACK.md" "$STAGE/ROLLBACK.md"
 install -m 644 "$ROOT/LICENSE" "$STAGE/LICENSE"
+install -m 644 "$ROOT/rust/crates/ov-app/web/assets/logo.png" "$STAGE/logo.png"
 
 tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
 (cd "$OUT" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
