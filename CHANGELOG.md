@@ -5,7 +5,10 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-09
+
+The first Rust-only release. It replaces the Python `2.x` line, which remains
+installable as the documented rollback for one release.
 
 ### Changed
 - Dashboard metrics are measured instead of placeholder values: `/api/status` reports endpoint breaker health, `/api/stats` reports real rotations and the active key, and `/api/keys/stats` names the last served model per key.
