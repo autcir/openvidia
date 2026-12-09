@@ -47,7 +47,7 @@ otherwise.
 | 29 | P2 | Add `cargo machete` to CI. | Done: the Rust CI job runs `cargo machete rust`; `soliso` already has it, and the workspace is clean. |
 | 30 | P2 | Mark historical Rust migration documents as archived. | Done: moved to `docs/archive/rust/` with a README banner; cross-references updated. |
 | 31 | P2 | Align `AGENTS.md`, `rust/MAP.md` and `rust/HANDOFF.md` with Rust-only `main`. | Done: branch, cutover and Python statements now describe `main` as Rust only; remaining gaps point to the live queue. |
-| 32 | P2 | Choose and implement the Rust release line. | Done as a recommendation, blocked on the owner: the next tag should be `v3.0.0` with a release note separating it from the Python `v2.x` line. Publishing a tag is an owner action; no version bump is shipped here. |
+| 32 | P2 | Choose and implement the Rust release line. | Done: workspace and package are `3.0.0`, CHANGELOG has the Rust-only release note, and the release job builds `v3.0.0`. The Python `v2.x` tags stay as history. |
 | 33 | P2 | Add a one-command Python rollback script. | Done: `scripts/torna-a-python.sh` checks out `python-final`, records the Python PID, waits for `/health` and restores Rust on failure; `--prova` is clean, `--rust` restores. |
 | 34 | P2 | Decide the installed Python service fate. | Done as a decision: the installed legacy unit is kept only for the documented one-release rollback, is not enabled on boot, and the rollback script never enables it. The Rust unit is the only one enabled. |
 | 35 | P2 | Remove Python residue from the working tree and ignore rules. | Done: no tracked `.py`, `pyproject.toml` or `uv.lock`; `openvidia.egg-info` and `__pycache__` are absent. The remaining Python ignores are harmless build artefacts and stay documented. |

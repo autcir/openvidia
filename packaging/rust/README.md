@@ -54,7 +54,7 @@ before starting the Python service; never run both on port 1919.
 ## Build from source
 
 ```bash
-packaging/rust/package.sh 2.3.0
+packaging/rust/package.sh 3.0.0
 ```
 
 The script runs `cargo build --release --locked`, stages the binary, installer,

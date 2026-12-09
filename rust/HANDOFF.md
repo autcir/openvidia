@@ -52,7 +52,8 @@ Owner approved merge and cutover on 2026-12-09.
 15. Packaging: `packaging/rust/package.sh` builds the release tarball with the
     binary, installer, systemd user unit, rollback note and license, plus its
     SHA-256. `release.yml` builds the same tarball on a `v*` tag and attaches it
-    to the GitHub release. Workspace version is 2.3.0, the product version.
+    to the GitHub release. Workspace version is 3.0.0, the first Rust-only
+    product version.
 16. Timeout parity: the 90-second initial probe remains catch-all only. Responses
     and Messages use the selected model profile from the first attempt, as the
     Python shims do. Kimi starts at 180 seconds; MiniMax and z-ai start at 60.
@@ -176,5 +177,6 @@ binary, installer, unit, rollback note and icon.
 ## Push
 
 `main` is the integration branch. Run gitleaks on the same command line as every
-push. The released binary is `openvidia-rs` 2.3.0, attached to the v2.3.0
-release with its SHA-256.
+push. The released binary is `openvidia-rs` 3.0.0, attached to the v3.0.0
+release with its SHA-256 and a build-provenance attestation. The Python `v2.x`
+tags stay as history and the `python-final` archive as the rollback.
