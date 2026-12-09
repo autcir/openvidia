@@ -1,4 +1,4 @@
-//! Front-door pieces (wave 5). Not yet a running proxy: see `docs/rust/ESITO-ONDATA-5.md`.
+//! The front door: HTTP server, dashboard, protocol shims and the `setup`/`run` CLI.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]

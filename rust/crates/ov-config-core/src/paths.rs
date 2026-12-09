@@ -7,7 +7,7 @@ fn env_value(name: &str) -> Option<String> {
     env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }
 
-fn home_dir() -> PathBuf {
+pub fn home_dir() -> PathBuf {
     if let Some(home) = env_value("HOME").filter(|value| !value.is_empty()) {
         return PathBuf::from(home);
     }
@@ -28,10 +28,10 @@ fn home_dir() -> PathBuf {
 
 pub fn config_dir() -> PathBuf {
     if cfg!(windows) {
-        let base = env_value("APPDATA")
+        env_value("APPDATA")
             .map(PathBuf::from)
-            .unwrap_or_else(|| home_dir().join("AppData").join("Roaming"));
-        base.join("openvidia")
+            .unwrap_or_else(home_dir)
+            .join("openvidia")
     } else if cfg!(target_os = "macos") {
         home_dir()
             .join("Library")

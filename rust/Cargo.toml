@@ -2,17 +2,18 @@
 resolver = "3"
 members = [
   "crates/ov-config-core",
-  "crates/ov-failover",
-  "crates/ov-config",
-  "crates/ov-models",
-  "crates/ov-catalog",
-  "crates/ov-state",
   "crates/ov-http",
   "crates/ov-rotation",
   "crates/ov-probe",
   "crates/ov-protocol",
   "crates/ov-app",
 ]
+
+# The shipped binary: max performance, one codegen unit, no symbols.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
 
 [workspace.package]
 version = "0.1.0"
