@@ -34,13 +34,7 @@ fn asset(bytes: &'static [u8], mime: &'static str) -> Response {
     r
 }
 
-/// `^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`
-pub fn is_valid_model_id(s: &str) -> bool {
-    let mut it = s.chars();
-    matches!(it.next(), Some(c) if c.is_ascii_alphanumeric())
-        && s.chars().count() <= 128
-        && it.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-'))
-}
+pub use ov_probe::validation::is_valid_model_id;
 
 fn masked(keys: &[String]) -> Vec<String> {
     keys.iter().map(|k| mask_key(k)).collect()

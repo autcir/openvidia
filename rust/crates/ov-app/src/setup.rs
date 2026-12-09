@@ -16,11 +16,7 @@ pub const ENV_VAR: &str = "OPENVIDIA_API_KEY";
 pub const ENV_VAL: &str = "ignored";
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
+    ov_config_core::paths::home_dir()
 }
 
 /// The opencode config: `$XDG_CONFIG_HOME/opencode/opencode.json` or

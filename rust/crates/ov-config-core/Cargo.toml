@@ -8,9 +8,7 @@ publish.workspace = true
 description = "Pure-Rust configuration foundation for OpenVidia"
 
 [dependencies]
-serde = { workspace = true }
 serde_json = { workspace = true }
-tempfile = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -2,9 +2,9 @@
 //! `ov_rotation::engine::KeyPool`. Constants and rules follow `proxy_state.py`
 //! (cooldown table, adaptive 429 ceiling, account-wide throttle, model circuit).
 //!
-//! This is a compact re-implementation, not the `ov-state` crate: that one is built
-//! as a PyO3 extension and cannot be linked into a plain binary. It does not include
-//! Redis sync, the log fan-out buffers or the per-key usage history.
+//! This is the product implementation. The PyO3 bridge crates were removed at lift
+//! (ADR-016). Redis sync, the log fan-out buffers and the per-key usage history are
+//! out of scope.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, PoisonError};

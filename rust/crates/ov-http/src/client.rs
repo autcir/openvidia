@@ -1,8 +1,7 @@
 //! The one upstream client of the process and its timeouts, declared in one place.
 //!
-//! Values mirror `_TIMEOUT_DEFAULTS` in `openvidia/config.py:57`. They are copied here
-//! (not imported) because `ov-config` is a PyO3 extension crate that cannot be linked
-//! into a plain Rust binary; see the wave 2 outcome note.
+//! Values mirror `_TIMEOUT_DEFAULTS` in `openvidia/config.py:57`. They are declared
+//! here so the client has one source and no configuration round trip.
 
 use std::time::Duration;
 
