@@ -157,9 +157,22 @@ key files. The Rust binary writes the same formats (`keys.json`, `model_options.
 it edits outside its directory is opencode JSON and Jcode TOML, both with
 backups.
 
+## Rust-only `main`
+
+On 2026-12-09 the remaining Python tree was removed from `main` in a dedicated
+change. The browser bundle lives in `rust/crates/ov-app/web`, the dashboard Node
+test lives beside it, and the catalog fixtures live in
+`rust/crates/ov-app/testdata`. Root `install.sh` builds and installs the Rust
+binary. CI and release workflows are Rust only. The Python tree is preserved on
+branch `python` and tag `python-final` at `e36ec6d`; rollback is documented in
+`docs/rust/ROLLBACK.md`.
+
+Evidence for the change: 277 Rust workspace tests, Clippy with warnings denied,
+formatting check, 28 dashboard tests and a packaged tarball containing the
+binary, installer, unit, rollback note and icon.
+
 ## Push
 
-`main` is the integration branch; PR #30 was merged by rebase on 2026-12-09 and
-the delivery branch can be deleted. Run gitleaks on the same command line as
-every push. The released binary is `openvidia-rs` 2.3.0, attached to the v2.3.0
+`main` is the integration branch. Run gitleaks on the same command line as every
+push. The released binary is `openvidia-rs` 2.3.0, attached to the v2.3.0
 release with its SHA-256.

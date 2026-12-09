@@ -47,15 +47,16 @@ containing `?token=`, screenshots of revealed keys, or configuration backups.
 Fallback provider keys are resolved from the explicitly configured environment
 variable names; protect the service environment as well as configuration files.
 
-## Updates and automation
+## Releases and rollback
 
-Managed updates verify downloaded wheel hashes against PyPI metadata and
-stage candidates before activation. Hash verification is not an independent
-signature or a defense against a compromised package registry/publisher.
-Read [updates](docs/updates.md) for installation scope, checks and rollback.
+Releases are Rust tarballs attached to a GitHub tag. Verify the published
+`.sha256` before installing; the checksum detects a corrupted download or a
+mismatch with the published artifact, but it is not an independent signature.
+Read [rollback](docs/rust/ROLLBACK.md) for the archived Python tree and the
+configuration contract.
 
-External-fork code must not run on the persistent self-hosted runner. Current
-CI and catalog jobs skip external-fork PRs; maintainers should review changes
-and test them in an isolated environment. Authentication failures, unauthorized
-administrative access, leaked keys, unsafe update activation and remote-data
-injection in the dashboard are appropriate private security reports.
+External-fork code must not run on the persistent self-hosted runner. Current CI
+jobs skip external-fork PRs; maintainers should review changes and test them in
+an isolated environment. Authentication failures, unauthorized administrative
+access, leaked keys, unsafe release replacement and remote-data injection in the
+dashboard are appropriate private security reports.

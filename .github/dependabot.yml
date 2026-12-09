@@ -8,14 +8,3 @@ updates:
       interval: monthly
     commit-message:
       prefix: "ci"
-
-  - package-ecosystem: pip
-    directory: "/"
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: "deps"
-    groups:
-      # One PR for routine bumps; security updates still arrive on their own.
-      minor-and-patch:
-        update-types: [minor, patch]

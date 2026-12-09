@@ -1,9 +1,12 @@
-# Rollback to the Python package
+# Rollback to the Python front end
 
-The Rust binary and the Python package are two front ends over the same state.
-Both read and write `~/.config/openvidia`, both use port 1919, and both expect
-the same `keys.json` and `control_token`. Keeping the Python package installed
-is the rollback path for the first release (ADR-006).
+The Rust binary is the current implementation. The last Python tree is kept as
+the branch `python` and the annotated tag `python-final`, both at `e36ec6d`.
+The Python package reads and writes the same `~/.config/openvidia` files, so
+rollback does not require moving or converting the key store.
+
+`main` intentionally no longer contains the Python package. The archive is a
+separate tree, not a runtime dependency of the Rust binary.
 
 ## Order
 
@@ -14,20 +17,26 @@ is the rollback path for the first release (ADR-006).
    ss -ltnp 'sport = :1919'
    ```
 
-2. Start the Python service, or run it in a terminal:
+2. Start the Python service already installed on the machine, or install the
+   archived tree in an isolated worktree:
 
    ```bash
-   systemctl --user enable --now openvidia.service
-   # or: ./install.sh --headless --service
+   git worktree add ~/.local/share/openvidia-python python-final
+   cd ~/.local/share/openvidia-python
+   uv sync --frozen
+   uv run openvidia foreground
    ```
 
-3. Open the dashboard and check `/health`, then send one real request through
-   the client you use.
+   If the previous Python virtual environment is still present, start its
+   `openvidia` executable directly. Do not replace the Rust configuration
+   directory.
+
+3. Open the dashboard, check `/health`, then send one real request through the
+   client you use.
 
 Never run both services together. The Rust unit declares
-`Conflicts=openvidia.service`, and the launcher refuses a port owned by another
-service, but the check is not a substitute for stopping one before starting the
-other.
+`Conflicts=openvidia.service`, but stopping one before starting the other is the
+actual safety step.
 
 ## What the Rust binary wrote
 
@@ -36,21 +45,21 @@ other.
 - `model_options.json`, `active_model`, `presets.json`, `compaction.json`,
   `timeouts.json`, `model_limits.json`, `model-validation.json`,
   `build-catalog.json`: same schemas; catalog cache is schema 2.
-- OpenCode JSON and Jcode TOML outside the config directory: edited with a
-  backup next to the file (`.bak-<timestamp>`), and the Jcode edit preserves
+- OpenCode JSON and Jcode TOML outside the configuration directory: edited with
+  a backup next to the file (`.bak-<timestamp>`), and the Jcode edit preserves
   comments through `toml_edit`.
 
 If a file is unreadable after a downgrade, restore the newest adjacent backup
-and retry. Do not delete `keys.json` or `control_token`: the Python package
-uses the same ones.
+and retry. Do not delete `keys.json` or `control_token`: both front ends use the
+same ones.
 
-## Checksums
+## Back to Rust
 
-Every release publishes a `.sha256` next to the tarball. Verify before install:
+Stop the Python process, then:
 
 ```bash
-sha256sum -c openvidia-rs-<version>-x86_64-unknown-linux-gnu.tar.gz.sha256
+systemctl --user enable --now openvidia-rs.service
+curl -fsS http://localhost:1919/health
 ```
 
-The release has no self-update in the first version (ADR-004). Install the new
-tarball over the old binary, then restart the user service.
+The Rust and Python front ends must never listen on port 1919 at the same time.

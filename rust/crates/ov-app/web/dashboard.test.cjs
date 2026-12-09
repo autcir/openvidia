@@ -27,7 +27,7 @@ function dashboard(fetch) {
       createElement: element, getElementById(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id) } },
     EventSource: class { constructor() { eventSources.push(this) } }, setInterval() {}, setTimeout() {}, clearTimeout() {}
   })
-  const source = fs.readFileSync(path.join(__dirname, '../openvidia/web/main.js'), 'utf8')
+  const source = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   vm.runInContext(source.split('/* ── Init ─')[0], context)
   vm.runInContext('renderUsage = () => {}; const notices = []; toast = (text, level) => notices.push({text, level})', context)
   return { run: code => vm.runInContext(code, context), nodes, eventSources }

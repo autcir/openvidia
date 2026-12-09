@@ -21,11 +21,11 @@ use crate::config;
 use crate::forward::AppState;
 use crate::proxy::json_response;
 
-const INDEX: &[u8] = include_bytes!("../../../../openvidia/web/index.html");
-const STYLES: &[u8] = include_bytes!("../../../../openvidia/web/styles.css");
-const MAIN_JS: &[u8] = include_bytes!("../../../../openvidia/web/main.js");
-const LOGO: &[u8] = include_bytes!("../../../../openvidia/web/logo.png");
-const FAVICON: &[u8] = include_bytes!("../../../../openvidia/web/favicon.ico");
+const INDEX: &[u8] = include_bytes!("../web/index.html");
+const STYLES: &[u8] = include_bytes!("../web/styles.css");
+const MAIN_JS: &[u8] = include_bytes!("../web/main.js");
+const LOGO: &[u8] = include_bytes!("../web/logo.png");
+const FAVICON: &[u8] = include_bytes!("../web/favicon.ico");
 
 fn asset(bytes: &'static [u8], mime: &'static str) -> Response {
     let mut r = Response::new(Body::from(bytes));

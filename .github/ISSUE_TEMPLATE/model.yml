@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Per-model presets live in `_MODEL_OPTIONS_DEFAULTS["per_model"]` in
-        `openvidia/config.py`. Only measured settings are accepted: say how
-        you measured them.
+        Per-model options live in `model_options.json`; timeout and thinking
+        profiles live in `rust/crates/ov-app/src/model_profiles.rs`. Only
+        measured settings are accepted: say how you measured them.
   - type: input
     id: model
     attributes:

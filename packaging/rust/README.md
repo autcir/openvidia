@@ -1,9 +1,10 @@
 # OpenVidia, pure Rust binary
 
-Linux x86_64 tarball for the Rust rewrite of OpenVidia. It speaks the same
-OpenAI, Anthropic and Responses endpoints as the Python package and reads the
-same `~/.config/openvidia` directory: `keys.json`, `control_token`,
-`model_options.json`, `build-catalog.json`, `cli_targets.json` and the rest.
+Linux x86_64 tarball for the Rust implementation of OpenVidia. It speaks the
+same OpenAI, Anthropic and Responses endpoints as the archived Python front end
+and reads the same `~/.config/openvidia` directory: `keys.json`,
+`control_token`, `model_options.json`, `build-catalog.json`, `cli_targets.json`
+and the rest.
 
 The binary serves the dashboard in the system browser. There is no embedded
 native window and no tray in this release (ADR-003).
@@ -46,9 +47,9 @@ The launcher opens `http://localhost:1919/?token=…`; the token is read from
 
 ## Roll back to Python
 
-See `ROLLBACK.md`. The Python package stays installed and shares the same
-configuration directory. Stop the Rust unit before starting the Python
-service; never run both on port 1919.
+See `ROLLBACK.md`. The Python tree is archived on branch `python` and tag
+`python-final`, and shares the same configuration directory. Stop the Rust unit
+before starting the Python service; never run both on port 1919.
 
 ## Build from source
 
