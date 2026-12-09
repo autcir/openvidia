@@ -180,8 +180,21 @@ fn phase_config(model: &str, probe: bool) -> PhaseConfig {
     }
 }
 
-/// Run one request through endpoints, rotation and (for chat) provider fallback.
-pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forwarded, Failure> {
+/// Run one catch-all request through endpoints, rotation and provider fallback.
+pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, Failure> {
+    forward_inner(st, req, true).await
+}
+
+/// Responses and Messages use the model profile from their first attempt.
+pub async fn forward_protocol(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, Failure> {
+    forward_inner(st, req, false).await
+}
+
+async fn forward_inner(
+    st: &Arc<AppState>,
+    mut req: Request<'_>,
+    initial_probe: bool,
+) -> Result<Forwarded, Failure> {
     let mut swap: Option<Failover> = None;
     let mut model = req
         .payload
@@ -300,6 +313,7 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
             body.clone(),
             &forward_headers,
             streaming_chat,
+            initial_probe,
         )
         .await;
         if res.outcome.class == Some(FailureClassTag::QueueTimeout) && is_chat {
@@ -332,6 +346,7 @@ pub async fn forward(st: &Arc<AppState>, mut req: Request<'_>) -> Result<Forward
                         body.clone(),
                         &forward_headers,
                         streaming_chat,
+                        initial_probe,
                     )
                     .await;
                 }
@@ -470,6 +485,7 @@ async fn rotate_once(
     body: Option<Bytes>,
     forward_headers: &reqwest::header::HeaderMap,
     streaming_chat: bool,
+    initial_probe: bool,
 ) -> ov_rotation::engine::PhaseResult<Opened> {
     let sender = ChatSender {
         client: &st.up.client,
@@ -486,7 +502,7 @@ async fn rotate_once(
         &sender,
         model,
         eligible,
-        &phase_config(model, true),
+        &phase_config(model, initial_probe),
         "catch-all",
     )
     .await
@@ -526,4 +542,34 @@ async fn provider_fallback(
         });
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catch_all_uses_the_initial_probe_timeout() {
+        for model in ["moonshotai/kimi-k3.1-pro", "minimaxai/minimax-m3.1-flash"] {
+            let cfg = phase_config(model, true);
+            assert_eq!(cfg.probe_timeout, Some(MODEL_PROBE_TIMEOUT));
+            assert_eq!(
+                cfg.read_timeout,
+                crate::model_profiles::get(Some(model)).read_timeout
+            );
+        }
+    }
+
+    #[test]
+    fn responses_and_messages_use_the_profile_from_the_first_attempt() {
+        for (model, seconds) in [
+            ("moonshotai/kimi-k3.1-pro", 180),
+            ("minimaxai/minimax-m3.1-flash", 60),
+            ("z-ai/glm-5.3-flash", 60),
+        ] {
+            let cfg = phase_config(model, false);
+            assert_eq!(cfg.probe_timeout, None);
+            assert_eq!(cfg.read_timeout, Duration::from_secs(seconds));
+        }
+    }
 }

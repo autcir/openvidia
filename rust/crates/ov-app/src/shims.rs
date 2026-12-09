@@ -295,7 +295,7 @@ pub async fn messages_handler(
             {
                 return;
             }
-            let fut = crate::forward::forward(
+            let fut = crate::forward::forward_protocol(
                 &st2,
                 Request {
                     method: reqwest::Method::POST,
@@ -334,7 +334,7 @@ pub async fn messages_handler(
         });
         return sse_response(rx, &[]);
     }
-    let res = crate::forward::forward(
+    let res = crate::forward::forward_protocol(
         &st,
         Request {
             method: reqwest::Method::POST,
@@ -420,7 +420,7 @@ pub async fn responses_handler(
             if !send_all(&tx, tr.opening()).await {
                 return;
             }
-            let fut = crate::forward::forward(
+            let fut = crate::forward::forward_protocol(
                 &st2,
                 Request {
                     method: reqwest::Method::POST,
@@ -452,7 +452,7 @@ pub async fn responses_handler(
         });
         return sse_response(rx, &[("x-openvidia-served-model", model)]);
     }
-    let res = crate::forward::forward(
+    let res = crate::forward::forward_protocol(
         &st,
         Request {
             method: reqwest::Method::POST,
