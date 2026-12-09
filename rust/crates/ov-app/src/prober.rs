@@ -49,6 +49,7 @@ impl Transport for AppTransport {
                         raw_body: None,
                         headers: &headers,
                         strict_model: true,
+                        provider_fallback: false,
                     },
                 )
                 .await;
@@ -295,6 +296,7 @@ pub async fn fetch_api_ids(st: &Arc<AppState>) -> Option<Vec<String>> {
             raw_body: None,
             headers: &headers,
             strict_model: true,
+            provider_fallback: false,
         },
     )
     .await

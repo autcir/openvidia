@@ -566,6 +566,7 @@ async fn summarize(
             raw_body: None,
             headers: &headers,
             strict_model: true,
+            provider_fallback: false,
         },
     )
     .await;

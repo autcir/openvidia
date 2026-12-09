@@ -32,13 +32,35 @@ Final review: `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
    removed; `cargo machete` is clean.
 9. Release profile: fat LTO, one codegen unit, stripped symbols. No
    `panic = "abort"` and no `target-cpu=native` (reasons in ADR-016).
+10. U2 model profiles ported from `model_profiles.py`: exact, namespace and
+    keyword resolution with the shipped tables, `normalize_payload`
+    (Mistral `tool_choice`, thinking flags), per-profile read timeout, 529
+    retry budget, backoff and 15 s keepalive on `/v1/responses` and `/v1/messages`.
+11. U3 catalog ported from `catalog.py`: Next Flight parsing, detail
+    `model.default` resolution restricted to official hosts, schema 2 one-hour
+    cache at `build-catalog.json`, enrichment of `/v1/models`. The `models`
+    summary is rebuilt from the enriched list and keeps `openvidia` first.
+12. State parity: `pool.rs` tracks `gateway_timeouts`, `rate_limited` and
+    `too_slow`; `/api/model-health` returns the Python `ModelHealth.as_dict()`
+    shape. `swap.rs` exposes `recent_counts` for `failovers_24h`.
+13. Cancellation claim leak fixed in `ov-rotation`: an `InFlight` RAII guard
+    releases the count on abort, proven by a paused-time test.
+14. Provider fallback hidden behind `Request.provider_fallback`; only the
+    catch-all chat route sets it, matching the Python shims.
 
 ## Evidence (2026-12-09)
 
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
-- `cargo test --workspace --locked --offline`: 239 tests, all green. `ov-app` has
-  88 unit tests plus 10 integration tests; `ov-config-core` has 13.
+- `cargo test --workspace --locked --offline`: 269 tests, all green after U2,
+  U3 and the route replay. `ov-app` has 99 unit tests plus 27 integration tests.
+- Dashboard route replay (`tests/dashboard_route_replay.rs`): 8 cases covering
+  token/origin/host, masked keys and reveal, model/presets, thinking/effort/
+  fallback, health/lifecycle, probe guard and the log stream.
+- Protocol stream replay (`tests/protocol_streams.rs`): chat order and `[DONE]`,
+  Anthropic tool stream with one `message_stop`, Responses stream with one
+  `response.completed`.
+- Catalog and models replay: 4 catalog cases and 3 `/v1/models` cases.
 - `cargo machete`: no unused dependency.
 - `cargo tree -p ov-app | grep pyo3`: empty. `Cargo.lock` has no PyO3. `ldd` on
   the release binary: no Python.
@@ -72,14 +94,14 @@ requires idempotence; recorded in `rust/known-diffs.jsonl`.
 
 1. U0 app cases and replay. No Python runtime in this repository: reconstruct
    cases from `tests/` and from sanitized client traces. Python is reference
-   source only (ADR-014). Replay the Rust binary at 100% before calling any unit
-   done.
-2. Dashboard route replay in a browser with the real token.
-3. U2 and U3 parity decision: model-specific profiles and Build/Recent catalog
-   metadata are not in the binary. Port them or record them as known differences
-   after the replay shows whether a client sees them.
-4. Packaging: release tarball, checksum, rollback note; the systemd unit from
-   wave 8 is present.
+   source only (ADR-014). Dashboard routes and the three protocol streams already
+   replay; the CLI and the remaining HTTP edges are open. Replay the Rust binary
+   at 100% before calling any unit done.
+2. Packaging: release tarball, checksum, rollback note; the systemd unit from
+   wave 8 is present. Add the Rust binary release workflow.
+3. Live one-shot smoke with OpenCode 2.4.6, Codex 0.174.0 and Claude Code
+   2.1.339 in isolated configs.
+4. `main` protection, PR and CI run. Merge and cutover remain the owner decision.
 5. At cutover: README desktop statements change (browser dashboard, no native
    window or tray), and the Python package stays documented as rollback for one
    release, sharing `~/.config/openvidia` and the same key files.

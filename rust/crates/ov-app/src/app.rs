@@ -41,6 +41,23 @@ pub fn build_with(
     echo_logs: bool,
     data_dir: PathBuf,
 ) -> Result<Built, String> {
+    build_with_catalog(
+        dir,
+        port,
+        echo_logs,
+        data_dir,
+        crate::catalog::BuildCatalog::new(dir),
+    )
+}
+
+/// [`build_with`] with an explicit Build catalog, so replay tests never leave the host.
+pub fn build_with_catalog(
+    dir: &Path,
+    port: u16,
+    echo_logs: bool,
+    data_dir: PathBuf,
+    catalog: crate::catalog::BuildCatalog,
+) -> Result<Built, String> {
     config::ensure_private_dir(dir);
     let keys = config::load_keys(dir);
     let token = config::control_token(dir)
@@ -86,6 +103,7 @@ pub fn build_with(
         logs,
         vision: Mutex::new(HashSet::new()),
         live: Mutex::new(ov_probe::live::LiveCatalog::new()),
+        catalog: Arc::new(catalog),
         probe_lock: tokio::sync::Mutex::new(()),
         compactor: crate::compact::Compactor::default(),
         restart_requested: AtomicBool::new(false),

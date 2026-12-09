@@ -246,6 +246,46 @@ async fn overload_529_retries_the_same_key_then_succeeds() {
     );
 }
 
+/// A cancelled phase must not leave the key's in-flight claim behind: the client
+/// left, so no inference is running for it any more.
+#[tokio::test(start_paused = true)]
+async fn cancellation_releases_the_in_flight_claim() {
+    struct Pending;
+    impl Sender for Pending {
+        type Resp = &'static str;
+        async fn send(&self, _k: &str, _i: usize, _t: Duration) -> SendResult<&'static str> {
+            std::future::pending().await
+        }
+    }
+
+    let p = std::sync::Arc::new(pool(1));
+    let s = Pending;
+    let p2 = p.clone();
+    let task = tokio::spawn(async move {
+        let eligible = HashSet::from(["k0".to_string()]);
+        rotation_phase(
+            &*p2,
+            &s,
+            "vendor/m",
+            &eligible,
+            &PhaseConfig {
+                max_attempts: 1,
+                read_timeout: Duration::from_secs(60),
+                probe_timeout: None,
+                max_529_retries: 1,
+                backoff_529: Duration::from_secs(1),
+            },
+            "cancel",
+        )
+        .await
+    });
+    tokio::task::yield_now().await;
+    assert_eq!(*p.in_flight.lock().unwrap(), 1);
+    task.abort();
+    let _ = task.await;
+    assert_eq!(*p.in_flight.lock().unwrap(), 0);
+}
+
 #[test]
 fn taxonomy_agrees_with_the_engine() {
     assert_eq!(classify(529, None), FailureClass::Overloaded);

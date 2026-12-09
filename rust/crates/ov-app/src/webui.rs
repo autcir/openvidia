@@ -210,14 +210,7 @@ async fn presets_set(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -
 }
 
 async fn model_health(State(st): State<Arc<AppState>>) -> Response {
-    let mut map = serde_json::Map::new();
-    for (m, requests, success) in st.pool.model_stats() {
-        map.insert(
-            m.clone(),
-            json!({"requests": requests, "success": success, "median_ttft_s": st.pool.model_ttft_p50(&m),
-                "circuit_open": st.pool.is_model_circuit_open(&m)}),
-        );
-    }
+    let map: serde_json::Map<String, Value> = st.pool.model_health().into_iter().collect();
     json_response(200, Value::Object(map))
 }
 
