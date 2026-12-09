@@ -118,6 +118,7 @@ async function updateRunningState() {
     const running = st.running
     $('statusText').textContent = running ? 'Running' : 'Stopped'
     $('statusDot').querySelector('.pulse-dot').className = `pulse-dot ${running ? 'running' : ''}`
+    if (st.port) $('portDisplay').textContent = String(st.port)
     $('stopBtn').style.display = running ? '' : 'none'
     $('startBtn').style.display = running ? 'none' : ''
     $('hKeyCount').textContent = `${st.keys || 0} keys`

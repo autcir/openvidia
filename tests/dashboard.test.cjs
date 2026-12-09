@@ -60,6 +60,13 @@ for (const [action, route, variable, before, after, response] of [
   }
 }
 
+test('status reports the port actually bound', async () => {
+  const d = dashboard(async url => url === '/api/status' ? reply({running:true,port:1974,keys:2}) : reply({}))
+  await d.run('updateRunningState()')
+  assert.equal(d.nodes.get('portDisplay').textContent, '1974')
+  assert.equal(d.nodes.get('hKeyCount').textContent, '2 keys')
+})
+
 test('catalog refresh discovers new models and preserves the last good list after an outage', async () => {
   let response = reply({data:[{id:'vendor/new', capabilities:{tools:true}}]})
   const d = dashboard(async url => url === '/v1/models' ? response : reply({}))
