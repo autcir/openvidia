@@ -1,7 +1,7 @@
 # Coding agent briefing: improve OpenVidia without stopping
 
 Repository: `/home/autcir/.local/share/opencode/worktree/358d34/port-rust-puro`
-Branch: `lavoro/miglioramenti-35`
+Branch: the current delivery branch, based on `main`
 Queue: `docs/rust/LOOP-MIGLIORAMENTI-35.md`
 
 ## Your job
@@ -40,13 +40,11 @@ reason. Never mark an item done from reading code alone.
 All rows are `done` or `blocked`. Blocked rows and their reason:
 
 - 7: proxy-side retry changes latency semantics; product decision.
-- 8: in-flight caps need a schema and a default; product decision.
-- 10: live cycle interval and spend budget; product policy.
 - 12: macOS/Windows CI needs GitHub-hosted runner billing.
 - 14: production deployment is an owner action on the target host.
 - 15: a real soak spends quota; needs an approved duration and budget.
-- 18: multi-process config sharing needs a lock/port policy.
-- 28: `cargo-deny` is not installed on `soliso`; installing it needs approval.
 - 27: no headless browser is a documented runner prerequisite.
+- 28: `cargo-deny` is not installed on `soliso`; installing it needs approval.
 
-The next agent should start by confirming this table, not by re-planning it.
+Items 8, 10 and 18 are done as opt-in, default-off features. The next agent
+should start by confirming this table, not by re-planning it.

@@ -99,6 +99,51 @@ fn run_reports_a_missing_binary_with_127() {
 }
 
 #[test]
+fn foreground_refuses_a_second_process_on_the_same_config() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = config(d.path());
+    let mut keys = std::fs::File::create(dir.join("keys.json")).unwrap();
+    keys.write_all(br#"["nvapi-cli-case-key-123456"]"#).unwrap();
+    let first_port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut first = spawn(&["foreground", "--port", &first_port.to_string()], d.path());
+    let health = format!("http://127.0.0.1:{first_port}/health");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut ready = false;
+    while Instant::now() < deadline {
+        if std::process::Command::new("curl")
+            .args(["-fsS", "-m", "1", &health])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            ready = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(ready, "the first process did not answer /health");
+    let second_port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let out = run(
+        &["foreground", "--port", &second_port.to_string()],
+        d.path(),
+    );
+    first.kill().unwrap();
+    let _ = first.wait();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("already uses"), "{error}");
+}
+
+#[test]
 fn foreground_refuses_a_busy_port() {
     let d = tempfile::tempdir().unwrap();
     let dir = config(d.path());

@@ -42,6 +42,8 @@ struct BodyState {
     body: Option<OpenedBody>,
     #[allow(dead_code)]
     claim: crate::forward::Claim,
+    #[allow(dead_code)]
+    permit: Option<crate::forward::InFlightPermit>,
     st: Arc<AppState>,
     model: String,
 }
@@ -85,10 +87,12 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
         model,
         provider: _,
         swap: _,
+        permit,
     } = f;
     let state = BodyState {
         body: Some(opened.body),
         claim,
+        permit,
         st: st.clone(),
         model,
     };

@@ -293,6 +293,16 @@ and `pool`. A positive finite number replaces only its own key; an invalid or
 malformed file leaves the defaults in place. The per-model read profile still
 wins for the first and later attempts on its route.
 
+`OPENVIDIA_MAX_IN_FLIGHT` sets an optional global cap on concurrent forwarded
+requests. It is off by default; when the cap is reached the proxy answers `429`
+with `Retry-After: 5` instead of queueing silently. One process per
+configuration directory is enforced by `proxy.lock`.
+
+The live catalog is opt-in with `OPENVIDIA_LIVE_CATALOG=1`;
+`OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` and
+`OPENVIDIA_LIVE_CATALOG_MAX_MODELS` tune its interval and size, and a fully
+saturated key pool skips the cycle.
+
 Build the release tarball and checksum:
 
 ```bash

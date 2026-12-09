@@ -61,6 +61,59 @@ pub struct AppState {
     pub restart_requested: AtomicBool,
     /// True when a foreground process owns this proxy and can restart it.
     pub owner_present: AtomicBool,
+    /// Optional cap on concurrent forwarded requests; `0` means no cap.
+    pub max_in_flight: usize,
+    pub in_flight: Arc<AtomicU64>,
+}
+
+/// Admission permit for the optional in-flight cap. Dropping it, including on
+/// client disconnect or task cancellation, gives the slot back.
+#[derive(Debug)]
+pub struct InFlightPermit {
+    counter: Arc<AtomicU64>,
+}
+
+impl Drop for InFlightPermit {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// `OPENVIDIA_MAX_IN_FLIGHT`: a positive integer enables the cap, anything else
+/// keeps it off, so the shipped behaviour stays unbounded.
+pub fn max_in_flight(value: Option<&str>) -> usize {
+    value
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(0)
+}
+
+pub fn try_acquire_slot(
+    limit: usize,
+    counter: &Arc<AtomicU64>,
+) -> Result<Option<InFlightPermit>, Failure> {
+    if limit == 0 {
+        return Ok(None);
+    }
+    let current = counter.fetch_add(1, Ordering::Relaxed);
+    if current >= limit as u64 {
+        counter.fetch_sub(1, Ordering::Relaxed);
+        return Err(Failure {
+            status: 429,
+            body: json!({
+                "error": "proxy concurrency limit reached; retry shortly",
+                "limit": limit
+            }),
+            retry_after: Some(5),
+        });
+    }
+    Ok(Some(InFlightPermit {
+        counter: counter.clone(),
+    }))
+}
+
+pub fn try_acquire_in_flight(st: &AppState) -> Result<Option<InFlightPermit>, Failure> {
+    try_acquire_slot(st.max_in_flight, &st.in_flight)
 }
 
 impl AppState {
@@ -103,8 +156,11 @@ pub struct Forwarded {
     pub provider: Option<String>,
     /// Set when the proxy answered with another model than the one requested.
     pub swap: Option<Failover>,
+    /// Slot in the optional concurrency cap; held until the reply is done.
+    pub permit: Option<InFlightPermit>,
 }
 
+#[derive(Debug)]
 pub struct Failure {
     pub status: u16,
     pub body: Value,
@@ -195,6 +251,7 @@ async fn forward_inner(
     mut req: Request<'_>,
     initial_probe: bool,
 ) -> Result<Forwarded, Failure> {
+    let mut permit = try_acquire_in_flight(st)?;
     let mut swap: Option<Failover> = None;
     let mut model = req
         .payload
@@ -233,8 +290,9 @@ async fn forward_inner(
     if candidates.is_empty() {
         st.log("✗ No valid keys available");
         if req.provider_fallback
-            && let Some(f) = provider_fallback(st, &req, &model).await
+            && let Some(mut f) = provider_fallback(st, &req, &model).await
         {
+            f.permit = permit.take();
             return Ok(f);
         }
         return Err(Failure::new(503, "no valid keys available"));
@@ -271,8 +329,9 @@ async fn forward_inner(
         }
         if !refused.is_empty() {
             if req.provider_fallback
-                && let Some(f) = provider_fallback(st, &req, &model).await
+                && let Some(mut f) = provider_fallback(st, &req, &model).await
             {
+                f.permit = permit.take();
                 return Ok(f);
             }
             return Err(Failure {
@@ -387,6 +446,7 @@ async fn forward_inner(
             model,
             provider: None,
             swap,
+            permit,
         });
     }
 
@@ -417,8 +477,9 @@ async fn forward_inner(
     }
     if req.provider_fallback
         && !streaming_chat
-        && let Some(f) = provider_fallback(st, &req, &model).await
+        && let Some(mut f) = provider_fallback(st, &req, &model).await
     {
+        f.permit = permit.take();
         return Ok(f);
     }
     if outcome.class == Some(FailureClassTag::QueueTimeout) {
@@ -537,6 +598,7 @@ async fn provider_fallback(
             model: model.to_string(),
             provider: Some(provider.name.clone()),
             swap: None,
+            permit: None,
         });
     }
     None
@@ -545,6 +607,31 @@ async fn provider_fallback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_in_flight_cap_is_opt_in_and_releases_on_drop() {
+        assert_eq!(max_in_flight(None), 0);
+        for bad in [Some("0"), Some("-2"), Some("x")] {
+            assert_eq!(max_in_flight(bad), 0, "{bad:?}");
+        }
+        assert_eq!(max_in_flight(Some("3")), 3);
+
+        let counter = Arc::new(AtomicU64::new(0));
+        let first = try_acquire_slot(2, &counter).unwrap();
+        let second = try_acquire_slot(2, &counter).unwrap();
+        assert!(first.is_some() && second.is_some());
+        let denied = try_acquire_slot(2, &counter).expect_err("third must be refused");
+        assert_eq!(denied.status, 429);
+        assert_eq!(denied.retry_after, Some(5));
+        drop(first);
+        let reused = try_acquire_slot(2, &counter).unwrap();
+        assert!(reused.is_some());
+        assert_eq!(counter.load(Ordering::Relaxed), 2);
+        drop(second);
+        drop(reused);
+        assert_eq!(counter.load(Ordering::Relaxed), 0);
+        assert!(try_acquire_slot(0, &counter).unwrap().is_none());
+    }
 
     #[test]
     fn catch_all_uses_the_initial_probe_timeout() {
