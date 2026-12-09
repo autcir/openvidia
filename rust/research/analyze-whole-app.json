@@ -1,0 +1,558 @@
+{
+  "schema": "rust-anything/analyze@1",
+  "language": "python",
+  "summary": {
+    "packages": 1,
+    "source_files": 27,
+    "test_files": 33,
+    "ui_files": 0,
+    "loc": 9400,
+    "units": 2,
+    "ready": 1,
+    "caution": 0,
+    "blocked": 1,
+    "keep": 0,
+    "parse_errors": 0
+  },
+  "packages": [
+    {
+      "name": "openvidia",
+      "dir": "",
+      "order": 1,
+      "runtime": "portable",
+      "workspace_deps": [],
+      "test_files": 33,
+      "units": [
+        "openvidia/",
+        "scripts/"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "openvidia/",
+      "package": "openvidia",
+      "files": [
+        "openvidia/__init__.py",
+        "openvidia/__main__.py",
+        "openvidia/_upstream_utils.py",
+        "openvidia/anthropic_shim.py",
+        "openvidia/catalog.py",
+        "openvidia/compaction.py",
+        "openvidia/config.py",
+        "openvidia/embedding_cache.py",
+        "openvidia/failover.py",
+        "openvidia/graph_engine.py",
+        "openvidia/model_profiles.py",
+        "openvidia/model_validation.py",
+        "openvidia/provider_fallback.py",
+        "openvidia/proxy_app.py",
+        "openvidia/proxy_state.py",
+        "openvidia/redis_sync.py",
+        "openvidia/responses_shim.py",
+        "openvidia/safe_file.py",
+        "openvidia/server_manager.py",
+        "openvidia/soak.py",
+        "openvidia/updater.py",
+        "openvidia/upstream_router.py",
+        "openvidia/validate_models.py",
+        "openvidia/webui.py"
+      ],
+      "loc": 9047,
+      "wave": 0,
+      "readiness": 0,
+      "status": "blocked",
+      "bridge": "pyo3",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 70,
+          "samples": [
+            "openvidia/__main__.py:359",
+            "openvidia/__main__.py:720",
+            "openvidia/__main__.py:724"
+          ]
+        },
+        {
+          "risk": "unordered-iteration",
+          "severity": "high",
+          "count": 26,
+          "samples": [
+            "openvidia/catalog.py:50",
+            "openvidia/catalog.py:53",
+            "openvidia/catalog.py:144"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 385,
+          "samples": [
+            "openvidia/__main__.py:426",
+            "openvidia/__main__.py:448",
+            "openvidia/__main__.py:448"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 205,
+          "samples": [
+            "openvidia/__main__.py:79",
+            "openvidia/__main__.py:336",
+            "openvidia/__main__.py:338"
+          ]
+        },
+        {
+          "risk": "generators",
+          "severity": "medium",
+          "count": 80,
+          "samples": [
+            "openvidia/anthropic_shim.py:323",
+            "openvidia/anthropic_shim.py:323",
+            "openvidia/anthropic_shim.py:371"
+          ]
+        },
+        {
+          "risk": "concurrency",
+          "severity": "medium",
+          "count": 12,
+          "samples": [
+            "openvidia/__main__.py:470",
+            "openvidia/catalog.py:266",
+            "openvidia/compaction.py:368"
+          ]
+        },
+        {
+          "risk": "division-semantics",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "openvidia/anthropic_shim.py:552",
+            "openvidia/compaction.py:242",
+            "openvidia/compaction.py:244"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 7,
+          "samples": [
+            "openvidia/__main__.py:503",
+            "openvidia/compaction.py:393",
+            "openvidia/proxy_app.py:293"
+          ]
+        },
+        {
+          "risk": "reflection",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "openvidia/responses_shim.py:1248",
+            "openvidia/soak.py:358",
+            "openvidia/validate_models.py:192"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 222,
+          "samples": [
+            "openvidia/__main__.py:33",
+            "openvidia/__main__.py:44",
+            "openvidia/__main__.py:55"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 79,
+          "samples": [
+            "openvidia/__main__.py:743",
+            "openvidia/_upstream_utils.py:19",
+            "openvidia/_upstream_utils.py:30"
+          ]
+        }
+      ],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [
+        "fastapi",
+        "httpx",
+        "pyqt6",
+        "redis",
+        "starlette",
+        "tomlkit",
+        "uvicorn",
+        "webview"
+      ],
+      "direct_tests": 30,
+      "fan_in": 1,
+      "density": 3.3,
+      "priority": 27,
+      "exports": 0,
+      "bridgeable": 0,
+      "notes": [
+        "`fastapi` has no Rust equivalent.",
+        "`starlette` has no Rust equivalent.",
+        "5 PyPI dependencies not in the crate table: check them by hand.",
+        "Leaf: imports no other unit.",
+        "30 test files import it directly."
+      ]
+    },
+    {
+      "id": "scripts/",
+      "package": "openvidia",
+      "files": [
+        "scripts/check_automation.py",
+        "scripts/check_catalog.py",
+        "scripts/openvidia_mcp.py"
+      ],
+      "loc": 353,
+      "wave": 1,
+      "readiness": 80,
+      "status": "ready",
+      "bridge": "pyo3",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "unordered-iteration",
+          "severity": "high",
+          "count": 2,
+          "samples": [
+            "scripts/check_catalog.py:17",
+            "scripts/check_catalog.py:18"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "scripts/check_automation.py:81"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "scripts/check_automation.py:15"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 18,
+          "samples": [
+            "scripts/check_automation.py:20",
+            "scripts/check_automation.py:25",
+            "scripts/check_automation.py:27"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "scripts/check_automation.py:41",
+            "scripts/check_automation.py:59",
+            "scripts/openvidia_mcp.py:71"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "openvidia/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "httpx"
+      ],
+      "direct_tests": 0,
+      "fan_in": 0,
+      "density": 2.8,
+      "priority": 63,
+      "exports": 14,
+      "bridgeable": 9,
+      "notes": []
+    }
+  ],
+  "start_here": [
+    "scripts/"
+  ],
+  "dependencies": [
+    {
+      "name": "fastapi",
+      "used_by": 1,
+      "crates": "-",
+      "fit": "none",
+      "note": "Web framework: keep the app in Python."
+    },
+    {
+      "name": "starlette",
+      "used_by": 1,
+      "crates": "-",
+      "fit": "none",
+      "note": "Web framework: keep the app in Python."
+    },
+    {
+      "name": "pyqt6",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "redis",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "tomlkit",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "uvicorn",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "webview",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "httpx",
+      "used_by": 2,
+      "crates": "reqwest",
+      "fit": "good",
+      "note": ""
+    }
+  ],
+  "whole_app": {
+    "shape": "server",
+    "entry_points": [
+      {
+        "kind": "cli",
+        "path": "openvidia.__main__:main",
+        "name": "openvidia",
+        "evidence": "pyproject.toml scripts"
+      },
+      {
+        "kind": "cli",
+        "path": "openvidia/__main__.py",
+        "evidence": "`if __name__ == \"__main__\"` at openvidia/__main__.py:758"
+      },
+      {
+        "kind": "server",
+        "path": "openvidia/proxy_app.py",
+        "evidence": "`FastAPI(` at openvidia/proxy_app.py:473"
+      },
+      {
+        "kind": "server",
+        "path": "openvidia/redis_sync.py",
+        "evidence": "`.listen(` at openvidia/redis_sync.py:66"
+      },
+      {
+        "kind": "server",
+        "path": "openvidia/server_manager.py",
+        "evidence": "`.listen(` at openvidia/server_manager.py:55"
+      },
+      {
+        "kind": "cli",
+        "path": "openvidia/soak.py",
+        "evidence": "`if __name__ == \"__main__\"` at openvidia/soak.py:389"
+      },
+      {
+        "kind": "cli",
+        "path": "openvidia/updater.py",
+        "evidence": "`if __name__ == \"__main__\"` at openvidia/updater.py:380"
+      },
+      {
+        "kind": "cli",
+        "path": "openvidia/validate_models.py",
+        "evidence": "`if __name__ == \"__main__\"` at openvidia/validate_models.py:201"
+      },
+      {
+        "kind": "cli",
+        "path": "scripts/check_automation.py",
+        "evidence": "`if __name__ == \"__main__\"` at scripts/check_automation.py:186"
+      },
+      {
+        "kind": "cli",
+        "path": "scripts/check_catalog.py",
+        "evidence": "`if __name__ == \"__main__\"` at scripts/check_catalog.py:30"
+      },
+      {
+        "kind": "cli",
+        "path": "scripts/openvidia_mcp.py",
+        "evidence": "`if __name__ == \"__main__\"` at scripts/openvidia_mcp.py:189"
+      }
+    ],
+    "dependencies": [
+      {
+        "name": "fastapi",
+        "declared": true,
+        "used_by": 1,
+        "crates": "-",
+        "fit": "none",
+        "note": "Web framework: keep the app in Python."
+      },
+      {
+        "name": "starlette",
+        "declared": false,
+        "used_by": 1,
+        "crates": "-",
+        "fit": "none",
+        "note": "Web framework: keep the app in Python."
+      },
+      {
+        "name": "pyqt6",
+        "declared": false,
+        "used_by": 1,
+        "crates": null,
+        "fit": "unknown",
+        "note": ""
+      },
+      {
+        "name": "redis",
+        "declared": false,
+        "used_by": 1,
+        "crates": null,
+        "fit": "unknown",
+        "note": ""
+      },
+      {
+        "name": "tomlkit",
+        "declared": true,
+        "used_by": 1,
+        "crates": null,
+        "fit": "unknown",
+        "note": ""
+      },
+      {
+        "name": "uvicorn",
+        "declared": true,
+        "used_by": 1,
+        "crates": null,
+        "fit": "unknown",
+        "note": ""
+      },
+      {
+        "name": "webview",
+        "declared": false,
+        "used_by": 1,
+        "crates": null,
+        "fit": "unknown",
+        "note": ""
+      },
+      {
+        "name": "psutil",
+        "declared": true,
+        "used_by": 0,
+        "crates": null,
+        "fit": "unknown",
+        "note": ""
+      },
+      {
+        "name": "httpx",
+        "declared": true,
+        "used_by": 2,
+        "crates": "reqwest",
+        "fit": "good",
+        "note": ""
+      }
+    ],
+    "pieces": [
+      {
+        "wave": 0,
+        "units": [
+          "openvidia/"
+        ],
+        "loc": 9047,
+        "tangled": false
+      },
+      {
+        "wave": 1,
+        "units": [
+          "scripts/"
+        ],
+        "loc": 353,
+        "tangled": false
+      }
+    ],
+    "decisions": [
+      {
+        "id": "D1",
+        "topic": "shape",
+        "question": "The app is a server, entered through openvidia (openvidia.__main__:main), openvidia/__main__.py, openvidia/proxy_app.py, openvidia/redis_sync.py, openvidia/server_manager.py, openvidia/soak.py, openvidia/updater.py, openvidia/validate_models.py, scripts/check_automation.py, scripts/check_catalog.py, scripts/openvidia_mcp.py. Port every entry point, in that shape?",
+        "recommendation": "Yes: an axum front door (`app front-door`) takes the server over first"
+      },
+      {
+        "id": "D2",
+        "topic": "blocked openvidia/",
+        "question": "openvidia/ is blocked: `fastapi` has no Rust equivalent. Rework that part in Rust, or keep the unit outside?",
+        "recommendation": "Research the blocker first; then port it with the piece that uses it"
+      },
+      {
+        "id": "D3",
+        "topic": "dependency fastapi",
+        "question": "No crate does what fastapi does (used by 1 unit; Web framework: keep the app in Python). Reimplement what the app uses, or drop the feature?",
+        "recommendation": "Reimplement only the part the app uses, proved by its recorded cases"
+      },
+      {
+        "id": "D4",
+        "topic": "dependency starlette",
+        "question": "No crate does what starlette does (used by 1 unit; Web framework: keep the app in Python). Reimplement what the app uses, or drop the feature?",
+        "recommendation": "Reimplement only the part the app uses, proved by its recorded cases"
+      },
+      {
+        "id": "D5",
+        "topic": "dependency pyqt6",
+        "question": "Which crate replaces pyqt6 (used by 1 unit)?",
+        "recommendation": "Research it against primary sources into rust/research/pyqt6.md before porting what uses it"
+      },
+      {
+        "id": "D6",
+        "topic": "dependency redis",
+        "question": "Which crate replaces redis (used by 1 unit)?",
+        "recommendation": "Research it against primary sources into rust/research/redis.md before porting what uses it"
+      },
+      {
+        "id": "D7",
+        "topic": "dependency tomlkit",
+        "question": "Which crate replaces tomlkit (used by 1 unit)?",
+        "recommendation": "Research it against primary sources into rust/research/tomlkit.md before porting what uses it"
+      },
+      {
+        "id": "D8",
+        "topic": "dependency uvicorn",
+        "question": "Which crate replaces uvicorn (used by 1 unit)?",
+        "recommendation": "Research it against primary sources into rust/research/uvicorn.md before porting what uses it"
+      },
+      {
+        "id": "D9",
+        "topic": "dependency webview",
+        "question": "Which crate replaces webview (used by 1 unit)?",
+        "recommendation": "Research it against primary sources into rust/research/webview.md before porting what uses it"
+      },
+      {
+        "id": "D10",
+        "topic": "dependency psutil",
+        "question": "Which crate replaces psutil (declared, no unit imports it)?",
+        "recommendation": "Research it against primary sources into rust/research/psutil.md before porting what uses it"
+      }
+    ]
+  }
+}

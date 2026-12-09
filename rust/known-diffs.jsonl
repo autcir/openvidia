@@ -1,0 +1,1 @@
+{"unit":"setup-jcode","difference":"A run that changes nothing does not create a backup. The Python reference backs up before parsing, so every run creates one.","why":"ADR-009 requires idempotence: a second run with no user changes produces the same bytes and no new backup.","date":"2026-12-09"}
