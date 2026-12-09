@@ -56,7 +56,12 @@ case "$MODE" in
     systemctl --user disable openvidia-rs.service 2>/dev/null
     systemctl --user enable --now openvidia.service
     sleep 2
-    curl_json /health >/dev/null && say "✓ Python answering on :$PORT" || { say "✗ Python not answering"; exit 1; }
+    if curl_json /health >/dev/null; then
+        say "✓ Python answering on :$PORT"
+    else
+        say "✗ Python not answering"
+        exit 1
+    fi
     exit 0
     ;;
 --prova | passa) ;;
@@ -93,6 +98,10 @@ else
     say "Checks failed: returning to Python"
     to_python
     sleep 2
-    curl_json /health >/dev/null && say "Python restored" || say "✗ Python did not come back: check 'systemctl --user status openvidia'"
+    if curl_json /health >/dev/null; then
+        say "Python restored"
+    else
+        say "✗ Python did not come back: check 'systemctl --user status openvidia'"
+    fi
     exit 1
 fi
