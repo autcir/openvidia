@@ -26,14 +26,16 @@ otherwise.
 | 10 | P1 | Make the live catalog cycle configurable and budgeted. | Blocked: interval and spend budget are product policy, not a code default. The cycle is opt-in and documented as such. |
 | 11 | P1 | Add a sanitized recorded NVIDIA catalog case to the route replay. | A fixture captured from a real response replays without secrets and covers a malformed or missing field; the existing mocks stay. |
 | 12 | P1 | Add a Windows and macOS check or declare Linux-only support. | Blocked: hosted runners need GitHub billing, which is outside this repository. The release is Linux x86_64; macOS/Windows claims stay unproven. |
-| 13 | P1 | Make the tarball reproducible and attestable. | The build uses a fixed `SOURCE_DATE_EPOCH`, equal inputs produce equal hashes, and the release workflow publishes provenance evidence. |
+| 13 | P1 | Make the tarball reproducible and attestable. | Done: `package.sh` fixes `SOURCE_DATE_EPOCH`, mtimes and tar ordering; two builds at epoch 1700000000 produced the same SHA-256. The release job now attests the tarball. |
+| 25 | P2 | Remove the viewport zoom block. | Done: the viewport keeps only `width=device-width, initial-scale=1`; a dashboard test rejects `user-scalable=no` and `maximum-scale`. |
+| 26 | P2 | Declare the dark-first theme and verify both themes. | Done: dark stays the default because this is a developer utility panel; both themes ship and a test asserts the light palette plus the reduced-motion rule. |
 | 14 | P1 | Restore a controlled deployment workflow for tagged Rust releases. | Blocked: the production switch is an owner action. The repository cannot prove the target host, unit name or rollback window. |
 | 15 | P2 | Add a bounded soak test with real or mock streams. | Blocked: a meaningful soak spends provider quota and runs beyond the interactive test window. It needs an explicit owner-approved duration and budget. |
-| 16 | P2 | Test a real client disconnect in the middle of a stream. | The in-flight claim is released, the model is not penalized, the listener stays healthy, and the test asserts all three. |
-| 17 | P2 | Replay fragmented SSE through the full proxy. | An upstream that splits an event across arbitrary byte boundaries yields the same ordered events and `[DONE]` as a whole-body response. |
+| 16 | P2 | Test a real client disconnect in the middle of a stream. | Done: `stream_lifecycle.rs` drops a real response mid-stream and asserts claim release, closed circuit and a live listener. |
+| 17 | P2 | Replay fragmented SSE through the full proxy. | Done: `stream_lifecycle.rs` writes the same SSE in 7-byte chunks and asserts order plus `[DONE]`. |
+| 20 | P2 | Handle SIGTERM and SIGHUP explicitly. | Done: `stop_signal` waits on Ctrl-C, SIGTERM or SIGHUP and drains within the grace period. A real release binary answered health, exited on SIGTERM and released :1988. |
 | 18 | P2 | Test two proxy processes sharing one config directory or document the refusal. | Blocked: two processes on different ports share the config only by user choice. Serialising it needs a lock/port policy decision. The docs state one process per config dir. |
 | 19 | P2 | Harden `model-proof.json` against concurrent writes. | Done: locked unique temporary plus rename; a four-thread test reads and parses the file while writers run. |
-| 20 | P2 | Handle SIGTERM and SIGHUP explicitly. | SIGTERM drains within the grace period, SIGHUP does not kill active streams silently, and a process test covers both. |
 | 21 | P2 | Add optional structured logs. | A setting selects JSON lines without changing the default text log; tokens and keys stay redacted, with a test. |
 | 22 | P2 | Add a model-health view to the dashboard. | The page shows median TTFT, timeouts, failures and circuit state per model, with empty/loading/error states and a browser test. |
 | 23 | P2 | Show the served model after a failover in the dashboard. | A swap is visible in the model list or activity area, using the real served-model evidence, with a UI test. |

@@ -18,7 +18,14 @@ esac
 NAME="openvidia-rs-${VERSION}-${TARGET}"
 STAGE="$OUT/$NAME"
 
-echo "▶ building openvidia-rs $VERSION ($TARGET)"
+# Reproducible archive: the build and every file mtime come from the same epoch.
+# An explicit SOURCE_DATE_EPOCH wins; otherwise the tagged commit time is used.
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+    SOURCE_DATE_EPOCH="$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)"
+fi
+export SOURCE_DATE_EPOCH
+
+echo "▶ building openvidia-rs $VERSION ($TARGET) at epoch $SOURCE_DATE_EPOCH"
 cargo build --release --locked --manifest-path "$ROOT/rust/Cargo.toml" -p ov-app
 
 rm -rf "$STAGE"
@@ -31,7 +38,9 @@ install -m 644 "$ROOT/docs/rust/ROLLBACK.md" "$STAGE/ROLLBACK.md"
 install -m 644 "$ROOT/LICENSE" "$STAGE/LICENSE"
 install -m 644 "$ROOT/rust/crates/ov-app/web/assets/logo.png" "$STAGE/logo.png"
 
-tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
+find "$STAGE" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH}" \
+    -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
 (cd "$OUT" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
 
 echo "✓ $OUT/$NAME.tar.gz"

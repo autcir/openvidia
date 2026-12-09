@@ -87,6 +87,39 @@ fn read_token(path: &Path) -> Option<String> {
 
 /// The dashboard takes its control token from the URL, like Jupyter; the page
 /// moves it into sessionStorage and out of the address bar. Never printed.
+/// Ctrl-C, SIGTERM and SIGHUP all mean "drain and stop". SIGTERM is what
+/// systemd sends on `stop`/`restart`; the streaming tasks finish within the
+/// grace period instead of the process dying mid-response.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = match signal(SignalKind::terminate()) {
+            Ok(s) => s,
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+                return;
+            }
+        };
+        let mut hup = match signal(SignalKind::hangup()) {
+            Ok(s) => s,
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+                return;
+            }
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+            _ = hup.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
 fn dashboard_url(port: u16, token: Option<&str>) -> String {
     match token {
         Some(token) => format!("http://localhost:{port}/?token={token}"),
@@ -155,7 +188,7 @@ async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
     }
     let state = built.state.clone();
     let exit = tokio::select! {
-        _ = tokio::signal::ctrl_c() => Exit::Stop,
+        _ = stop_signal() => Exit::Stop,
         _ = async {
             loop {
                 tokio::time::sleep(Duration::from_millis(250)).await;
