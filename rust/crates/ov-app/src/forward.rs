@@ -129,8 +129,9 @@ pub struct Request<'a> {
     pub raw_body: Option<Bytes>,
     pub headers: &'a AxumHeaders,
     pub strict_model: bool,
-    /// Only the catch-all chat route tries the opt-in provider fallback; the
-    /// protocol shims never do (`responses_shim.py`, `anthropic_shim.py`).
+    /// The route may try the opt-in provider fallback before any output. The
+    /// protocol shims set it for non-streaming requests; a streaming shim
+    /// already wrote protocol events, so it must not replay.
     pub provider_fallback: bool,
 }
 
@@ -232,7 +233,6 @@ async fn forward_inner(
     if candidates.is_empty() {
         st.log("✗ No valid keys available");
         if req.provider_fallback
-            && is_chat
             && let Some(f) = provider_fallback(st, &req, &model).await
         {
             return Ok(f);
@@ -271,7 +271,6 @@ async fn forward_inner(
         }
         if !refused.is_empty() {
             if req.provider_fallback
-                && is_chat
                 && let Some(f) = provider_fallback(st, &req, &model).await
             {
                 return Ok(f);
@@ -417,7 +416,7 @@ async fn forward_inner(
         });
     }
     if req.provider_fallback
-        && is_chat
+        && !streaming_chat
         && let Some(f) = provider_fallback(st, &req, &model).await
     {
         return Ok(f);

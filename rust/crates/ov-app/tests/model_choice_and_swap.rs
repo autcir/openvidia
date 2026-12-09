@@ -237,6 +237,49 @@ async fn end_of_life_410_ends_in_a_swap() {
     );
 }
 
+// Protocol paths fall back to a configured provider before any output, and name
+// the provider in the header; their streaming forms never replay.
+#[tokio::test]
+async fn protocol_paths_try_the_configured_provider() {
+    for uri in ["/v1/messages", "/v1/responses"] {
+        let e = env(ALIVE, None, json!([])).await;
+        mount_model(
+            &e.server,
+            ALIVE,
+            ResponseTemplate::new(429).set_body_json(json!({"detail": "rate"})),
+        )
+        .await;
+        let provider = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(chat_ok("fallback/model"))
+            .mount(&provider)
+            .await;
+        std::fs::write(
+            e.built.state.config_dir.join("providers.json"),
+            json!([{"name": "other", "base_url": format!("{}/v1", provider.uri()),
+                    "api_key_env": "PATH", "models": {"fallback/model": ALIVE}}])
+            .to_string(),
+        )
+        .unwrap();
+        let body = if uri == "/v1/messages" {
+            json!({"model": ALIVE, "max_tokens": 16,
+                   "messages": [{"role": "user", "content": "hi"}]})
+        } else {
+            json!({"model": ALIVE, "input": "hi"})
+        };
+        let (status, headers, out) = post(&e.built.router, uri, body).await;
+        assert_eq!(status, 200, "{uri}: {out}");
+        assert_eq!(
+            headers
+                .get("x-openvidia-provider")
+                .and_then(|v| v.to_str().ok()),
+            Some("other"),
+            "{uri}"
+        );
+    }
+}
+
 // `fallback: off` (the shipped default) keeps the honest 503 with Retry-After
 // (`failover.py:168-177`; the strict header is covered by `swap.rs` unit tests).
 #[tokio::test]
