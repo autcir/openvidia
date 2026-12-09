@@ -130,6 +130,22 @@
           </div>
         </div>
 
+        <!-- ── MODEL HEALTH (real traffic, not a benchmark) ── -->
+        <div class="bento-cell cell-health col-span-2" data-dropdown>
+          <div class="bento-hd" data-toggle data-idx="03">
+            <span class="bento-ttl">Model health</span>
+            <span class="bento-badge" id="healthCount">0</span>
+            <span class="chevron">▸</span>
+          </div>
+          <div class="bento-body" data-body>
+            <div class="bento-body-inner">
+              <p class="model-guidance">Learned from traffic, not a quality ranking. A circuit opens after repeated model failures; it resets after two minutes.</p>
+              <div class="catalog-status" id="healthStatus" role="status" aria-live="polite">Loading…</div>
+              <div class="browser-list" id="healthList"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- ── ACTIVITY LOG (cell-log, col-span-2) ── -->
         <div class="bento-cell cell-log col-span-2" data-dropdown>
           <div class="bento-hd" data-toggle data-idx="04">
