@@ -50,15 +50,15 @@ pub fn load_timeouts(config_dir: &Path) -> Result<Timeouts, ConfigError> {
 
     if let Value::Object(object) = value {
         for key in TIMEOUT_KEYS {
-            if let Some(Value::Number(number)) = object.get(key) {
-                if let Some(parsed) = number.as_f64() {
-                    match key {
-                        "connect" => timeouts.connect = parsed,
-                        "read" => timeouts.read = parsed,
-                        "write" => timeouts.write = parsed,
-                        "pool" => timeouts.pool = parsed,
-                        _ => {}
-                    }
+            if let Some(Value::Number(number)) = object.get(key)
+                && let Some(parsed) = number.as_f64()
+            {
+                match key {
+                    "connect" => timeouts.connect = parsed,
+                    "read" => timeouts.read = parsed,
+                    "write" => timeouts.write = parsed,
+                    "pool" => timeouts.pool = parsed,
+                    _ => {}
                 }
             }
         }

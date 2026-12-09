@@ -120,16 +120,15 @@ pub fn apply_model_options(config_dir: &Path, payload: Value) -> Result<Value, C
         })
         .unwrap_or_else(|| "auto".to_string());
 
-    if effort != "auto" {
-        if let Some(extra) = options
+    if effort != "auto"
+        && let Some(extra) = options
             .get("effort_payloads")
             .and_then(Value::as_object)
             .and_then(|payloads| payloads.get(&effort))
             .filter(|value| value.is_object())
-        {
-            fill_missing(&mut payload, extra);
-            return Ok(payload);
-        }
+    {
+        fill_missing(&mut payload, extra);
+        return Ok(payload);
     }
 
     let thinking = per_model

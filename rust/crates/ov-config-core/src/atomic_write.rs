@@ -143,12 +143,13 @@ fn cleanup_old_backups(original: &Path, directory: &Path, keep: usize) {
                 .and_then(std::ffi::OsStr::to_str)
                 .unwrap_or_default();
 
-            if path.is_file() && name.starts_with(&prefix) && name.ends_with(&extension) {
-                if let Ok(metadata) = path.metadata() {
-                    if let Ok(modified) = metadata.modified() {
-                        backups.push((modified, path));
-                    }
-                }
+            if path.is_file()
+                && name.starts_with(&prefix)
+                && name.ends_with(&extension)
+                && let Ok(metadata) = path.metadata()
+                && let Ok(modified) = metadata.modified()
+            {
+                backups.push((modified, path));
             }
         }
     }
