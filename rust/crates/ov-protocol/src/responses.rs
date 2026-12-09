@@ -28,8 +28,23 @@ fn s(v: Option<&Value>) -> String {
     }
 }
 
-/// Port of `_input_to_messages`.
+/// Port of `_input_to_messages` for text-only callers.
 pub fn input_to_messages(input: &Value) -> Vec<Value> {
+    input_to_messages_with_vision(input, false)
+}
+
+fn input_image_url(p: &Value) -> Option<String> {
+    match p.get("image_url") {
+        Some(Value::String(url)) => Some(url.clone()),
+        Some(v) => v.get("url").and_then(Value::as_str).map(str::to_string),
+        None => None,
+    }
+}
+
+/// `_input_to_messages` with the target model's vision proof. An `input_image`
+/// is forwarded as a chat `image_url` part only when `vision` is true; otherwise
+/// the text placeholder is used, matching the Anthropic shim.
+pub fn input_to_messages_with_vision(input: &Value, vision: bool) -> Vec<Value> {
     if let Value::String(t) = input {
         return vec![json!({"role": "user", "content": t})];
     }
@@ -50,20 +65,37 @@ pub fn input_to_messages(input: &Value) -> Vec<Value> {
                     role = "system".into();
                 }
                 let content = match item.get("content") {
-                    Some(Value::Array(parts)) => Value::String(
-                        parts
-                            .iter()
-                            .filter(|p| {
-                                matches!(
-                                    p.get("type").and_then(Value::as_str),
-                                    Some("text" | "input_text" | "output_text")
-                                )
-                            })
-                            .map(|p| s(p.get("text")))
-                            .filter(|t| !t.is_empty())
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    ),
+                    Some(Value::Array(parts)) => {
+                        let mut texts: Vec<String> = Vec::new();
+                        let mut images: Vec<Value> = Vec::new();
+                        for p in parts {
+                            match p.get("type").and_then(Value::as_str) {
+                                Some("text" | "input_text" | "output_text") => {
+                                    let t = s(p.get("text"));
+                                    if !t.is_empty() {
+                                        texts.push(t);
+                                    }
+                                }
+                                Some("input_image") => match input_image_url(p) {
+                                    Some(url) if vision => images.push(json!({
+                                        "type": "image_url", "image_url": {"url": url}
+                                    })),
+                                    _ => texts.push(crate::messages::IMAGE_PLACEHOLDER.to_string()),
+                                },
+                                _ => {}
+                            }
+                        }
+                        if images.is_empty() {
+                            Value::String(texts.join("\n"))
+                        } else {
+                            let mut out_parts: Vec<Value> = texts
+                                .into_iter()
+                                .map(|t| json!({"type": "text", "text": t}))
+                                .collect();
+                            out_parts.extend(images);
+                            Value::Array(out_parts)
+                        }
+                    }
                     Some(v) => v.clone(),
                     None => json!(""),
                 };
@@ -120,7 +152,10 @@ pub fn build_chat_payload(body: &Value, model: &str, vision: bool, ids: IdGen<'_
     if let Some(i) = body.get("instructions").filter(|v| truthy(v)) {
         messages.push(json!({"role": "system", "content": i}));
     }
-    messages.extend(input_to_messages(body.get("input").unwrap_or(&json!(""))));
+    messages.extend(input_to_messages_with_vision(
+        body.get("input").unwrap_or(&json!("")),
+        vision,
+    ));
     let mut p = Map::new();
     p.insert("model".into(), json!(model));
     p.insert("messages".into(), Value::Null);
@@ -540,6 +575,26 @@ mod tests {
         assert_eq!(
             input_to_messages(&json!("hi")),
             [json!({"role": "user", "content": "hi"})]
+        );
+    }
+
+    #[test]
+    fn input_images_follow_the_vision_proof() {
+        let input = json!([
+            {"type": "message", "role": "user", "content": [
+                {"type": "input_text", "text": "what is this?"},
+                {"type": "input_image", "image_url": "data:image/png;base64,AAAA"}
+            ]}
+        ]);
+        let with = input_to_messages_with_vision(&input, true);
+        assert_eq!(
+            with[0]["content"][1]["image_url"]["url"],
+            "data:image/png;base64,AAAA"
+        );
+        let without = input_to_messages_with_vision(&input, false);
+        assert_eq!(
+            without[0]["content"],
+            format!("what is this?\n{}", crate::messages::IMAGE_PLACEHOLDER)
         );
     }
 

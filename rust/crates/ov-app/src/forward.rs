@@ -50,7 +50,6 @@ pub struct AppState {
     pub requests: AtomicU64,
     pub success: AtomicU64,
     pub logs: Arc<crate::logbuf::LogBuffer>,
-    pub vision: Mutex<HashSet<String>>,
     /// Models admitted by probes (`ov-probe`); empty until a cycle has run.
     pub live: Mutex<ov_probe::live::LiveCatalog>,
     /// Optional Build metadata, one shared one-hour cache (`build-catalog.json`).
