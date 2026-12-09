@@ -28,8 +28,11 @@ echo "✓ unit:   $UNIT_DIR/openvidia-rs.service"
 
 if [[ "$SERVICE" == 1 ]]; then
     systemctl --user daemon-reload
-    systemctl --user enable --now openvidia-rs.service
-    echo "✓ service enabled and started"
+    systemctl --user enable openvidia-rs.service
+    # `enable --now` is a no-op on an already-active unit, so an upgrade would
+    # keep the replaced binary's old inode. Restart starts it on a fresh install.
+    systemctl --user restart openvidia-rs.service
+    echo "✓ service enabled and restarted"
     systemctl --user --no-pager status openvidia-rs.service || true
 else
     echo
