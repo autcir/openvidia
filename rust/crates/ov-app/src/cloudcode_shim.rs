@@ -128,7 +128,7 @@ async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
             .map(|id| CloudModel {
                 id: id.to_string(),
                 display_name: id.to_string(),
-                context_window: 65536,
+                context_window: NVIDIA_CONTEXT_WINDOW,
                 max_output: 8192,
             })
             .collect();
@@ -201,6 +201,11 @@ fn is_chat_model(id: &str) -> bool {
     let lower = id.to_ascii_lowercase();
     !NON_CHAT.iter().any(|word| lower.contains(word))
 }
+
+/// Antigravity derives its context-summarisation budget as `window - 50_000 - max(40_000, max_output)` before it reads
+/// any per-model setting; a smaller advertised window gives 0 and the agent stops before calling the model
+/// ("maxMessageTokens must be positive, got 0"). Claude advertises 200k; NVIDIA models get a safe value above 90k.
+const NVIDIA_CONTEXT_WINDOW: u32 = 131_072;
 
 /// Diagnostics: with `OPENVIDIA_CLOUDCODE_DUMP=<dir>` request bodies and error messages are saved there.
 /// Headers (the account token) are never written.
@@ -705,6 +710,11 @@ pub async fn stream_generate_content(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn advertised_window_clears_the_apps_summarisation_floor() {
+        assert!(NVIDIA_CONTEXT_WINDOW > 50_000 + 40_000 + 8192);
+    }
+
     use super::{anthropic_key, claude_prepare, is_chat_model, is_claude};
     use axum::body::Body;
     use axum::http::Request;
