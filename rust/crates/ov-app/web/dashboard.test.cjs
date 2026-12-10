@@ -8,29 +8,55 @@ const path = require('node:path')
 // action handlers, catalog refresh and rendering are the production functions.
 function dashboard(fetch) {
   function element() {
-    return { children: [], value: '', textContent: '', className: '', style: {},
-      classList: { add() {}, remove() {}, toggle() {} },
-      setAttribute() {}, addEventListener() {}, focus() {}, remove() {},
-      appendChild(x) { this.children.push(x) },
-      querySelector() { return element() },
+    const listeners = {}
+    const classes = new Set()
+    const subs = new Map()
+    return { children: [], value: '', textContent: '', className: '', style: '', html: '',
+      attrs: {}, _listeners: listeners,
+      classList: {
+        _set: classes,
+        add(...v) { v.forEach(x => classes.add(x)) },
+        remove(...v) { v.forEach(x => classes.delete(x)) },
+        toggle(v) { const now = classes.has(v); if (now) classes.delete(v); else classes.add(v); return !now },
+        contains(v) { return classes.has(v) }
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v) },
+      getAttribute(k) { return this.attrs[k] },
+      removeAttribute(k) { delete this.attrs[k] },
+      toggleAttribute(name, force) { if (force === undefined) { if (this.attrs[name]) delete this.attrs[name]; else this.attrs[name] = '' } else { if (force) this.attrs[name] = ''; else delete this.attrs[name] } },
+      addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn) },
+      removeEventListener() {}, focus() {}, remove() {},
+      removeChild(x) { const i = this.children.indexOf(x); if (i >= 0) this.children.splice(i, 1) },
+      appendChild(x) { this.children.push(x); x.parent = this },
+      closest(sel) { const key = sel.replace(/^\[|\]$/g, ''); for (let n = this; n; n = n.parent) if (key in n.attrs) return n; return null },
+      // One stable child per selector: repeated lookups see the same node. A
+      // selector for an attribute this element owns is served from its children.
+      querySelector(sel) {
+        const attr = sel.startsWith('[') && sel.endsWith(']') ? sel.slice(1, -1) : ''
+        if (attr) { const hit = this.children.find(c => attr in c.attrs); if (hit) return hit }
+        if (!subs.has(sel)) subs.set(sel, element()); return subs.get(sel)
+      },
       set innerHTML(value) { this.children = []; this.html = value },
       get innerHTML() { return this.html || '' }
     }
   }
   const nodes = new Map()
+  const selectorNodes = new Map()
   const eventSources = []
+  const confirmControl = { value: true }
   const context = vm.createContext({ fetch, console, URLSearchParams, Date, AbortController,
     localStorage: { getItem() { return null }, setItem() {} },
     sessionStorage: { getItem() { return 'test-control-token' }, setItem() {} },
     location: { search: '', pathname: '/' }, history: { replaceState() {} },
-    document: { documentElement: element(), querySelectorAll() { return [] },
+    document: { documentElement: element(), querySelectorAll(sel) { return selectorNodes.get(sel) || [] },
       createElement: element, getElementById(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id) } },
-    EventSource: class { constructor() { eventSources.push(this) } }, setInterval() {}, setTimeout() {}, clearTimeout() {}
+    EventSource: class { constructor() { eventSources.push(this) } }, setInterval() {}, setTimeout() {}, clearTimeout() {},
+    confirmControl, confirm: () => confirmControl.value
   })
   const source = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   vm.runInContext(source.split('/* ── Init ─')[0], context)
   vm.runInContext('renderUsage = () => {}; const notices = []; toast = (text, level) => notices.push({text, level})', context)
-  return { run: code => vm.runInContext(code, context), nodes, eventSources }
+  return { run: code => vm.runInContext(code, context), nodes, eventSources, selectorNodes }
 }
 const reply = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data) })
 
@@ -164,6 +190,162 @@ test('retired active model and favorites remain visible but cannot be selected o
   await d.run("setModel('vendor/retired')")
   assert.equal(calls, 1)
   assert.equal(d.run('activeModel'), 'vendor/retired')
+})
+
+test('model rows are keyboard reachable (D1)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("allModels = [{id:'vendor/alpha', catalog:{endpoint_kind:'free_chat',updated_at:'2026-01-01T00:00:00Z'}}]")
+  d.run("modelFilter = 'all'")
+  d.run('renderModelList()')
+  const item = d.nodes.get('modelList').children[0]
+  assert.equal(item.getAttribute('role'), 'button')
+  assert.equal(item.getAttribute('tabindex'), '0')
+  // Enter on the row selects the model
+  d.run("setModel = (id) => { chosen = id }")
+  ;(item._listeners['keydown'] || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  assert.equal(d.run('chosen'), 'vendor/alpha')
+  // A retired row is not keyboard reachable
+  d.run("allModels = [{id:'vendor/beta', catalog:{endpoint_kind:'free_chat',updated_at:'2026-01-01T00:00:00Z'}, unavailable:true}]")
+  d.run('renderModelList()')
+  const dead = d.nodes.get('modelList').children[0]
+  assert.equal(dead.getAttribute('aria-disabled'), 'true')
+  assert.equal(dead.getAttribute('tabindex'), '-1')
+})
+
+test('key copy and delete controls are accessible and confirmed (D2, D9)', async () => {
+  let revealed = null
+  let removed = null
+  const d = dashboard(async url => {
+    if (url === '/api/keys/reveal') { revealed = true; return reply({ok:true, key:'nvapi-test-key'}) }
+    if (url === '/api/keys/remove') { removed = true; return reply({ok:true, keys:['nvapi-a','nvapi-b']}) }
+    return reply({})
+  })
+  d.run("keys = ['nvapi-a','nvapi-b']")
+  d.run('renderKeys({active_index:0, key_stats:{0:{success:1,requests:1,last_used:0},1:{success:0,requests:0,last_used:0}}})')
+  const row = d.nodes.get('keysList').children[0]
+  const copyBtn = row.children[1]
+  assert.equal(copyBtn.getAttribute('aria-label'), 'Copy key')
+  // A native button: the browser turns Enter and Space into this click, so there is no keydown handler (it would copy twice).
+  assert.equal((copyBtn._listeners['keydown'] || []).length, 0)
+  copyBtn.onclick()
+  assert.equal(revealed, true)
+  const acts = row.children[2]
+  const delBtn = acts.children[acts.children.length - 1]
+  assert.equal(delBtn.getAttribute('aria-label'), 'Delete key')
+  // Refusing the confirmation aborts the deletion
+  d.run("confirmControl.value = false")
+  delBtn.onclick()
+  assert.equal(removed, null)
+  // Accepting the confirmation deletes the key
+  d.run("confirmControl.value = true")
+  delBtn.onclick()
+  assert.equal(removed, true)
+})
+
+test('collapsible panels toggle aria-expanded and inert (D3)', () => {
+  const d = dashboard(async () => reply({}))
+  const panel = d.run('document.createElement("div")')
+  const hd = d.run('document.createElement("div")')
+  const body = d.run('document.createElement("div")')
+  panel.appendChild(hd); panel.appendChild(body)
+  hd.attrs['data-toggle'] = ''; panel.attrs['data-dropdown'] = ''; body.attrs['data-body'] = ''
+  // The shipped initialiser for [data-toggle] runs only at load; run that exact
+  // block again against a panel built by the test.
+  d.selectorNodes.set('[data-toggle]', [hd])
+  d.run(`
+    const src = ${JSON.stringify(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'))}
+    const start = src.indexOf('document.querySelectorAll(\\'[data-toggle]\\')')
+    const end = src.indexOf('/* ── Running State')
+    new Function('document', src.slice(start, end))(document)
+  `)
+  assert.equal(hd.getAttribute('role'), 'button')
+  assert.equal(hd.getAttribute('tabindex'), '0')
+  assert.equal(hd.getAttribute('aria-expanded'), 'false')
+  assert.equal(body.getAttribute('inert'), '')
+  // Enter opens
+  ;(hd._listeners['keydown'] || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  assert.equal(hd.getAttribute('aria-expanded'), 'true')
+  assert.equal(body.getAttribute('inert'), undefined)
+  // Space also toggles
+  ;(hd._listeners['keydown'] || []).forEach(fn => fn({key:' ', preventDefault(){}}))
+  assert.equal(hd.getAttribute('aria-expanded'), 'false')
+  assert.equal(body.getAttribute('inert'), '')
+})
+
+test('toasts are announced in a polite live region (D5)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run('ensureToastContainer()')
+  const container = d.nodes.get('toast-container')
+  assert.equal(container.getAttribute('role'), 'status')
+  assert.equal(container.getAttribute('aria-live'), 'polite')
+  d.run('toast("a","ok"); toast("b","error")')
+  assert.equal(d.run('notices.length'), 2)
+  assert.equal(d.run('notices[1].level'), 'error')
+})
+
+test('log keeps at most 500 entries and counts them (D6)', () => {
+  const d = dashboard(async () => reply({}))
+  const now = Math.floor(Date.now() / 1000)
+  for (let i = 0; i < 520; i++) d.run(`appendLog('ok','msg ${i}',${now + i})`)
+  assert.equal(d.nodes.get('logArea').children.length, 500)
+  assert.equal(d.nodes.get('logCount').textContent, 500)
+  assert.equal(d.run('_logEntries'), 500)
+})
+
+test('restart shows the server error field instead of a fixed text (D6)', async () => {
+  const d = dashboard(async () => reply({ok:false, error:'restart requires the foreground process owner'}, 400))
+  const restart = d.nodes.get('restartBtn')
+  for (const fn of restart._listeners.click || []) await fn()
+  assert.equal(d.run('notices.length'), 1)
+  assert.equal(d.run('notices[0].level'), 'error')
+  assert.match(d.run('notices[0].text'), /restart requires the foreground process owner/)
+})
+
+test('an empty key filter shows its empty state with the filter text (D12)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("keys = ['nvapi-a']")
+  d.run("keyFilter = 'cooldown'")
+  d.run('renderKeys({active_index:-1, key_stats:{0:{success:1,requests:1,last_used:0}}})')
+  const empty = d.nodes.get('keysEmpty')
+  assert.equal(empty.classList.contains('hidden'), false)
+  assert.equal(empty.querySelector('.empty-ttl').textContent, 'No keys match this filter')
+  // A filter with a matching row hides it again
+  d.run("keyFilter = 'fresh'")
+  d.run('renderKeys({active_index:-1, key_stats:{0:{success:1,requests:1,last_used:0}}})')
+  assert.equal(empty.classList.contains('hidden'), true)
+})
+
+test('with no keys at all the empty state keeps its original text, not the filter text', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("keys = []")
+  d.run("keyFilter = 'cooldown'")
+  d.run('renderKeys({active_index:-1, key_stats:{}})')
+  const empty = d.nodes.get('keysEmpty')
+  assert.equal(empty.classList.contains('hidden'), false)
+  assert.equal(empty.querySelector('.empty-ttl').textContent, 'No keys loaded')
+  assert.equal(empty.querySelector('.empty-desc').textContent, 'Add keys with the button above')
+})
+
+test('key list is drawn before the catalog returns (D10)', async () => {
+  let releaseCatalog
+  const slowCatalog = new Promise(r => { releaseCatalog = r })
+  const d = dashboard(async url => {
+    if (url === '/api/keys') return reply({ok:true, keys:['nvapi-a','nvapi-b']})
+    if (url === '/api/keys/stats') return reply({active_index:0, key_stats:{0:{success:1,requests:1,last_used:0},1:{success:0,requests:0,last_used:0}}})
+    if (url === '/v1/models') return slowCatalog
+    return reply({})
+  })
+  // Replay the shipped start-up in order, stopping while the catalog is pending.
+  d.run("keyFilter = 'all'")
+  await d.run("api('GET','/api/keys').then(d => { keys = d.keys || [] })")
+  await d.run("api('GET','/api/keys/stats').catch(() => null).then(renderKeys)")
+  assert.equal(d.nodes.get('keysList').children.length, 2)
+  assert.equal(d.run('catalogLoaded'), false)
+  // The catalog resolves later; the key rows stay as they were.
+  releaseCatalog(reply({data:[]}))
+  await d.run('fetchModels()')
+  assert.equal(d.run('catalogLoaded'), true)
+  assert.equal(d.nodes.get('keysList').children.length, 2)
 })
 
 function evidence(overrides = {}) {

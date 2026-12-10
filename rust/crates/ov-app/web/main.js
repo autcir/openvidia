@@ -59,8 +59,22 @@ async function api(method, path, body) {
 }
 
 /* ── Toast ──────────────────────────────────── */
+let _toastTimer = null
+let _toastLast = 0
+function ensureToastContainer() {
+  const container = $('toast-container')
+  if (container && !container.getAttribute('role')) {
+    container.setAttribute('role', 'status')
+    container.setAttribute('aria-live', 'polite')
+  }
+}
 function toast(msg, level = 'info') {
   const icons = { ok: '✓', error: '✕', warn: '⚠', info: 'ℹ' }
+  const current = $('toast-container').querySelector('.toast')
+  if (current) {
+    current.classList.add('toast-out')
+    setTimeout(() => current.remove(), 260)
+  }
   const el = document.createElement('div')
   el.className = 'toast'
   // msg carries server text verbatim — including upstream error bodies — so
@@ -70,7 +84,13 @@ function toast(msg, level = 'info') {
   const tx = document.createElement('span'); tx.textContent = msg
   el.appendChild(ic); el.appendChild(tx)
   $('toast-container').appendChild(el)
-  setTimeout(() => { el.classList.add('toast-out'); setTimeout(() => el.remove(), 260) }, 3500)
+  ensureToastContainer()
+  clearTimeout(_toastTimer)
+  _toastTimer = setTimeout(() => {
+    el.classList.add('toast-out'); setTimeout(() => el.remove(), 260)
+  }, 6000)
+  el.addEventListener('mouseenter', () => clearTimeout(_toastTimer))
+  el.addEventListener('mouseleave', () => { _toastTimer = setTimeout(() => { el.classList.add('toast-out'); setTimeout(() => el.remove(), 260) }, 6000) })
 }
 
 /* ── Theme ──────────────────────────────────── */
@@ -85,7 +105,23 @@ applyTheme(theme)
 
 /* ── Bento Dropdowns ────────────────────────── */
 document.querySelectorAll('[data-toggle]').forEach(hd => {
-  hd.addEventListener('click', () => hd.closest('[data-dropdown]').classList.toggle('open'))
+  const panel = hd.closest('[data-dropdown]')
+  const body = panel.querySelector('[data-body]')
+  const open = () => panel.classList.contains('open')
+  hd.setAttribute('role', 'button')
+  hd.setAttribute('tabindex', '0')
+  hd.setAttribute('aria-expanded', String(open()))
+  if (body) body.toggleAttribute('inert', !open())
+  const toggle = () => {
+    const now = panel.classList.toggle('open')
+    hd.setAttribute('aria-expanded', String(now))
+    if (body) body.toggleAttribute('inert', !now)
+  }
+  hd.addEventListener('click', toggle)
+  hd.addEventListener('keydown', e => {
+    if (e.key === 'Enter') toggle()
+    if (e.key === ' ') { e.preventDefault(); toggle() }
+  })
 })
 
 /* ── Running State ──────────────────────────── */
@@ -132,12 +168,13 @@ async function updateRunningState() {
   }
 }
 
-$('stopBtn').addEventListener('click', async () => { try { await api('POST', '/api/stop'); toast('Proxy stopped', 'warn') } catch (_) {} await updateRunningState() })
-$('startBtn').addEventListener('click', async () => { try { await api('POST', '/api/start'); toast('Proxy started', 'ok') } catch (_) {} await updateRunningState() })
+let _statsErrorToastAt = 0
+$('stopBtn').addEventListener('click', async () => { try { await api('POST', '/api/stop'); toast('Proxy stopped', 'warn') } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') } await updateRunningState() })
+$('startBtn').addEventListener('click', async () => { try { await api('POST', '/api/start'); toast('Proxy started', 'ok') } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') } await updateRunningState() })
 
 $('restartBtn').addEventListener('click', async () => {
   $('restartBtn').textContent = '⟳…'
-  try { await api('POST', '/api/restart'); toast('Restarting…', 'info') } catch (_) { toast('Restart failed', 'error') }
+  try { await api('POST', '/api/restart'); toast('Restarting…', 'info') } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
   $('restartBtn').textContent = '⟳'
 })
 
@@ -154,7 +191,13 @@ setInterval(async () => {
     $('cdMini').classList.toggle('warn', cd > 0)
     $('hRpm').textContent = `${s.total_rpm || 0} RPM`
     await updateRunningState()
-  } catch (_) {}
+  } catch (e) {
+    const now = Date.now()
+    if (now - _statsErrorToastAt >= 30000) {
+      _statsErrorToastAt = now
+      toast(e && e.message ? e.message : 'Request failed', 'error')
+    }
+  }
 }, 2000)
 
 /* ── Starred models (= presets = quick-pick shortlist) ────── */
@@ -191,7 +234,7 @@ async function setModel(id) {
 }
 
 async function loadModel() {
-  try { const r = await api('GET', '/api/model'); activeModel = r.model || ''; renderCatalogStatus() } catch (_) {}
+  try { const r = await api('GET', '/api/model'); activeModel = r.model || ''; renderCatalogStatus() } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
   loadThinking()
   loadEffort()
   loadFallback()
@@ -218,7 +261,7 @@ async function loadThinking() {
     const r = await api('GET', '/api/thinking')
     thinkingMode = r.mode || 'auto'
     renderThinking()
-  } catch (_) {}
+  } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
 }
 
 async function setThinking(mode) {
@@ -250,7 +293,7 @@ async function loadEffort() {
     const r = await api('GET', '/api/reasoning-effort')
     reasoningEffort = r.effort || 'auto'
     renderEffort()
-  } catch (_) {}
+  } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
 }
 
 async function setEffort(effort) {
@@ -282,7 +325,7 @@ async function loadFallback() {
     const r = await api('GET', '/api/fallback')
     fallbackMode = r.fallback || 'off'
     renderFallback()
-  } catch (_) {}
+  } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
 }
 
 async function setFallback(mode) {
@@ -454,6 +497,18 @@ function renderModelList() {
   f.forEach(m => {
     const item = document.createElement('div')
     item.className = `browser-item ${m.id === activeModel ? 'active' : ''}${m.unavailable ? ' unavailable' : ''}`
+    item.setAttribute('role', 'button')
+    if (m.unavailable) {
+      item.setAttribute('tabindex', '-1')
+      item.setAttribute('aria-disabled', 'true')
+    } else {
+      item.setAttribute('tabindex', '0')
+    }
+    item.addEventListener('keydown', e => {
+      if (m.unavailable) return
+      if (e.key === 'Enter') setModel(m.id)
+      if (e.key === ' ') { e.preventDefault(); setModel(m.id) }
+    })
     // m.id / m.owned_by / m.health come straight from the upstream /v1/models
     // response (enriched by the proxy with ModelHealth). Remote data never
     // becomes markup.
@@ -603,22 +658,24 @@ function renderKeys(data) {
   const list = $('keysList')
   list.innerHTML = ''
   $('keyCount').textContent = String(keys.length)
-  $('keysEmpty').classList.toggle('hidden', keys.length > 0)
   const ai = data ? data.active_index : -1
   const sm = data ? data.key_stats || {} : {}
   updateFilterCounts(data)
+  let shown = 0
   keys.forEach((k, i) => {
     const s = sm[String(i)]
     const status = keyStatus(k, i, sm)
     if (keyFilter !== 'all' && keyFilter !== status && !(keyFilter === 'active' && i === ai)) return
+    shown++
     const isCd = s && s.cooldown > 0
     const row = document.createElement('div')
     row.className = `key-row ${i === ai ? 'active' : ''}`
     const dot = document.createElement('span')
     dot.className = `key-dot key-${status}`
     row.appendChild(dot)
-    const val = document.createElement('span')
+    const val = document.createElement('button')
     val.className = 'key-val'; val.textContent = k; val.title = 'Click to copy'
+    val.setAttribute('aria-label', 'Copy key')
     val.onclick = () => copyKey(i)
     row.appendChild(val)
     const acts = document.createElement('div'); acts.className = 'key-acts'
@@ -628,20 +685,36 @@ function renderKeys(data) {
     else if (s && s.requests > 0) { info.textContent = `${s.success}✓${s.failed > 0 ? ' ' + s.failed + '✗' : ''} ${timeAgo(s.last_used)}`; info.title = s.last_error || '' }
     else { info.textContent = 'idle' }
     acts.appendChild(info)
-    const cp = document.createElement('button'); cp.className = 'key-act'; cp.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'; cp.title = 'Copy'; cp.onclick = () => copyKey(i)
+    const cp = document.createElement('button'); cp.className = 'key-act'; cp.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'; cp.setAttribute('aria-label', 'Copy key'); cp.title = 'Copy'; cp.onclick = () => copyKey(i)
     acts.appendChild(cp)
-    const del = document.createElement('button'); del.className = 'key-act danger'; del.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'; del.title = 'Remove'; del.onclick = () => removeKey(i)
+    const del = document.createElement('button'); del.className = 'key-act danger'; del.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'; del.setAttribute('aria-label', 'Delete key'); del.title = 'Remove'; del.onclick = () => { if (confirm('Delete this key?')) removeKey(i) }
     acts.appendChild(del)
     row.appendChild(acts)
     list.appendChild(row)
   })
+  const empty = $('keysEmpty')
+  if (shown === 0) {
+    empty.classList.remove('hidden')
+    // Zero keys at all keeps the original text; the filter text only appears when keys exist.
+    const filtered = keys.length > 0
+    empty.querySelector('.empty-ttl').textContent = filtered ? 'No keys match this filter' : 'No keys loaded'
+    empty.querySelector('.empty-desc').textContent = filtered ? 'Choose another filter above' : 'Add keys with the button above'
+  } else {
+    empty.classList.add('hidden')
+  }
 }
 
 async function pollKeyStats() {
   try {
     const data = await api('GET', '/api/keys/stats')
     renderKeys(data)
-  } catch (_) {}
+  } catch (e) {
+    const now = Date.now()
+    if (now - _statsErrorToastAt >= 30000) {
+      _statsErrorToastAt = now
+      toast(e && e.message ? e.message : 'Request failed', 'error')
+    }
+  }
 }
 
 
@@ -688,8 +761,9 @@ function appendLog(level, msg, timestamp) {
   const e = $('logArea').querySelector('.log-empty')
   if (e) e.remove()
   $('logArea').appendChild(el)
+  while ($('logArea').children.length > 500) $('logArea').removeChild($('logArea').children[0])
   $('logArea').scrollTop = $('logArea').scrollHeight
-  _logEntries++; $('logCount').textContent = _logEntries
+  _logEntries = $('logArea').children.length; $('logCount').textContent = _logEntries
   $('logDot').className = 'log-dot active'
   clearTimeout($('logDot')._timer)
   $('logDot')._timer = setTimeout(() => { $('logDot').className = 'log-dot' }, 2000)
@@ -706,7 +780,9 @@ new EventSource(`/api/logs/stream?token=${encodeURIComponent(controlToken)}`).on
     else if (/error|Error|✗|failed/.test(msg)) level = 'error'
     else if (/OK|✔|✓|revived/.test(msg)) level = 'ok'
     appendLog(level, msg, timestamp)
-  } catch (_) {}
+  } catch (_) {
+    // malformed log frame: skip silently
+  }
 }
 
 /* ── CLI Setup tab (opencode / Codex / Claude Code / Grok / Jcode) ──────── */
@@ -907,15 +983,18 @@ async function pollHealth() {
 ;(async () => {
   try {
     const d = await api('GET', '/api/keys'); keys = d.keys || []
+    // Draw the key list immediately, before the catalog finishes: keys must be
+    // visible even when /v1/models is slow or timed out (defect D10).
+    renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
+    if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
     await loadModel()
     await loadPresets()
     await fetchModels()
-    // Render with real stats: renderKeys(undefined) leaves active_index at -1,
-    // and the default 'active' filter then matches nothing — the list showed
-    // empty for the first two seconds while claiming N keys were loaded.
+    // Enrich the key list with stats once they arrive; do not change what the
+    // list shows once the catalog is loaded.
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
     if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
-  } catch (_) {}
+  } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
   await updateRunningState()
   renderCliTabs()
   renderUsage()
