@@ -14,7 +14,7 @@ use crate::clock;
 use crate::live::{Change, LiveCatalog};
 use crate::net::{ProbeOptions, ProbeReport, Transport, probe_model};
 use crate::proof::{ProbeClass, Proof};
-use crate::validation::ValidationStore;
+use crate::validation::{Outcome, ValidationStore};
 
 const PROOF_FILE: &str = "model-proof.json";
 const EVENT_LOG: &str = "live-catalog.jsonl";
@@ -137,6 +137,7 @@ pub async fn run_cycle(
     let mut known = proofs.load(now as u64);
     let mut classes: BTreeMap<String, ProbeClass> = BTreeMap::new();
     let mut summary = CycleSummary::default();
+    let mut observed: Vec<(String, Outcome)> = Vec::new();
 
     for id in api_ids {
         // A fresh passing proof stands: one probe a day is the point of the cycle.
@@ -147,20 +148,23 @@ pub async fn run_cycle(
         }
         let report: ProbeReport = probe_model(transport, id, opts, now as u64).await;
         summary.probed += 1;
-        let _ = validations.record(id, &report.outcome);
+        observed.push((id.clone(), report.outcome));
         if report.class == ProbeClass::Passed {
             known.insert(id.clone(), report.proof.clone());
         }
         classes.insert(id.clone(), report.class);
     }
+    // One write for the whole cycle, after the probes: no read-print-rename round per model.
+    let _ = validations.record_all(&observed, now);
     let _ = proofs.save(&known);
 
-    let before = catalog.events.len();
+    let cursor = catalog.events_cursor();
     catalog.apply_cycle(api_ids, &mut |m| {
         classes.get(m).copied().unwrap_or(ProbeClass::Inconclusive)
     });
     let ts = clock::iso_utc(now.floor());
-    let rows: Vec<Value> = catalog.events[before..]
+    let rows: Vec<Value> = catalog
+        .events_since(cursor)
         .iter()
         .map(|e| {
             match e.change {
@@ -234,7 +238,7 @@ mod tests {
     async fn cycle(
         cat: &mut LiveCatalog,
         api: &[String],
-        t: &Switch,
+        t: &dyn Transport,
         cfg: &Path,
         data: &Path,
     ) -> CycleSummary {
@@ -243,6 +247,56 @@ mod tests {
 
     fn ids(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    /// A transport that notes, at every probe call, how many rows the validation file
+    /// already holds.
+    struct Watching {
+        inner: Switch,
+        dir: PathBuf,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<usize>>>,
+    }
+
+    impl Transport for Watching {
+        fn chat(&self, payload: Value) -> BoxFuture<'_, Result<Reply, NetError>> {
+            let rows = ValidationStore::new(&self.dir).load().len();
+            if let Ok(mut v) = self.seen.lock() {
+                v.push(rows);
+            }
+            self.inner.chat(payload)
+        }
+    }
+
+    // R4-sonde D10: the cycle writes model-validation.json once, after the probes, instead
+    // of a read-print-rename round before every probe.
+    #[tokio::test]
+    async fn evidence_is_written_once_after_the_probes() {
+        let cfg = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let t = Watching {
+            inner: Switch(AtomicU16::new(200)),
+            dir: cfg.path().to_path_buf(),
+            seen: seen.clone(),
+        };
+        let mut cat = LiveCatalog::new();
+        let s = cycle(
+            &mut cat,
+            &ids(&["a/x", "b/y", "c/z"]),
+            &t,
+            cfg.path(),
+            data.path(),
+        )
+        .await;
+        assert_eq!(s.probed, 3);
+        let seen = seen.lock().unwrap();
+        assert!(!seen.is_empty(), "the probes ran");
+        assert!(
+            seen.iter().all(|&rows| rows == 0),
+            "no row of this cycle is on disk during the probes: {seen:?}"
+        );
+        let passed = ValidationStore::new(cfg.path()).passed();
+        assert_eq!(passed.len(), 3, "{passed:?}");
     }
 
     // 9.2 point 2: a new model enters within one cycle; 200 -> 404 leaves within N=2 cycles

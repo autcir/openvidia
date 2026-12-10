@@ -76,6 +76,45 @@ pub struct Outcome {
     pub error_kind: Option<String>,
 }
 
+/// One row of `model-validation.json` for `model`. `Err` for an id that is not an explicit
+/// `provider/model`.
+fn make_row(model: &str, outcome: &Outcome, now: f64) -> std::io::Result<Map<String, Value>> {
+    if !is_valid_model_id(model) || !model.contains('/') {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "explicit model ID required",
+        ));
+    }
+    let passed = outcome.ok && outcome.stream && outcome.tool_call && outcome.tool_result;
+    let mut row = Map::new();
+    row.insert(
+        "status".into(),
+        json!(if passed { "passed" } else { "failed" }),
+    );
+    row.insert("tested_at".into(), json!(clock::iso_utc(now)));
+    row.insert("expires_at".into(), json!(clock::iso_utc(now + TTL_SECS)));
+    row.insert("stream".into(), json!(outcome.stream));
+    row.insert("tool_call".into(), json!(outcome.tool_call));
+    row.insert("tool_result".into(), json!(outcome.tool_result));
+    row.insert("opencode".into(), json!(false));
+    let named = outcome
+        .reason
+        .as_deref()
+        .filter(|r| REASONS.contains(r))
+        .map(str::to_string);
+    if let Some(r) = named {
+        row.insert("reason".into(), json!(r));
+    } else if !passed {
+        let r = match outcome.error_kind.as_deref() {
+            Some("timeout") => "timeout",
+            Some("http_error") => "http_error",
+            _ => "probe_failed",
+        };
+        row.insert("reason".into(), json!(r));
+    }
+    Ok(row)
+}
+
 pub struct ValidationStore {
     pub path: PathBuf,
 }
@@ -180,6 +219,20 @@ impl ValidationStore {
             .collect()
     }
 
+    /// The lock file `ProofStore::save` also uses: one writer at a time on the evidence
+    /// file, even from another thread or another task of this process.
+    fn lock_file(&self) -> std::io::Result<std::fs::File> {
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_extension("json.lock"))
+    }
+
+    /// Writes the whole file. The caller holds the store lock.
     fn save(&self, mut models: Vec<(String, Map<String, Value>)>) -> std::io::Result<()> {
         models.sort_by(|a, b| {
             let t = |r: &Map<String, Value>| {
@@ -201,9 +254,11 @@ impl ValidationStore {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let tmp = self
-            .path
-            .with_file_name(format!(".model-validation-{}.tmp", std::process::id()));
+        let tmp = self.path.with_file_name(format!(
+            ".model-validation-{}-{}.tmp",
+            std::process::id(),
+            clock::now() as u64
+        ));
         std::fs::write(&tmp, text)?;
         std::fs::rename(&tmp, &self.path).inspect_err(|_| {
             let _ = std::fs::remove_file(&tmp);
@@ -222,47 +277,40 @@ impl ValidationStore {
         outcome: &Outcome,
         now: f64,
     ) -> std::io::Result<Map<String, Value>> {
-        if !is_valid_model_id(model) || !model.contains('/') {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "explicit model ID required",
-            ));
-        }
-        let passed = outcome.ok && outcome.stream && outcome.tool_call && outcome.tool_result;
-        let mut row = Map::new();
-        row.insert(
-            "status".into(),
-            json!(if passed { "passed" } else { "failed" }),
-        );
-        row.insert("tested_at".into(), json!(clock::iso_utc(now)));
-        row.insert("expires_at".into(), json!(clock::iso_utc(now + TTL_SECS)));
-        row.insert("stream".into(), json!(outcome.stream));
-        row.insert("tool_call".into(), json!(outcome.tool_call));
-        row.insert("tool_result".into(), json!(outcome.tool_result));
-        row.insert("opencode".into(), json!(false));
-        let named = outcome
-            .reason
-            .as_deref()
-            .filter(|r| REASONS.contains(r))
-            .map(str::to_string);
-        if let Some(r) = named {
-            row.insert("reason".into(), json!(r));
-        } else if !passed {
-            let r = match outcome.error_kind.as_deref() {
-                Some("timeout") => "timeout",
-                Some("http_error") => "http_error",
-                _ => "probe_failed",
-            };
-            row.insert("reason".into(), json!(r));
-        }
+        let row = make_row(model, outcome, now)?;
+        let lock = self.lock_file()?;
+        lock.lock()?;
         let mut models: Vec<_> = self
             .load_at(now)
             .into_iter()
             .filter(|(m, _)| m != model)
             .collect();
         models.push((model.to_string(), row.clone()));
-        self.save(models)?;
+        let result = self.save(models);
+        let _ = lock.unlock();
+        result?;
         Ok(row)
+    }
+
+    /// `record` for a whole probe cycle: one lock, one read and one write of the file
+    /// instead of a full round per model. Ids that `record` would refuse are skipped.
+    pub fn record_all(&self, entries: &[(String, Outcome)], now: f64) -> std::io::Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let lock = self.lock_file()?;
+        lock.lock()?;
+        let mut models = self.load_at(now);
+        for (model, outcome) in entries {
+            let Ok(row) = make_row(model, outcome, now) else {
+                continue;
+            };
+            models.retain(|(m, _)| m != model);
+            models.push((model.clone(), row));
+        }
+        let result = self.save(models);
+        let _ = lock.unlock();
+        result
     }
 }
 
@@ -353,5 +401,31 @@ mod tests {
         let s = ValidationStore::new(d.path());
         std::fs::write(&s.path, vec![b' '; 1024 * 1024 + 1]).unwrap();
         assert!(s.load().is_empty());
+    }
+
+    // R4-sonde D6: a cycle and `/api/validate-model` writing at the same moment must both
+    // land. The read-modify-write runs under the proof store's lock-file scheme.
+    #[test]
+    fn concurrent_records_keep_every_row() {
+        use std::sync::Arc;
+
+        let d = tempfile::tempdir().unwrap();
+        let store = Arc::new(ValidationStore::new(d.path()));
+        let now = clock::now();
+        let mut handles = Vec::new();
+        for n in 0..4 {
+            let s = store.clone();
+            handles.push(std::thread::spawn(move || {
+                for _ in 0..10 {
+                    s.record_at(&format!("a/m{n}"), &ok(), now).unwrap();
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        let mut names: Vec<String> = store.load_at(now).into_iter().map(|(m, _)| m).collect();
+        names.sort();
+        assert_eq!(names, ["a/m0", "a/m1", "a/m2", "a/m3"]);
     }
 }
