@@ -6,7 +6,7 @@ Generation never goes to Google: it is answered by our models.
 
 | Model asked by the app | Answered by |
 | --- | --- |
-| `claude-*` | Anthropic, with the key in `~/.config/openvidia/anthropic.key` (file only, never logged) |
+| `claude-*` | Anthropic, with the key in the file `anthropic_key` in the OpenVidia config dir (first line, mode 600; never logged) |
 | `openvidia` or `provider/model` | the NVIDIA rotation (all keys) |
 | any Google model (sub-agents such as the browser) | `OPENVIDIA_CLOUDCODE_FALLBACK`, default `openvidia` |
 
