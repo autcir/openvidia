@@ -163,7 +163,7 @@ async fn ready(State(st): State<Arc<AppState>>) -> Response {
 /// `GET /v1/models`: the upstream list with the `openvidia` alias on top, in both
 /// the OpenAI (`data`) and the compatibility (`models`) shapes. Build-catalog
 /// enrichment and local validation evidence are not ported yet.
-async fn models(State(st): State<Arc<AppState>>) -> Response {
+pub(crate) async fn models(State(st): State<Arc<AppState>>) -> Response {
     if !st.running.load(Ordering::Relaxed) {
         return not_running();
     }
@@ -477,6 +477,26 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         .route("/ops/health", get(ops_health))
         .route("/v1/messages", post(crate::shims::messages_handler))
         .route("/v1/responses", post(crate::shims::responses_handler))
+        .route(
+            "/v1internal:loadCodeAssist",
+            post(crate::cloudcode_shim::load_code_assist),
+        )
+        .route(
+            "/v1internal:onboardUser",
+            post(crate::cloudcode_shim::onboard_user),
+        )
+        .route(
+            "/v1internal:listExperiments",
+            post(crate::cloudcode_shim::list_experiments),
+        )
+        .route(
+            "/v1internal:retrieveUserQuotaSummary",
+            post(crate::cloudcode_shim::retrieve_user_quota_summary),
+        )
+        .route(
+            "/v1internal:fetchAvailableModels",
+            post(crate::cloudcode_shim::fetch_available_models),
+        )
         .route("/v1/{*path}", any(catch_all))
         .merge(crate::webui::routes())
         .with_state(st)
