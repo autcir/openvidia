@@ -246,7 +246,7 @@ pub fn gemini_to_openai(body: &Value, model: &str, stream: bool) -> Result<Value
                     let parameters = decl
                         .get("parametersJsonSchema")
                         .or_else(|| decl.get("parameters"))
-                        .cloned()
+                        .map(normalize_schema)
                         .unwrap_or_else(|| json!({"type": "object", "properties": {}}));
                     let description = decl
                         .get("description")
@@ -285,6 +285,47 @@ pub fn gemini_to_openai(body: &Value, model: &str, stream: bool) -> Result<Value
     }
 
     Ok(payload)
+}
+
+/// Gemini schemas use upper-case type names (`OBJECT`, `STRING`) and a few Gemini-only keywords; OpenAI-style
+/// providers (Anthropic included) need JSON Schema: lower-case types, no `nullable` or `propertyOrdering`.
+/// Names inside a `properties` map are property names, never keywords, and are kept as they are.
+pub fn normalize_schema(schema: &Value) -> Value {
+    fn walk(value: &Value, names: bool) -> Value {
+        match value {
+            Value::Object(map) => {
+                let mut out = serde_json::Map::new();
+                for (key, inner) in map {
+                    if !names && (key == "nullable" || key == "propertyOrdering") {
+                        continue;
+                    }
+                    let converted = match (key.as_str(), inner) {
+                        ("type", Value::String(s)) if !names => {
+                            Value::String(s.to_ascii_lowercase())
+                        }
+                        ("type", Value::Array(items)) if !names => Value::Array(
+                            items
+                                .iter()
+                                .map(|item| match item {
+                                    Value::String(s) => Value::String(s.to_ascii_lowercase()),
+                                    other => other.clone(),
+                                })
+                                .collect(),
+                        ),
+                        ("properties", Value::Object(_)) if !names => walk(inner, true),
+                        _ => walk(inner, false),
+                    };
+                    out.insert(key.clone(), converted);
+                }
+                Value::Object(out)
+            }
+            Value::Array(items) => {
+                Value::Array(items.iter().map(|item| walk(item, false)).collect())
+            }
+            other => other.clone(),
+        }
+    }
+    walk(schema, false)
 }
 
 #[cfg(test)]
@@ -435,5 +476,42 @@ mod tests {
         });
         let out = ok(gemini_to_openai(&thought, "gpt-4o", false));
         assert_eq!(out["messages"][0]["content"], "keep");
+    }
+
+    #[test]
+    fn normalize_schema_lowercases_types_and_keeps_property_names() {
+        let schema = json!({
+            "type": "OBJECT",
+            "properties": {
+                "type": {"type": "STRING", "nullable": true},
+                "items": {"type": "ARRAY", "items": {"type": "INTEGER"}},
+            },
+            "required": ["type"],
+            "propertyOrdering": ["type", "items"],
+        });
+        let out = normalize_schema(&schema);
+        assert_eq!(out["type"], "object");
+        assert_eq!(out["properties"]["type"]["type"], "string");
+        assert!(out["properties"]["type"].get("nullable").is_none());
+        assert_eq!(out["properties"]["items"]["type"], "array");
+        assert_eq!(out["properties"]["items"]["items"]["type"], "integer");
+        assert_eq!(out["required"], json!(["type"]));
+        assert!(out.get("propertyOrdering").is_none());
+    }
+
+    #[test]
+    fn declared_tools_get_normalised_schemas() {
+        let body = json!({
+            "contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+            "tools": [{"functionDeclarations": [
+                {"name": "ora", "description": "d", "parameters": {"type": "OBJECT", "properties": {"citta": {"type": "STRING"}}}}
+            ]}],
+        });
+        let out = gemini_to_openai(&body, "m", false).unwrap();
+        assert_eq!(out["tools"][0]["function"]["parameters"]["type"], "object");
+        assert_eq!(
+            out["tools"][0]["function"]["parameters"]["properties"]["citta"]["type"],
+            "string"
+        );
     }
 }
