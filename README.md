@@ -16,7 +16,8 @@
 Pool multiple free-tier NVIDIA API keys behind one local endpoint. The proxy
 rotates keys, tracks cooldowns and RPM, applies per-model timeouts, normalizes
 provider payloads and serves its own dashboard. It works with OpenCode,
-Codex CLI, Claude Code and any OpenAI-compatible client.
+Codex CLI, Claude Code, the Antigravity desktop app and any OpenAI-compatible
+client.
 
 `main` is the Rust implementation. There is no Python runtime and no PyO3 in
 the workspace. The last Python tree is archived on the `python` branch and the
@@ -115,6 +116,20 @@ export ANTHROPIC_BASE_URL=http://localhost:1919
 export ANTHROPIC_API_KEY=ignored
 claude --model openvidia
 ```
+
+Antigravity desktop:
+
+```bash
+openvidia-rs run antigravity
+```
+
+The app starts with `CLOUD_CODE_URL` pointing at the proxy. Sign-in, plan and
+plugins still come from Google; every generation is answered by your models:
+NVIDIA models through the key rotation, and Claude (`claude-*`) through an
+Anthropic API key kept in the file `anthropic_key` of the config directory.
+Sub-agents that ask for a Google model are answered by `openvidia` or by the
+model named in `OPENVIDIA_CLOUDCODE_FALLBACK`. Options, limits and the
+diagnostic dump are in [docs/antigravity/USO.md](docs/antigravity/USO.md).
 
 OpenCode can also use the live catalog directly. Select a model in the
 dashboard or use `openvidia/openvidia` to follow the active selection.

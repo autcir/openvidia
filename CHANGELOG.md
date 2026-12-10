@@ -5,6 +5,26 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Antigravity desktop support. `openvidia-rs run antigravity` starts the app
+  against the proxy (`CLOUD_CODE_URL`). The `/v1internal` Cloud Code adapter
+  answers generation with NVIDIA models and with Claude (Anthropic API key in
+  `anthropic_key`); everything else (sign-in, plan, plugins, model list) comes
+  from Google and our models are merged in. Sub-agents asking for Google models
+  are answered by `OPENVIDIA_CLOUDCODE_FALLBACK` (default `openvidia`).
+- `cloudcode_model` file in the config directory: model used for the
+  `openvidia` alias inside Antigravity.
+- `OPENVIDIA_CLOUDCODE_DUMP` saves request bodies and error messages for
+  diagnosis (headers and tokens are never written).
+
+### Fixed
+- Tool schemas sent to providers that validate JSON Schema: upper-case types
+  become lower-case and string limits become numbers.
+- Models advertised to Antigravity carry a context window above the app's
+  summarisation floor, so the agent no longer stops before calling the model.
+
 ## [3.0.1] - 2026-12-09
 
 ### Added
