@@ -221,6 +221,19 @@ fn dump(name: &str, data: &[u8]) {
     let _ = std::fs::write(format!("{dir}/{stamp}-{name}"), data);
 }
 
+fn google_models_allowed() -> bool {
+    std::env::var("OPENVIDIA_CLOUDCODE_GOOGLE_MODELS").is_ok_and(|v| v.trim() == "1")
+}
+
+/// Model that answers for every Google model name: `OPENVIDIA_CLOUDCODE_FALLBACK` or the default alias. Also used when Google refuses a request for lack of quota: `OPENVIDIA_CLOUDCODE_FALLBACK` or the default alias.
+fn fallback_model() -> String {
+    std::env::var("OPENVIDIA_CLOUDCODE_FALLBACK")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| is_claude(v) || (v.contains('/') && ov_probe::validation::is_valid_model_id(v)))
+        .unwrap_or_else(|| "openvidia".to_string())
+}
+
 fn is_claude(id: &str) -> bool {
     id.starts_with("claude-")
 }
@@ -526,18 +539,30 @@ pub async fn generate_content(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
-    let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
+    let Some((mut envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
     dump("request.json", &body);
-    if !is_ours(&envelope_model) && pass::has_auth(&headers) {
-        let target = uri
-            .path_and_query()
-            .map_or_else(|| uri.path().to_string(), ToString::to_string);
-        return match pass::send(&Method::POST, &target, &headers, body.clone()).await {
-            Ok(reply) => pass::relay(reply),
-            Err(_) => json_response(502, json!({"error": "Cloud Code upstream unreachable"})),
-        };
+    if !is_ours(&envelope_model) {
+        // Sub-agents (browser, planner) ask for Google models: they are answered by ours, so nothing spends the
+        // Google quota. `OPENVIDIA_CLOUDCODE_GOOGLE_MODELS=1` sends them to Google, with ours as the 429 fallback.
+        if google_models_allowed() && pass::has_auth(&headers) {
+            let target = uri
+                .path_and_query()
+                .map_or_else(|| uri.path().to_string(), ToString::to_string);
+            match pass::send(&Method::POST, &target, &headers, body.clone()).await {
+                Ok(reply) if reply.status().as_u16() == 429 => {
+                    dump("google-429.txt", envelope_model.as_bytes());
+                    envelope_model = fallback_model();
+                }
+                Ok(reply) => return pass::relay(reply),
+                Err(_) => {
+                    return json_response(502, json!({"error": "Cloud Code upstream unreachable"}));
+                }
+            }
+        } else {
+            envelope_model = fallback_model();
+        }
     }
     if is_claude(&envelope_model) {
         let Some(key) = anthropic_key(&st.config_dir) else {
@@ -620,18 +645,30 @@ pub async fn stream_generate_content(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
-    let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
+    let Some((mut envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
     dump("request.json", &body);
-    if !is_ours(&envelope_model) && pass::has_auth(&headers) {
-        let target = uri
-            .path_and_query()
-            .map_or_else(|| uri.path().to_string(), ToString::to_string);
-        return match pass::send(&Method::POST, &target, &headers, body.clone()).await {
-            Ok(reply) => pass::relay(reply),
-            Err(_) => json_response(502, json!({"error": "Cloud Code upstream unreachable"})),
-        };
+    if !is_ours(&envelope_model) {
+        // Sub-agents (browser, planner) ask for Google models: they are answered by ours, so nothing spends the
+        // Google quota. `OPENVIDIA_CLOUDCODE_GOOGLE_MODELS=1` sends them to Google, with ours as the 429 fallback.
+        if google_models_allowed() && pass::has_auth(&headers) {
+            let target = uri
+                .path_and_query()
+                .map_or_else(|| uri.path().to_string(), ToString::to_string);
+            match pass::send(&Method::POST, &target, &headers, body.clone()).await {
+                Ok(reply) if reply.status().as_u16() == 429 => {
+                    dump("google-429.txt", envelope_model.as_bytes());
+                    envelope_model = fallback_model();
+                }
+                Ok(reply) => return pass::relay(reply),
+                Err(_) => {
+                    return json_response(502, json!({"error": "Cloud Code upstream unreachable"}));
+                }
+            }
+        } else {
+            envelope_model = fallback_model();
+        }
     }
     if is_claude(&envelope_model) {
         let Some(key) = anthropic_key(&st.config_dir) else {
