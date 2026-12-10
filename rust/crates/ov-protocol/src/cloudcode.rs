@@ -59,18 +59,25 @@ pub fn retrieve_user_quota_summary() -> Value {
     })
 }
 
-// UNVERIFIED: no fixture in the reference shows context-window or max-output
-// fields on a fetchAvailableModels entry; only displayName is fixture-backed.
+// Entry shape taken from the add-model project and the `ModelDetails` descriptor in the app binary.
 pub fn fetch_available_models(models: &[CloudModel]) -> Value {
+    // Each custom model needs its own native placeholder enum (`MODEL_PLACEHOLDER_M<n>`), a provider and a
+    // tokenizer type; without them the app cannot resolve a "plan model" and refuses to run the agent.
     let entries: serde_json::Map<String, Value> = models
         .iter()
-        .map(|model| {
+        .enumerate()
+        .map(|(index, model)| {
             (
                 model.id.clone(),
                 json!({
                     "displayName": model.display_name,
-                    "contextWindow": model.context_window,
+                    "recommended": true,
+                    "maxTokens": model.context_window,
                     "maxOutputTokens": model.max_output,
+                    "tokenizerType": "LLAMA_WITH_SPECIAL",
+                    "model": format!("MODEL_PLACEHOLDER_M{}", 400 + index),
+                    "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+                    "modelProvider": "MODEL_PROVIDER_GOOGLE",
                 }),
             )
         })
@@ -165,10 +172,16 @@ mod tests {
         let body = fetch_available_models(&sample_models());
         assert_eq!(body["models"].as_object().map(|m| m.len()), Some(2));
         assert_eq!(body["models"]["model-a"]["displayName"], "Model A");
-        assert_eq!(body["models"]["model-a"]["contextWindow"], 128_000);
+        assert_eq!(body["models"]["model-a"]["maxTokens"], 128_000);
         assert_eq!(body["models"]["model-a"]["maxOutputTokens"], 16_000);
+        assert_eq!(body["models"]["model-a"]["model"], "MODEL_PLACEHOLDER_M400");
+        assert_eq!(body["models"]["model-b"]["model"], "MODEL_PLACEHOLDER_M401");
+        assert_eq!(
+            body["models"]["model-a"]["modelProvider"],
+            "MODEL_PROVIDER_GOOGLE"
+        );
         assert_eq!(body["models"]["model-b"]["displayName"], "Model B");
-        assert_eq!(body["models"]["model-b"]["contextWindow"], 64_000);
+        assert_eq!(body["models"]["model-b"]["maxTokens"], 64_000);
         assert_eq!(body["models"]["model-b"]["maxOutputTokens"], 8_000);
         assert_eq!(body["defaultAgentModelId"], "model-a");
         assert_eq!(
