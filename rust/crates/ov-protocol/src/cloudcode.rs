@@ -68,7 +68,16 @@ pub fn fetch_available_models(models: &[CloudModel]) -> Value {
             )
         })
         .collect();
-    json!({ "models": Value::Object(entries) })
+    // The model picker is built from `agentModelSorts` (groups of ids); the map alone shows an empty list.
+    let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
+    json!({
+        "models": Value::Object(entries),
+        "defaultAgentModelId": ids.first().copied().unwrap_or(""),
+        "agentModelSorts": [{
+            "displayName": "OpenVidia",
+            "groups": [{ "modelIds": ids }],
+        }],
+    })
 }
 
 /// Maps a Cloud Code method name to itself, or `None` when unknown.
@@ -151,6 +160,11 @@ mod tests {
         assert_eq!(body["models"]["model-b"]["displayName"], "Model B");
         assert_eq!(body["models"]["model-b"]["contextWindow"], 64_000);
         assert_eq!(body["models"]["model-b"]["maxOutputTokens"], 8_000);
+        assert_eq!(body["defaultAgentModelId"], "model-a");
+        assert_eq!(
+            body["agentModelSorts"][0]["groups"][0]["modelIds"],
+            serde_json::json!(["model-a", "model-b"])
+        );
     }
 
     #[test]
