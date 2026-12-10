@@ -6,6 +6,8 @@
 pub mod activemodel;
 pub mod app;
 pub mod catalog;
+pub mod cloudcode_pass;
+pub mod cloudcode_shim;
 pub mod compact;
 pub mod config;
 pub mod embeddings;

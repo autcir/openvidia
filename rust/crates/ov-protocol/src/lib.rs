@@ -4,6 +4,9 @@
 #![forbid(unsafe_code)]
 
 pub mod anthropic;
+pub mod cloudcode;
+pub mod cloudcode_request;
+pub mod cloudcode_response;
 pub mod compaction;
 pub mod messages;
 pub mod responses;
