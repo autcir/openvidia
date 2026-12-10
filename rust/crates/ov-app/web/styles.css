@@ -43,9 +43,9 @@
   --flt-rose-ink: #fecdd3;
 
   /* tipografia */
-  --flt-font: 'Plus Jakarta Sans', 'Chakra Petch', system-ui, -apple-system, sans-serif;
+  --flt-font: 'Plus Jakarta Sans', system-ui, sans-serif;
   --flt-font-display: 'Chakra Petch', 'Plus Jakarta Sans', system-ui, sans-serif;
-  --flt-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --flt-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   --flt-fs-1: 12px;
   --flt-fs-2: 13px;
   --flt-fs-3: 14px;
@@ -305,7 +305,7 @@ header{
 }
 .bento-ttl{
   font-family:var(--flt-font-display);font-size:var(--flt-fs-3);font-weight:700;
-  letter-spacing:.02em;color:var(--flt-text-2)
+  letter-spacing:.02em;color:var(--flt-text)
 }
 .bento-cell.open .bento-ttl{color:var(--flt-text)}
 .bento-badge{

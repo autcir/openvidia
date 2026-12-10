@@ -10,6 +10,7 @@ function dashboard(fetch) {
   function element() {
     const listeners = {}
     const classes = new Set()
+    const subs = new Map()
     return { children: [], value: '', textContent: '', className: '', style: '', html: '',
       attrs: {}, _listeners: listeners,
       classList: {
@@ -26,20 +27,28 @@ function dashboard(fetch) {
       addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn) },
       removeEventListener() {}, focus() {}, remove() {},
       removeChild(x) { const i = this.children.indexOf(x); if (i >= 0) this.children.splice(i, 1) },
-      appendChild(x) { this.children.push(x) },
-      querySelector() { return element() },
+      appendChild(x) { this.children.push(x); x.parent = this },
+      closest(sel) { const key = sel.replace(/^\[|\]$/g, ''); for (let n = this; n; n = n.parent) if (key in n.attrs) return n; return null },
+      // One stable child per selector: repeated lookups see the same node. A
+      // selector for an attribute this element owns is served from its children.
+      querySelector(sel) {
+        const attr = sel.startsWith('[') && sel.endsWith(']') ? sel.slice(1, -1) : ''
+        if (attr) { const hit = this.children.find(c => attr in c.attrs); if (hit) return hit }
+        if (!subs.has(sel)) subs.set(sel, element()); return subs.get(sel)
+      },
       set innerHTML(value) { this.children = []; this.html = value },
       get innerHTML() { return this.html || '' }
     }
   }
   const nodes = new Map()
+  const selectorNodes = new Map()
   const eventSources = []
   const confirmControl = { value: true }
   const context = vm.createContext({ fetch, console, URLSearchParams, Date, AbortController,
     localStorage: { getItem() { return null }, setItem() {} },
     sessionStorage: { getItem() { return 'test-control-token' }, setItem() {} },
     location: { search: '', pathname: '/' }, history: { replaceState() {} },
-    document: { documentElement: element(), querySelectorAll() { return [] },
+    document: { documentElement: element(), querySelectorAll(sel) { return selectorNodes.get(sel) || [] },
       createElement: element, getElementById(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id) } },
     EventSource: class { constructor() { eventSources.push(this) } }, setInterval() {}, setTimeout() {}, clearTimeout() {},
     confirmControl, confirm: () => confirmControl.value
@@ -47,7 +56,7 @@ function dashboard(fetch) {
   const source = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   vm.runInContext(source.split('/* ── Init ─')[0], context)
   vm.runInContext('renderUsage = () => {}; const notices = []; toast = (text, level) => notices.push({text, level})', context)
-  return { run: code => vm.runInContext(code, context), nodes, eventSources }
+  return { run: code => vm.runInContext(code, context), nodes, eventSources, selectorNodes }
 }
 const reply = (data, status = 200) => ({ ok: status < 400, status, json: async () => data, text: async () => JSON.stringify(data) })
 
@@ -215,10 +224,10 @@ test('key copy and delete controls are accessible and confirmed (D2, D9)', async
   d.run('renderKeys({active_index:0, key_stats:{0:{success:1,requests:1,last_used:0},1:{success:0,requests:0,last_used:0}}})')
   const row = d.nodes.get('keysList').children[0]
   const copyBtn = row.children[1]
-  assert.equal(copyBtn.getAttribute('role'), 'button')
-  assert.equal(copyBtn.getAttribute('tabindex'), '0')
   assert.equal(copyBtn.getAttribute('aria-label'), 'Copy key')
-  ;(copyBtn._listeners['keydown'] || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  // A native button: the browser turns Enter and Space into this click, so there is no keydown handler (it would copy twice).
+  assert.equal((copyBtn._listeners['keydown'] || []).length, 0)
+  copyBtn.onclick()
   assert.equal(revealed, true)
   const acts = row.children[2]
   const delBtn = acts.children[acts.children.length - 1]
@@ -235,32 +244,32 @@ test('key copy and delete controls are accessible and confirmed (D2, D9)', async
 
 test('collapsible panels toggle aria-expanded and inert (D3)', () => {
   const d = dashboard(async () => reply({}))
+  const panel = d.run('document.createElement("div")')
+  const hd = d.run('document.createElement("div")')
+  const body = d.run('document.createElement("div")')
+  panel.appendChild(hd); panel.appendChild(body)
+  hd.attrs['data-toggle'] = ''; panel.attrs['data-dropdown'] = ''; body.attrs['data-body'] = ''
+  // The shipped initialiser for [data-toggle] runs only at load; run that exact
+  // block again against a panel built by the test.
+  d.selectorNodes.set('[data-toggle]', [hd])
   d.run(`
-    const panel = document.createElement('div'); panel.setAttribute('data-dropdown','')
-    const hd = document.createElement('button'); hd.setAttribute('data-toggle','')
-    panel.appendChild(hd)
-    const body = document.createElement('div'); body.setAttribute('data-body','')
-    panel.appendChild(body)
-    const open = () => panel.classList.contains('open')
-    hd.setAttribute('role','button'); hd.setAttribute('tabindex','0'); hd.setAttribute('aria-expanded', String(open()))
-    body.toggleAttribute('inert', !open())
-    const toggle = () => { const now = panel.classList.toggle('open'); hd.setAttribute('aria-expanded', String(now)); body.toggleAttribute('inert', !now) }
-    hd.addEventListener('click', toggle)
-    hd.addEventListener('keydown', e => { if (e.key === 'Enter') toggle(); if (e.key === ' ') { e.preventDefault(); toggle() } })
-    cap = {hd, body, toggle}
+    const src = ${JSON.stringify(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'))}
+    const start = src.indexOf('document.querySelectorAll(\\'[data-toggle]\\')')
+    const end = src.indexOf('/* ── Running State')
+    new Function('document', src.slice(start, end))(document)
   `)
-  assert.equal(d.run('cap.hd.getAttribute("role")'), 'button')
-  assert.equal(d.run('cap.hd.getAttribute("tabindex")'), '0')
-  assert.equal(d.run('cap.hd.getAttribute("aria-expanded")'), 'false')
-  assert.notEqual(d.run('cap.body.getAttribute("inert")'), undefined)
+  assert.equal(hd.getAttribute('role'), 'button')
+  assert.equal(hd.getAttribute('tabindex'), '0')
+  assert.equal(hd.getAttribute('aria-expanded'), 'false')
+  assert.equal(body.getAttribute('inert'), '')
   // Enter opens
-  ;(d.run('cap.hd._listeners["keydown"]') || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
-  assert.equal(d.run('cap.hd.getAttribute("aria-expanded")'), 'true')
-  assert.equal(d.run('cap.body.getAttribute("inert")'), undefined)
+  ;(hd._listeners['keydown'] || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  assert.equal(hd.getAttribute('aria-expanded'), 'true')
+  assert.equal(body.getAttribute('inert'), undefined)
   // Space also toggles
-  ;(d.run('cap.hd._listeners["keydown"]') || []).forEach(fn => fn({key:' ', preventDefault(){}}))
-  assert.equal(d.run('cap.hd.getAttribute("aria-expanded")'), 'false')
-  assert.notEqual(d.run('cap.body.getAttribute("inert")'), undefined)
+  ;(hd._listeners['keydown'] || []).forEach(fn => fn({key:' ', preventDefault(){}}))
+  assert.equal(hd.getAttribute('aria-expanded'), 'false')
+  assert.equal(body.getAttribute('inert'), '')
 })
 
 test('toasts are announced in a polite live region (D5)', () => {
@@ -281,6 +290,62 @@ test('log keeps at most 500 entries and counts them (D6)', () => {
   assert.equal(d.nodes.get('logArea').children.length, 500)
   assert.equal(d.nodes.get('logCount').textContent, 500)
   assert.equal(d.run('_logEntries'), 500)
+})
+
+test('restart shows the server error field instead of a fixed text (D6)', async () => {
+  const d = dashboard(async () => reply({ok:false, error:'restart requires the foreground process owner'}, 400))
+  const restart = d.nodes.get('restartBtn')
+  for (const fn of restart._listeners.click || []) await fn()
+  assert.equal(d.run('notices.length'), 1)
+  assert.equal(d.run('notices[0].level'), 'error')
+  assert.match(d.run('notices[0].text'), /restart requires the foreground process owner/)
+})
+
+test('an empty key filter shows its empty state with the filter text (D12)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("keys = ['nvapi-a']")
+  d.run("keyFilter = 'cooldown'")
+  d.run('renderKeys({active_index:-1, key_stats:{0:{success:1,requests:1,last_used:0}}})')
+  const empty = d.nodes.get('keysEmpty')
+  assert.equal(empty.classList.contains('hidden'), false)
+  assert.equal(empty.querySelector('.empty-ttl').textContent, 'No keys match this filter')
+  // A filter with a matching row hides it again
+  d.run("keyFilter = 'fresh'")
+  d.run('renderKeys({active_index:-1, key_stats:{0:{success:1,requests:1,last_used:0}}})')
+  assert.equal(empty.classList.contains('hidden'), true)
+})
+
+test('with no keys at all the empty state keeps its original text, not the filter text', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("keys = []")
+  d.run("keyFilter = 'cooldown'")
+  d.run('renderKeys({active_index:-1, key_stats:{}})')
+  const empty = d.nodes.get('keysEmpty')
+  assert.equal(empty.classList.contains('hidden'), false)
+  assert.equal(empty.querySelector('.empty-ttl').textContent, 'No keys loaded')
+  assert.equal(empty.querySelector('.empty-desc').textContent, 'Add keys with the button above')
+})
+
+test('key list is drawn before the catalog returns (D10)', async () => {
+  let releaseCatalog
+  const slowCatalog = new Promise(r => { releaseCatalog = r })
+  const d = dashboard(async url => {
+    if (url === '/api/keys') return reply({ok:true, keys:['nvapi-a','nvapi-b']})
+    if (url === '/api/keys/stats') return reply({active_index:0, key_stats:{0:{success:1,requests:1,last_used:0},1:{success:0,requests:0,last_used:0}}})
+    if (url === '/v1/models') return slowCatalog
+    return reply({})
+  })
+  // Replay the shipped start-up in order, stopping while the catalog is pending.
+  d.run("keyFilter = 'all'")
+  await d.run("api('GET','/api/keys').then(d => { keys = d.keys || [] })")
+  await d.run("api('GET','/api/keys/stats').catch(() => null).then(renderKeys)")
+  assert.equal(d.nodes.get('keysList').children.length, 2)
+  assert.equal(d.run('catalogLoaded'), false)
+  // The catalog resolves later; the key rows stay as they were.
+  releaseCatalog(reply({data:[]}))
+  await d.run('fetchModels()')
+  assert.equal(d.run('catalogLoaded'), true)
+  assert.equal(d.nodes.get('keysList').children.length, 2)
 })
 
 function evidence(overrides = {}) {

@@ -174,7 +174,7 @@ $('startBtn').addEventListener('click', async () => { try { await api('POST', '/
 
 $('restartBtn').addEventListener('click', async () => {
   $('restartBtn').textContent = '⟳…'
-  try { await api('POST', '/api/restart'); toast('Restarting…', 'info') } catch (e) { toast(e && e.message ? e.message : 'Restart failed', 'error') }
+  try { await api('POST', '/api/restart'); toast('Restarting…', 'info') } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
   $('restartBtn').textContent = '⟳'
 })
 
@@ -675,12 +675,8 @@ function renderKeys(data) {
     row.appendChild(dot)
     const val = document.createElement('button')
     val.className = 'key-val'; val.textContent = k; val.title = 'Click to copy'
-    val.setAttribute('role', 'button'); val.setAttribute('tabindex', '0'); val.setAttribute('aria-label', 'Copy key')
+    val.setAttribute('aria-label', 'Copy key')
     val.onclick = () => copyKey(i)
-    val.addEventListener('keydown', e => {
-      if (e.key === 'Enter') copyKey(i)
-      if (e.key === ' ') { e.preventDefault(); copyKey(i) }
-    })
     row.appendChild(val)
     const acts = document.createElement('div'); acts.className = 'key-acts'
     if (i === ai) { const b = document.createElement('span'); b.className = `key-badge ${isCd ? 'cd' : ''}`; b.textContent = isCd ? '⏳' : 'active'; acts.appendChild(b) }
@@ -699,8 +695,10 @@ function renderKeys(data) {
   const empty = $('keysEmpty')
   if (shown === 0) {
     empty.classList.remove('hidden')
-    empty.querySelector('.empty-ttl').textContent = 'No keys match this filter'
-    empty.querySelector('.empty-desc').textContent = ''
+    // Zero keys at all keeps the original text; the filter text only appears when keys exist.
+    const filtered = keys.length > 0
+    empty.querySelector('.empty-ttl').textContent = filtered ? 'No keys match this filter' : 'No keys loaded'
+    empty.querySelector('.empty-desc').textContent = filtered ? 'Choose another filter above' : 'Add keys with the button above'
   } else {
     empty.classList.add('hidden')
   }
