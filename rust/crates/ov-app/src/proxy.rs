@@ -497,6 +497,14 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
             "/v1internal:fetchAvailableModels",
             post(crate::cloudcode_shim::fetch_available_models),
         )
+        .route(
+            "/v1internal:generateContent",
+            post(crate::cloudcode_shim::generate_content),
+        )
+        .route(
+            "/v1internal:streamGenerateContent",
+            post(crate::cloudcode_shim::stream_generate_content),
+        )
         .route("/v1/{*path}", any(catch_all))
         .merge(crate::webui::routes())
         .with_state(st)
