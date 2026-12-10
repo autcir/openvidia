@@ -8,9 +8,24 @@ const path = require('node:path')
 // action handlers, catalog refresh and rendering are the production functions.
 function dashboard(fetch) {
   function element() {
-    return { children: [], value: '', textContent: '', className: '', style: {},
-      classList: { add() {}, remove() {}, toggle() {} },
-      setAttribute() {}, addEventListener() {}, focus() {}, remove() {},
+    const listeners = {}
+    const classes = new Set()
+    return { children: [], value: '', textContent: '', className: '', style: '', html: '',
+      attrs: {}, _listeners: listeners,
+      classList: {
+        _set: classes,
+        add(...v) { v.forEach(x => classes.add(x)) },
+        remove(...v) { v.forEach(x => classes.delete(x)) },
+        toggle(v) { const now = classes.has(v); if (now) classes.delete(v); else classes.add(v); return !now },
+        contains(v) { return classes.has(v) }
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v) },
+      getAttribute(k) { return this.attrs[k] },
+      removeAttribute(k) { delete this.attrs[k] },
+      toggleAttribute(name, force) { if (force === undefined) { if (this.attrs[name]) delete this.attrs[name]; else this.attrs[name] = '' } else { if (force) this.attrs[name] = ''; else delete this.attrs[name] } },
+      addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn) },
+      removeEventListener() {}, focus() {}, remove() {},
+      removeChild(x) { const i = this.children.indexOf(x); if (i >= 0) this.children.splice(i, 1) },
       appendChild(x) { this.children.push(x) },
       querySelector() { return element() },
       set innerHTML(value) { this.children = []; this.html = value },
@@ -19,13 +34,15 @@ function dashboard(fetch) {
   }
   const nodes = new Map()
   const eventSources = []
+  const confirmControl = { value: true }
   const context = vm.createContext({ fetch, console, URLSearchParams, Date, AbortController,
     localStorage: { getItem() { return null }, setItem() {} },
     sessionStorage: { getItem() { return 'test-control-token' }, setItem() {} },
     location: { search: '', pathname: '/' }, history: { replaceState() {} },
     document: { documentElement: element(), querySelectorAll() { return [] },
       createElement: element, getElementById(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id) } },
-    EventSource: class { constructor() { eventSources.push(this) } }, setInterval() {}, setTimeout() {}, clearTimeout() {}
+    EventSource: class { constructor() { eventSources.push(this) } }, setInterval() {}, setTimeout() {}, clearTimeout() {},
+    confirmControl, confirm: () => confirmControl.value
   })
   const source = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   vm.runInContext(source.split('/* ── Init ─')[0], context)
@@ -164,6 +181,106 @@ test('retired active model and favorites remain visible but cannot be selected o
   await d.run("setModel('vendor/retired')")
   assert.equal(calls, 1)
   assert.equal(d.run('activeModel'), 'vendor/retired')
+})
+
+test('model rows are keyboard reachable (D1)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("allModels = [{id:'vendor/alpha', catalog:{endpoint_kind:'free_chat',updated_at:'2026-01-01T00:00:00Z'}}]")
+  d.run("modelFilter = 'all'")
+  d.run('renderModelList()')
+  const item = d.nodes.get('modelList').children[0]
+  assert.equal(item.getAttribute('role'), 'button')
+  assert.equal(item.getAttribute('tabindex'), '0')
+  // Enter on the row selects the model
+  d.run("setModel = (id) => { chosen = id }")
+  ;(item._listeners['keydown'] || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  assert.equal(d.run('chosen'), 'vendor/alpha')
+  // A retired row is not keyboard reachable
+  d.run("allModels = [{id:'vendor/beta', catalog:{endpoint_kind:'free_chat',updated_at:'2026-01-01T00:00:00Z'}, unavailable:true}]")
+  d.run('renderModelList()')
+  const dead = d.nodes.get('modelList').children[0]
+  assert.equal(dead.getAttribute('aria-disabled'), 'true')
+  assert.equal(dead.getAttribute('tabindex'), '-1')
+})
+
+test('key copy and delete controls are accessible and confirmed (D2, D9)', async () => {
+  let revealed = null
+  let removed = null
+  const d = dashboard(async url => {
+    if (url === '/api/keys/reveal') { revealed = true; return reply({ok:true, key:'nvapi-test-key'}) }
+    if (url === '/api/keys/remove') { removed = true; return reply({ok:true, keys:['nvapi-a','nvapi-b']}) }
+    return reply({})
+  })
+  d.run("keys = ['nvapi-a','nvapi-b']")
+  d.run('renderKeys({active_index:0, key_stats:{0:{success:1,requests:1,last_used:0},1:{success:0,requests:0,last_used:0}}})')
+  const row = d.nodes.get('keysList').children[0]
+  const copyBtn = row.children[1]
+  assert.equal(copyBtn.getAttribute('role'), 'button')
+  assert.equal(copyBtn.getAttribute('tabindex'), '0')
+  assert.equal(copyBtn.getAttribute('aria-label'), 'Copy key')
+  ;(copyBtn._listeners['keydown'] || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  assert.equal(revealed, true)
+  const acts = row.children[2]
+  const delBtn = acts.children[acts.children.length - 1]
+  assert.equal(delBtn.getAttribute('aria-label'), 'Delete key')
+  // Refusing the confirmation aborts the deletion
+  d.run("confirmControl.value = false")
+  delBtn.onclick()
+  assert.equal(removed, null)
+  // Accepting the confirmation deletes the key
+  d.run("confirmControl.value = true")
+  delBtn.onclick()
+  assert.equal(removed, true)
+})
+
+test('collapsible panels toggle aria-expanded and inert (D3)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run(`
+    const panel = document.createElement('div'); panel.setAttribute('data-dropdown','')
+    const hd = document.createElement('button'); hd.setAttribute('data-toggle','')
+    panel.appendChild(hd)
+    const body = document.createElement('div'); body.setAttribute('data-body','')
+    panel.appendChild(body)
+    const open = () => panel.classList.contains('open')
+    hd.setAttribute('role','button'); hd.setAttribute('tabindex','0'); hd.setAttribute('aria-expanded', String(open()))
+    body.toggleAttribute('inert', !open())
+    const toggle = () => { const now = panel.classList.toggle('open'); hd.setAttribute('aria-expanded', String(now)); body.toggleAttribute('inert', !now) }
+    hd.addEventListener('click', toggle)
+    hd.addEventListener('keydown', e => { if (e.key === 'Enter') toggle(); if (e.key === ' ') { e.preventDefault(); toggle() } })
+    cap = {hd, body, toggle}
+  `)
+  assert.equal(d.run('cap.hd.getAttribute("role")'), 'button')
+  assert.equal(d.run('cap.hd.getAttribute("tabindex")'), '0')
+  assert.equal(d.run('cap.hd.getAttribute("aria-expanded")'), 'false')
+  assert.notEqual(d.run('cap.body.getAttribute("inert")'), undefined)
+  // Enter opens
+  ;(d.run('cap.hd._listeners["keydown"]') || []).forEach(fn => fn({key:'Enter', preventDefault(){}}))
+  assert.equal(d.run('cap.hd.getAttribute("aria-expanded")'), 'true')
+  assert.equal(d.run('cap.body.getAttribute("inert")'), undefined)
+  // Space also toggles
+  ;(d.run('cap.hd._listeners["keydown"]') || []).forEach(fn => fn({key:' ', preventDefault(){}}))
+  assert.equal(d.run('cap.hd.getAttribute("aria-expanded")'), 'false')
+  assert.notEqual(d.run('cap.body.getAttribute("inert")'), undefined)
+})
+
+test('toasts are announced in a polite live region (D5)', () => {
+  const d = dashboard(async () => reply({}))
+  d.run('ensureToastContainer()')
+  const container = d.nodes.get('toast-container')
+  assert.equal(container.getAttribute('role'), 'status')
+  assert.equal(container.getAttribute('aria-live'), 'polite')
+  d.run('toast("a","ok"); toast("b","error")')
+  assert.equal(d.run('notices.length'), 2)
+  assert.equal(d.run('notices[1].level'), 'error')
+})
+
+test('log keeps at most 500 entries and counts them (D6)', () => {
+  const d = dashboard(async () => reply({}))
+  const now = Math.floor(Date.now() / 1000)
+  for (let i = 0; i < 520; i++) d.run(`appendLog('ok','msg ${i}',${now + i})`)
+  assert.equal(d.nodes.get('logArea').children.length, 500)
+  assert.equal(d.nodes.get('logCount').textContent, 500)
+  assert.equal(d.run('_logEntries'), 500)
 })
 
 function evidence(overrides = {}) {

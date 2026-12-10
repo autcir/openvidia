@@ -14,18 +14,33 @@
 
     <div id="app">
       <header>
-        <div class="logo">
-          <img src="logo.png" alt="OpenVidia" class="logo-img">
-          <span class="logo-text">OpenVidia</span>
+        <div class="hud-brand">
+          <div class="logo">
+            <img src="logo.png" alt="OpenVidia" class="logo-img">
+            <span class="logo-text">OpenVidia</span>
+          </div>
+          <span class="hud-kicker">Proxy control</span>
         </div>
-        <div class="header-right">
-          <span class="header-stat upstream-badge" id="hUpstream" title="NVIDIA metadata reachability — not an inference test; checked every 30s">
-            <span class="up-dot" id="upDot"></span> NVIDIA metadata <span id="upText">…</span>
-          </span>
-          <span class="header-stat" id="hKeyCount">0 keys</span>
-          <span class="header-stat" id="hRpm">0 RPM</span>
-          <button class="theme-btn" id="themeToggle" title="Toggle theme">🌙</button>
+        <div class="hud-plates">
+          <div class="hud-plate">
+            <span class="hud-label">Status</span>
+            <span class="hud-line">
+              <span class="header-stat upstream-badge" id="hUpstream" title="NVIDIA metadata reachability — not an inference test; checked every 30s">
+                <span class="up-dot" id="upDot"></span> NVIDIA metadata <span id="upText">…</span>
+              </span>
+              <span class="header-stat" id="hRpm">0 RPM</span>
+            </span>
+          </div>
+          <div class="hud-plate">
+            <span class="hud-label">Model</span>
+            <strong class="hud-val" id="activeModelDisplay">none</strong>
+          </div>
+          <div class="hud-plate">
+            <span class="hud-label">Keys</span>
+            <span class="hud-val" id="hKeyCount">0 keys</span>
+          </div>
         </div>
+        <button class="theme-btn" id="themeToggle" type="button" title="Toggle high contrast theme" aria-label="High contrast">High contrast</button>
       </header>
 
       <div class="bento">
@@ -34,7 +49,7 @@
           <span class="indicator-dot" id="statusDot"><span class="pulse-dot running"></span></span>
           <div class="status-info">
             <span class="status-label" id="statusText">Running</span>
-            <span class="status-meta">Port <strong id="portDisplay">1919</strong> · <strong id="activeModelDisplay">none</strong></span>
+            <span class="status-meta">Port <strong id="portDisplay">1919</strong></span>
             <!-- Reasoning toggle: a hybrid model emits nothing until it stops
                  thinking, which is the difference between a 2s and a 160s
                  first token. Applies to the active model. -->
