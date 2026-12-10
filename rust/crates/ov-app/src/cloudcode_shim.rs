@@ -1,4 +1,5 @@
 //! Antigravity "Cloud Code" routes (`/v1internal:*`).
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -20,6 +21,7 @@ use tokio::sync::mpsc;
 
 use crate::cloudcode_pass as pass;
 use crate::forward::{AppState, MAX_BODY_BYTES, Request};
+use crate::logbuf::LogBuffer;
 use crate::proxy::json_response;
 use crate::upstream::OpenedBody;
 
@@ -176,7 +178,7 @@ pub async fn fetch_available_models(
 
 // ── /v1internal:generateContent ─────────────────────────────────────
 
-// ── Claude through Anthropic's OpenAI-compatible API (API key, never a subscription token) ──
+// ── Claude through Anthropic's native Messages API with prompt caching (API key, never a subscription token) ──
 
 const ANTHROPIC_BASE: &str = "https://api.anthropic.com";
 const ANTHROPIC_MODELS_TTL: Duration = Duration::from_secs(600);
@@ -301,7 +303,7 @@ async fn claude_models(key: &str) -> Vec<String> {
     ids
 }
 
-/// Anthropic needs `max_tokens`; its compatibility layer has no use for `stream_options`.
+/// Anthropic needs `max_tokens` and has no use for `stream_options`.
 fn claude_prepare(payload: &mut Value) {
     if let Some(object) = payload.as_object_mut() {
         object.remove("stream_options");
@@ -311,10 +313,474 @@ fn claude_prepare(payload: &mut Value) {
     }
 }
 
-async fn claude_post(key: &str, payload: &Value) -> Result<reqwest::Response, Response> {
+/// Below this many characters (system + tools + messages) a cache write costs more than it can ever save.
+const CACHE_MIN_CHARS: usize = 1500;
+
+fn anthropic_base() -> String {
+    base_from(std::env::var("OPENVIDIA_ANTHROPIC_BASE").ok().as_deref())
+}
+
+fn base_from(value: Option<&str>) -> String {
+    value
+        .map(|v| v.trim().trim_end_matches('/'))
+        .filter(|v| !v.is_empty())
+        .unwrap_or(ANTHROPIC_BASE)
+        .to_string()
+}
+
+fn text_block(text: &str) -> Option<Value> {
+    (!text.is_empty()).then(|| json!({"type": "text", "text": text}))
+}
+
+/// `data:<mime>;base64,<data>` -> a base64 image block; an http(s) URL -> a URL image block.
+fn image_block(url: &str) -> Option<Value> {
+    if let Some(rest) = url.strip_prefix("data:") {
+        let (meta, data) = rest.split_once(',')?;
+        let mime = meta.strip_suffix(";base64")?;
+        return Some(json!({
+            "type": "image",
+            "source": {"type": "base64", "media_type": mime, "data": data},
+        }));
+    }
+    (url.starts_with("http://") || url.starts_with("https://"))
+        .then(|| json!({"type": "image", "source": {"type": "url", "url": url}}))
+}
+
+/// OpenAI message content (string or array of parts) -> Anthropic content blocks. Empty text is dropped:
+/// Anthropic rejects empty text blocks.
+fn content_blocks(content: &Value) -> Vec<Value> {
+    match content {
+        Value::String(text) => text_block(text).into_iter().collect(),
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(|part| match part.get("type").and_then(Value::as_str) {
+                Some("text") => text_block(part.get("text").and_then(Value::as_str).unwrap_or("")),
+                Some("image_url") => {
+                    let image = part.get("image_url")?;
+                    image_block(image.get("url").or(Some(image))?.as_str()?)
+                }
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn tool_input(arguments: Option<&Value>) -> Value {
+    let parsed = match arguments {
+        Some(Value::String(text)) => serde_json::from_str(text).ok(),
+        Some(other) => Some(other.clone()),
+        None => None,
+    };
+    parsed.filter(Value::is_object).unwrap_or_else(|| json!({}))
+}
+
+fn push_turn(turns: &mut Vec<(String, Vec<Value>)>, role: &str, blocks: Vec<Value>) {
+    if blocks.is_empty() {
+        return;
+    }
+    match turns.last_mut() {
+        Some((last, existing)) if last == role => existing.extend(blocks),
+        _ => turns.push((role.to_string(), blocks)),
+    }
+}
+
+fn anthropic_tools(tools: &[Value]) -> Vec<Value> {
+    tools
+        .iter()
+        .filter_map(|tool| {
+            let function = tool.get("function")?;
+            let name = function.get("name").and_then(Value::as_str)?;
+            let mut out = json!({
+                "name": name,
+                "input_schema": function
+                    .get("parameters")
+                    .cloned()
+                    .unwrap_or_else(|| json!({"type": "object", "properties": {}})),
+            });
+            if let Some(description) = function
+                .get("description")
+                .and_then(Value::as_str)
+                .filter(|d| !d.is_empty())
+            {
+                out["description"] = Value::String(description.to_string());
+            }
+            Some(out)
+        })
+        .collect()
+}
+
+fn anthropic_tool_choice(choice: &Value) -> Option<Value> {
+    match choice {
+        Value::String(s) => match s.as_str() {
+            "auto" => Some(json!({"type": "auto"})),
+            "none" => Some(json!({"type": "none"})),
+            "required" | "any" => Some(json!({"type": "any"})),
+            _ => None,
+        },
+        Value::Object(_) => {
+            let name = choice.pointer("/function/name").and_then(Value::as_str)?;
+            Some(json!({"type": "tool", "name": name}))
+        }
+        _ => None,
+    }
+}
+
+fn mark_cache(block: Option<&mut Value>) {
+    if let Some(block) = block.and_then(Value::as_object_mut) {
+        block.insert("cache_control".into(), json!({"type": "ephemeral"}));
+    }
+}
+
+/// OpenAI-style chat payload (what `gemini_to_openai` makes) -> native Anthropic Messages request.
+/// Unless the prompt is tiny, up to three cache breakpoints are set: the last system block, the last tool and the
+/// last block of the last user message (a rolling one, so the next step of an agent reads the history from cache).
+fn openai_to_anthropic(payload: &Value) -> Value {
+    let mut system: Vec<Value> = Vec::new();
+    let mut turns: Vec<(String, Vec<Value>)> = Vec::new();
+    let empty = Vec::new();
+    for message in payload
+        .get("messages")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty)
+    {
+        let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+        let content = message.get("content").unwrap_or(&Value::Null);
+        match role {
+            "system" | "developer" => system.extend(
+                content_blocks(content)
+                    .into_iter()
+                    .filter(|b| b["type"] == "text"),
+            ),
+            "user" => push_turn(&mut turns, "user", content_blocks(content)),
+            "assistant" => {
+                let mut blocks = content_blocks(content);
+                for call in message
+                    .get("tool_calls")
+                    .and_then(Value::as_array)
+                    .unwrap_or(&empty)
+                {
+                    let function = call.get("function");
+                    blocks.push(json!({
+                        "type": "tool_use",
+                        "id": call.get("id").and_then(Value::as_str).unwrap_or(""),
+                        "name": function
+                            .and_then(|f| f.get("name"))
+                            .and_then(Value::as_str)
+                            .unwrap_or(""),
+                        "input": tool_input(function.and_then(|f| f.get("arguments"))),
+                    }));
+                }
+                push_turn(&mut turns, "assistant", blocks);
+            }
+            "tool" => {
+                let mut block = json!({
+                    "type": "tool_result",
+                    "tool_use_id": message
+                        .get("tool_call_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                });
+                match content {
+                    Value::String(text) if !text.is_empty() => {
+                        block["content"] = Value::String(text.clone());
+                    }
+                    Value::Array(_) => {
+                        let inner = content_blocks(content);
+                        if !inner.is_empty() {
+                            block["content"] = Value::Array(inner);
+                        }
+                    }
+                    _ => {}
+                }
+                push_turn(&mut turns, "user", vec![block]);
+            }
+            _ => {}
+        }
+    }
+    let mut messages: Vec<Value> = turns
+        .into_iter()
+        .map(|(role, mut blocks)| {
+            if role == "user" {
+                blocks.sort_by_key(|b| b["type"] != "tool_result");
+            }
+            json!({"role": role, "content": blocks})
+        })
+        .collect();
+    let mut tools = payload
+        .get("tools")
+        .and_then(Value::as_array)
+        .map(|t| anthropic_tools(t))
+        .unwrap_or_default();
+
+    let size = serde_json::to_string(&(&system, &tools, &messages)).map_or(0, |s| s.len());
+    if size >= CACHE_MIN_CHARS {
+        mark_cache(system.last_mut());
+        mark_cache(tools.last_mut());
+        let last_user = messages.iter_mut().rev().find(|m| m["role"] == "user");
+        mark_cache(
+            last_user
+                .and_then(|m| m.get_mut("content"))
+                .and_then(Value::as_array_mut)
+                .and_then(|c| c.last_mut()),
+        );
+    }
+
+    let mut out = json!({
+        "model": payload.get("model").cloned().unwrap_or(Value::Null),
+        "max_tokens": payload
+            .get("max_tokens")
+            .or_else(|| payload.get("max_completion_tokens"))
+            .cloned()
+            .unwrap_or_else(|| Value::from(8192)),
+        "messages": messages,
+    });
+    if !system.is_empty() {
+        out["system"] = Value::Array(system);
+    }
+    if !tools.is_empty() {
+        out["tools"] = Value::Array(tools);
+        if let Some(choice) = payload.get("tool_choice").and_then(anthropic_tool_choice) {
+            out["tool_choice"] = choice;
+        }
+    }
+    for key in ["temperature", "top_p"] {
+        if let Some(value) = payload.get(key).filter(|v| v.is_number()) {
+            out[key] = value.clone();
+        }
+    }
+    match payload.get("stop") {
+        Some(Value::String(s)) if !s.is_empty() => out["stop_sequences"] = json!([s]),
+        Some(Value::Array(a)) if !a.is_empty() => out["stop_sequences"] = Value::Array(a.clone()),
+        _ => {}
+    }
+    if payload.get("stream").and_then(Value::as_bool) == Some(true) {
+        out["stream"] = Value::Bool(true);
+    }
+    out
+}
+
+/// Token counts of one Claude request. Anthropic reports cached tokens apart from `input_tokens`.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+struct ClaudeUsage {
+    input: u64,
+    cache_creation: u64,
+    cache_read: u64,
+    output: u64,
+}
+
+impl ClaudeUsage {
+    /// Overwrite the counters present in `usage` (streams repeat them cumulatively).
+    fn merge(&mut self, usage: &Value) {
+        let field = |name: &str, slot: &mut u64| {
+            if let Some(n) = usage.get(name).and_then(Value::as_u64) {
+                *slot = n;
+            }
+        };
+        field("input_tokens", &mut self.input);
+        field("cache_creation_input_tokens", &mut self.cache_creation);
+        field("cache_read_input_tokens", &mut self.cache_read);
+        field("output_tokens", &mut self.output);
+    }
+
+    fn prompt_tokens(&self) -> u64 {
+        self.input + self.cache_read + self.cache_creation
+    }
+
+    fn to_openai(self) -> Value {
+        json!({
+            "prompt_tokens": self.prompt_tokens(),
+            "completion_tokens": self.output,
+            "total_tokens": self.prompt_tokens() + self.output,
+        })
+    }
+}
+
+/// One info line per Claude request: counts only, never the prompt or the key.
+fn log_claude_usage(logs: &LogBuffer, model: &str, usage: &ClaudeUsage) {
+    let line = format!(
+        "claude usage model={model} input_tokens={} cache_creation_input_tokens={} cache_read_input_tokens={} output_tokens={}",
+        usage.input, usage.cache_creation, usage.cache_read, usage.output
+    );
+    logs.push(&line);
+    dump("usage-claude.txt", line.as_bytes());
+}
+
+fn openai_finish_reason(stop_reason: &str) -> &'static str {
+    match stop_reason {
+        "max_tokens" => "length",
+        "tool_use" => "tool_calls",
+        _ => "stop",
+    }
+}
+
+/// Native Messages response -> the chat-completion JSON `openai_to_gemini` reads.
+fn anthropic_to_openai(body: &Value) -> Value {
+    let mut text = String::new();
+    let mut reasoning = String::new();
+    let mut tool_calls: Vec<Value> = Vec::new();
+    for block in body
+        .get("content")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+    {
+        match block.get("type").and_then(Value::as_str) {
+            Some("text") => text.push_str(block.get("text").and_then(Value::as_str).unwrap_or("")),
+            Some("thinking") => {
+                reasoning.push_str(block.get("thinking").and_then(Value::as_str).unwrap_or(""));
+            }
+            Some("tool_use") => tool_calls.push(json!({
+                "id": block.get("id").and_then(Value::as_str).unwrap_or(""),
+                "type": "function",
+                "function": {
+                    "name": block.get("name").and_then(Value::as_str).unwrap_or(""),
+                    "arguments": block.get("input").cloned().unwrap_or_else(|| json!({})).to_string(),
+                },
+            })),
+            _ => {}
+        }
+    }
+    let mut message = json!({"role": "assistant", "content": text});
+    if !reasoning.is_empty() {
+        message["reasoning_content"] = Value::String(reasoning);
+    }
+    if !tool_calls.is_empty() {
+        message["tool_calls"] = Value::Array(tool_calls);
+    }
+    let mut usage = ClaudeUsage::default();
+    if let Some(u) = body.get("usage") {
+        usage.merge(u);
+    }
+    json!({
+        "object": "chat.completion",
+        "model": body.get("model").cloned().unwrap_or(Value::Null),
+        "choices": [{
+            "index": 0,
+            "message": message,
+            "finish_reason": openai_finish_reason(
+                body.get("stop_reason").and_then(Value::as_str).unwrap_or("end_turn"),
+            ),
+        }],
+        "usage": usage.to_openai(),
+    })
+}
+
+/// Anthropic SSE events -> OpenAI `chat.completion.chunk` values for `StreamState`.
+#[derive(Default)]
+struct AnthropicStream {
+    usage: ClaudeUsage,
+    tool_index: HashMap<u64, u64>,
+}
+
+impl AnthropicStream {
+    fn chunk(delta: Value, finish: Option<&str>, usage: Option<Value>) -> Value {
+        let mut out = json!({
+            "object": "chat.completion.chunk",
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+        });
+        if let Some(usage) = usage {
+            out["usage"] = usage;
+        }
+        out
+    }
+
+    fn tool_delta(index: u64, id: Option<&str>, name: Option<&str>, arguments: &str) -> Value {
+        let mut call = json!({"index": index, "function": {"arguments": arguments}});
+        if let Some(id) = id {
+            call["id"] = Value::String(id.to_string());
+            call["type"] = Value::String("function".into());
+        }
+        if let Some(name) = name {
+            call["function"]["name"] = Value::String(name.to_string());
+        }
+        json!({"tool_calls": [call]})
+    }
+
+    /// `error` events are the caller's business; `ping`, `message_stop` and unknown types give nothing.
+    fn push(&mut self, event: &Value) -> Option<Value> {
+        let block_index = event.get("index").and_then(Value::as_u64).unwrap_or(0);
+        match event.get("type").and_then(Value::as_str)? {
+            "message_start" => {
+                if let Some(u) = event.pointer("/message/usage") {
+                    self.usage.merge(u);
+                }
+                None
+            }
+            "content_block_start" => {
+                let block = event.get("content_block")?;
+                match block.get("type").and_then(Value::as_str)? {
+                    "tool_use" => {
+                        let next = self.tool_index.len() as u64;
+                        let index = *self.tool_index.entry(block_index).or_insert(next);
+                        Some(Self::chunk(
+                            Self::tool_delta(
+                                index,
+                                Some(block.get("id").and_then(Value::as_str).unwrap_or("")),
+                                Some(block.get("name").and_then(Value::as_str).unwrap_or("")),
+                                "",
+                            ),
+                            None,
+                            None,
+                        ))
+                    }
+                    "text" => block
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .filter(|t| !t.is_empty())
+                        .map(|t| Self::chunk(json!({"content": t}), None, None)),
+                    _ => None,
+                }
+            }
+            "content_block_delta" => {
+                let delta = event.get("delta")?;
+                match delta.get("type").and_then(Value::as_str)? {
+                    "text_delta" => {
+                        let text = delta.get("text").and_then(Value::as_str)?;
+                        Some(Self::chunk(json!({"content": text}), None, None))
+                    }
+                    "thinking_delta" => {
+                        let text = delta.get("thinking").and_then(Value::as_str)?;
+                        Some(Self::chunk(json!({"reasoning_content": text}), None, None))
+                    }
+                    "input_json_delta" => {
+                        let index = *self.tool_index.get(&block_index)?;
+                        let part = delta.get("partial_json").and_then(Value::as_str)?;
+                        Some(Self::chunk(
+                            Self::tool_delta(index, None, None, part),
+                            None,
+                            None,
+                        ))
+                    }
+                    _ => None,
+                }
+            }
+            "message_delta" => {
+                if let Some(u) = event.get("usage") {
+                    self.usage.merge(u);
+                }
+                let stop = event
+                    .pointer("/delta/stop_reason")
+                    .and_then(Value::as_str)?;
+                Some(Self::chunk(
+                    json!({}),
+                    Some(openai_finish_reason(stop)),
+                    Some(self.usage.to_openai()),
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
+async fn claude_post(
+    base: &str,
+    key: &str,
+    payload: &Value,
+) -> Result<reqwest::Response, Response> {
     anthropic_client()
-        .post(format!("{ANTHROPIC_BASE}/v1/chat/completions"))
-        .bearer_auth(key)
+        .post(format!("{base}/v1/messages"))
+        .header("x-api-key", key)
+        .header("anthropic-version", "2023-06-01")
         .header("content-type", "application/json")
         .body(payload.to_string())
         .send()
@@ -338,9 +804,20 @@ fn anthropic_message(body: &Value) -> String {
         .to_string()
 }
 
-async fn claude_generate(model: &str, key: &str, mut payload: Value) -> Response {
+async fn claude_generate(st: &AppState, model: &str, key: &str, payload: Value) -> Response {
+    claude_generate_at(&anthropic_base(), &st.logs, model, key, payload).await
+}
+
+async fn claude_generate_at(
+    base: &str,
+    logs: &LogBuffer,
+    model: &str,
+    key: &str,
+    mut payload: Value,
+) -> Response {
     claude_prepare(&mut payload);
-    let reply = match claude_post(key, &payload).await {
+    let native = openai_to_anthropic(&payload);
+    let reply = match claude_post(base, key, &native).await {
         Ok(r) => r,
         Err(response) => return response,
     };
@@ -360,16 +837,37 @@ async fn claude_generate(model: &str, key: &str, mut payload: Value) -> Response
         dump("error-claude.txt", anthropic_message(&body).as_bytes());
         return json_response(code, json!({"error": anthropic_message(&body)}));
     }
-    json_response(200, wrap_response(openai_to_gemini(&body, model)))
+    let chat = anthropic_to_openai(&body);
+    let mut usage = ClaudeUsage::default();
+    if let Some(u) = body.get("usage") {
+        usage.merge(u);
+    }
+    log_claude_usage(logs, model, &usage);
+    json_response(200, wrap_response(openai_to_gemini(&chat, model)))
 }
 
-fn claude_stream(key: String, mut payload: Value) -> Response {
+fn claude_stream(st: &AppState, key: String, payload: Value) -> Response {
+    claude_stream_at(anthropic_base(), st.logs.clone(), key, payload)
+}
+
+fn claude_stream_at(
+    base: String,
+    logs: Arc<LogBuffer>,
+    key: String,
+    mut payload: Value,
+) -> Response {
     claude_prepare(&mut payload);
+    let model = payload
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let native = openai_to_anthropic(&payload);
     let (tx, rx) = mpsc::channel::<Bytes>(32);
     tokio::spawn(async move {
         let fail =
             |message: String| Bytes::from(sse_event(&wrap_response(json!({"error": message}))));
-        let reply = match claude_post(&key, &payload).await {
+        let reply = match claude_post(&base, &key, &native).await {
             Ok(r) => r,
             Err(_) => {
                 let _ = tx.send(fail("Anthropic request failed".into())).await;
@@ -383,14 +881,18 @@ fn claude_stream(key: String, mut payload: Value) -> Response {
             return;
         }
         let mut ts = StreamState::default();
+        let mut native_stream = AnthropicStream::default();
         let on_data = |v: &Value| -> Vec<Bytes> {
             let mut out = Vec::new();
-            if let Some(chunk) = ts.push_chunk(v) {
+            if v.get("type").and_then(Value::as_str) == Some("error") {
+                out.push(fail(anthropic_message(v)));
+            } else if let Some(chunk) = native_stream.push(v).and_then(|c| ts.push_chunk(&c)) {
                 out.push(Bytes::from(sse_event(&wrap_response(chunk))));
             }
             out
         };
         let alive = pump(OpenedBody::Raw(reply), &tx, on_data).await;
+        log_claude_usage(&logs, &model, &native_stream.usage);
         if alive && let Some(last) = ts.finish() {
             let _ = tx.send(Bytes::from(sse_event(&wrap_response(last)))).await;
         }
@@ -577,7 +1079,7 @@ pub async fn generate_content(
             return json_response(400, json!({"error": "no Anthropic key configured"}));
         };
         return match gemini_to_openai(inner, &envelope_model, false) {
-            Ok(payload) => claude_generate(&envelope_model, &key, payload).await,
+            Ok(payload) => claude_generate(&st, &envelope_model, &key, payload).await,
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
@@ -683,7 +1185,7 @@ pub async fn stream_generate_content(
             return json_response(400, json!({"error": "no Anthropic key configured"}));
         };
         return match gemini_to_openai(inner, &envelope_model, true) {
-            Ok(payload) => claude_stream(key, payload),
+            Ok(payload) => claude_stream(&st, key, payload),
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
@@ -757,11 +1259,16 @@ pub async fn stream_generate_content(
 #[cfg(test)]
 mod tests {
 
-    use super::{anthropic_key, claude_prepare, is_chat_model, is_claude};
+    use super::{
+        anthropic_key, base_from, claude_generate_at, claude_prepare, claude_stream_at,
+        is_chat_model, is_claude, openai_to_anthropic,
+    };
+    use crate::logbuf::LogBuffer;
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt;
     use serde_json::json;
+    use std::sync::Arc;
     use tower::ServiceExt;
 
     fn test_app(keys: &str) -> (tempfile::TempDir, axum::Router) {
@@ -987,5 +1494,511 @@ mod tests {
             assert_eq!(s, 400);
             assert!(body.contains("no Anthropic key configured"));
         }
+    }
+
+    fn big_text(n: usize) -> String {
+        "lorem ipsum ".repeat(n)
+    }
+
+    fn agent_payload() -> serde_json::Value {
+        json!({
+            "model": "claude-haiku-5-5",
+            "messages": [
+                {"role": "system", "content": big_text(100)},
+                {"role": "system", "content": "second rule"},
+                {"role": "user", "content": "list the files"},
+                {"role": "assistant", "content": "ok", "tool_calls": [
+                    {"id": "t1", "type": "function", "function": {"name": "ls", "arguments": "{\"path\":\".\"}"}},
+                    {"id": "t2", "type": "function", "function": {"name": "pwd", "arguments": "not json"}}
+                ]},
+                {"role": "tool", "tool_call_id": "t1", "content": "a.txt b.txt"},
+                {"role": "tool", "tool_call_id": "t2", "content": "/work"},
+                {"role": "user", "content": [{"type": "text", "text": "now read a.txt"}]}
+            ],
+            "tools": [
+                {"type": "function", "function": {"name": "ls", "description": "list", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}},
+                {"type": "function", "function": {"name": "pwd", "description": "cwd", "parameters": {"type": "object", "properties": {}}}}
+            ],
+            "tool_choice": "required",
+            "temperature": 0.2,
+            "top_p": 0.9,
+            "stop": "END",
+            "stream": true,
+            "stream_options": {"include_usage": true}
+        })
+    }
+
+    fn cache_marks(v: &serde_json::Value) -> usize {
+        v.to_string().matches("cache_control").count()
+    }
+
+    #[test]
+    fn anthropic_request_carries_three_cache_breakpoints() {
+        let out = openai_to_anthropic(&agent_payload());
+        let ephemeral = json!({"type": "ephemeral"});
+        assert_eq!(out["system"].as_array().unwrap().len(), 2);
+        assert!(out["system"][0].get("cache_control").is_none());
+        assert_eq!(out["system"][1]["cache_control"], ephemeral);
+        assert!(out["tools"][0].get("cache_control").is_none());
+        assert_eq!(out["tools"][1]["cache_control"], ephemeral);
+        assert_eq!(out["tools"][1]["input_schema"]["type"], "object");
+        let messages = out["messages"].as_array().unwrap();
+        let last = messages.last().unwrap();
+        assert_eq!(last["role"], "user");
+        let blocks = last["content"].as_array().unwrap();
+        assert_eq!(blocks.last().unwrap()["cache_control"], ephemeral);
+        assert_eq!(cache_marks(&out), 3);
+        assert_eq!(out["max_tokens"], 8192);
+        assert_eq!(out["tool_choice"], json!({"type": "any"}));
+        assert_eq!(out["stop_sequences"], json!(["END"]));
+        assert_eq!(out["temperature"], 0.2);
+        assert_eq!(out["top_p"], 0.9);
+        assert_eq!(out["stream"], true);
+        assert!(out.get("stream_options").is_none());
+    }
+
+    #[test]
+    fn tiny_prompt_has_no_cache_breakpoint() {
+        let out = openai_to_anthropic(&json!({
+            "model": "claude-haiku-5-5",
+            "messages": [
+                {"role": "system", "content": "be brief"},
+                {"role": "user", "content": "hi"}
+            ],
+            "tools": [{"type": "function", "function": {"name": "t", "parameters": {"type": "object"}}}],
+            "max_tokens": 50
+        }));
+        assert_eq!(cache_marks(&out), 0);
+        assert_eq!(out["max_tokens"], 50);
+        assert_eq!(out["system"][0]["text"], "be brief");
+    }
+
+    #[test]
+    fn tool_calls_and_tool_messages_become_tool_use_and_merged_results() {
+        let out = openai_to_anthropic(&agent_payload());
+        let messages = out["messages"].as_array().unwrap();
+        let roles: Vec<&str> = messages
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
+        assert_eq!(roles, ["user", "assistant", "user"]);
+        let assistant = messages[1]["content"].as_array().unwrap();
+        assert_eq!(assistant[0], json!({"type": "text", "text": "ok"}));
+        assert_eq!(
+            assistant[1],
+            json!({"type": "tool_use", "id": "t1", "name": "ls", "input": {"path": "."}})
+        );
+        assert_eq!(
+            assistant[2],
+            json!({"type": "tool_use", "id": "t2", "name": "pwd", "input": {}})
+        );
+        let results = messages[2]["content"].as_array().unwrap();
+        assert_eq!(results.len(), 3);
+        assert_eq!(results[0]["type"], "tool_result");
+        assert_eq!(results[0]["tool_use_id"], "t1");
+        assert_eq!(results[0]["content"], "a.txt b.txt");
+        assert_eq!(results[1]["tool_use_id"], "t2");
+        assert_eq!(results[2]["text"], "now read a.txt");
+    }
+
+    #[test]
+    fn images_and_tool_choice_mapping() {
+        let out = openai_to_anthropic(&json!({
+            "model": "claude-haiku-5-5",
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": "what is this"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+            ]}],
+            "tools": [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}],
+            "tool_choice": {"type": "function", "function": {"name": "f"}}
+        }));
+        assert_eq!(
+            out["messages"][0]["content"][1],
+            json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}})
+        );
+        assert_eq!(out["tool_choice"], json!({"type": "tool", "name": "f"}));
+        for (choice, want) in [("auto", "auto"), ("none", "none"), ("required", "any")] {
+            let mut p = json!({
+                "model": "m",
+                "messages": [{"role": "user", "content": "x"}],
+                "tools": [{"type": "function", "function": {"name": "f"}}]
+            });
+            p["tool_choice"] = json!(choice);
+            assert_eq!(openai_to_anthropic(&p)["tool_choice"]["type"], want);
+        }
+    }
+
+    #[test]
+    fn anthropic_base_defaults_and_overrides() {
+        assert_eq!(base_from(None), "https://api.anthropic.com");
+        assert_eq!(base_from(Some("  ")), "https://api.anthropic.com");
+        assert_eq!(base_from(Some("http://127.0.0.1:9/")), "http://127.0.0.1:9");
+    }
+
+    async fn messages_server(status: u16, content_type: &str, body: &str) -> wiremock::MockServer {
+        use wiremock::matchers::{header, method, path};
+        use wiremock::{Mock, ResponseTemplate};
+        let server = wiremock::MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .and(header("x-api-key", "sk-ant-fake"))
+            .and(header("anthropic-version", "2023-06-01"))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("content-type", content_type)
+                    .set_body_string(body.to_string()),
+            )
+            .mount(&server)
+            .await;
+        server
+    }
+
+    async fn body_text(resp: axum::response::Response) -> (u16, String) {
+        let status = resp.status().as_u16();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn sse(events: &[(&str, serde_json::Value)]) -> String {
+        events
+            .iter()
+            .map(|(name, data)| format!("event: {name}\ndata: {data}\n\n"))
+            .collect()
+    }
+
+    fn data_lines(text: &str) -> Vec<serde_json::Value> {
+        text.lines()
+            .filter_map(|l| l.strip_prefix("data: "))
+            .map(|d| serde_json::from_str(d).unwrap())
+            .collect()
+    }
+
+    fn all_parts(frames: &[serde_json::Value]) -> Vec<serde_json::Value> {
+        frames
+            .iter()
+            .flat_map(|f| {
+                f["response"]["candidates"][0]["content"]["parts"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn non_stream_reply_is_converted_with_cache_usage() {
+        let reply = json!({
+            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+            "content": [
+                {"type": "text", "text": "Reading "},
+                {"type": "text", "text": "now."},
+                {"type": "tool_use", "id": "tu_1", "name": "read", "input": {"file": "a.txt"}}
+            ],
+            "stop_reason": "tool_use",
+            "usage": {"input_tokens": 10, "cache_creation_input_tokens": 200,
+                      "cache_read_input_tokens": 3000, "output_tokens": 7}
+        })
+        .to_string();
+        let server = messages_server(200, "application/json", &reply).await;
+        let logs = LogBuffer::default();
+        let resp = claude_generate_at(
+            &server.uri(),
+            &logs,
+            "claude-haiku-5-5",
+            "sk-ant-fake",
+            json!({"model": "claude-haiku-5-5", "messages": [{"role": "user", "content": "hi"}]}),
+        )
+        .await;
+        let (status, text) = body_text(resp).await;
+        assert_eq!(status, 200);
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let parts = v["response"]["candidates"][0]["content"]["parts"]
+            .as_array()
+            .unwrap();
+        assert_eq!(parts[0]["text"], "Reading now.");
+        assert_eq!(parts[1]["functionCall"]["name"], "read");
+        assert_eq!(parts[1]["functionCall"]["args"], json!({"file": "a.txt"}));
+        assert_eq!(parts[1]["functionCall"]["id"], "tu_1");
+        assert_eq!(v["response"]["candidates"][0]["finishReason"], "STOP");
+        assert_eq!(v["response"]["usageMetadata"]["promptTokenCount"], 3210);
+        assert_eq!(v["response"]["usageMetadata"]["candidatesTokenCount"], 7);
+        assert_eq!(v["response"]["usageMetadata"]["totalTokenCount"], 3217);
+        let lines: Vec<String> = logs.snapshot().into_iter().map(|e| e.msg).collect();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("model=claude-haiku-5-5"));
+        assert!(lines[0].contains("input_tokens=10"));
+        assert!(lines[0].contains("cache_creation_input_tokens=200"));
+        assert!(lines[0].contains("cache_read_input_tokens=3000"));
+        assert!(lines[0].contains("output_tokens=7"));
+        assert!(!lines[0].contains("sk-ant-fake"));
+        let seen = server.received_requests().await.unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].headers.get("authorization").is_none());
+        let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+        assert_eq!(sent["messages"][0]["content"][0]["text"], "hi");
+        assert_eq!(sent["max_tokens"], 8192);
+    }
+
+    #[tokio::test]
+    async fn max_tokens_stop_reason_maps_to_max_tokens_finish() {
+        let reply = json!({
+            "content": [{"type": "text", "text": "cut"}],
+            "stop_reason": "max_tokens",
+            "usage": {"input_tokens": 1, "output_tokens": 2}
+        })
+        .to_string();
+        let server = messages_server(200, "application/json", &reply).await;
+        let resp = claude_generate_at(
+            &server.uri(),
+            &LogBuffer::default(),
+            "claude-haiku-5-5",
+            "sk-ant-fake",
+            json!({"model": "claude-haiku-5-5", "messages": [{"role": "user", "content": "hi"}]}),
+        )
+        .await;
+        let (_, text) = body_text(resp).await;
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["response"]["candidates"][0]["finishReason"], "MAX_TOKENS");
+    }
+
+    #[tokio::test]
+    async fn streamed_text_reply() {
+        let body = sse(&[
+            (
+                "message_start",
+                json!({"type": "message_start", "message": {"id": "m", "usage": {
+                "input_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 100, "output_tokens": 1}}}),
+            ),
+            (
+                "content_block_start",
+                json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+            ),
+            ("ping", json!({"type": "ping"})),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hel"}}),
+            ),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "lo"}}),
+            ),
+            (
+                "content_block_stop",
+                json!({"type": "content_block_stop", "index": 0}),
+            ),
+            (
+                "message_delta",
+                json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 4}}),
+            ),
+            ("message_stop", json!({"type": "message_stop"})),
+        ]);
+        let server = messages_server(200, "text/event-stream", &body).await;
+        let logs = Arc::new(LogBuffer::default());
+        let resp = claude_stream_at(
+            server.uri(),
+            logs.clone(),
+            "sk-ant-fake".into(),
+            json!({"model": "claude-haiku-5-5", "stream": true,
+                   "messages": [{"role": "user", "content": "hi"}]}),
+        );
+        let (status, text) = body_text(resp).await;
+        assert_eq!(status, 200);
+        assert!(
+            text.lines()
+                .filter(|l| !l.is_empty())
+                .all(|l| l.starts_with("data: "))
+        );
+        let frames = data_lines(&text);
+        let joined: String = all_parts(&frames)
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .collect();
+        assert_eq!(joined, "Hello");
+        let last = frames.last().unwrap();
+        assert_eq!(last["response"]["candidates"][0]["finishReason"], "STOP");
+        assert_eq!(last["response"]["usageMetadata"]["promptTokenCount"], 105);
+        assert_eq!(last["response"]["usageMetadata"]["candidatesTokenCount"], 4);
+        let lines: Vec<String> = logs.snapshot().into_iter().map(|e| e.msg).collect();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("cache_read_input_tokens=100"));
+        assert!(lines[0].contains("output_tokens=4"));
+        let seen = server.received_requests().await.unwrap();
+        let sent: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+        assert_eq!(sent["stream"], true);
+    }
+
+    #[tokio::test]
+    async fn streamed_tool_call_with_partial_json() {
+        let body = sse(&[
+            (
+                "message_start",
+                json!({"type": "message_start", "message": {"usage": {"input_tokens": 9, "output_tokens": 1}}}),
+            ),
+            (
+                "content_block_start",
+                json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+            ),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Let me look."}}),
+            ),
+            (
+                "content_block_stop",
+                json!({"type": "content_block_stop", "index": 0}),
+            ),
+            (
+                "content_block_start",
+                json!({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "tu_9", "name": "grep", "input": {}}}),
+            ),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": ""}}),
+            ),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "{\"pattern\": \"fo"}}),
+            ),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "o\", \"n\": 3}"}}),
+            ),
+            (
+                "content_block_stop",
+                json!({"type": "content_block_stop", "index": 1}),
+            ),
+            (
+                "content_block_start",
+                json!({"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "tu_10", "name": "pwd", "input": {}}}),
+            ),
+            (
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 2, "delta": {"type": "input_json_delta", "partial_json": ""}}),
+            ),
+            (
+                "content_block_stop",
+                json!({"type": "content_block_stop", "index": 2}),
+            ),
+            (
+                "message_delta",
+                json!({"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 30}}),
+            ),
+            ("message_stop", json!({"type": "message_stop"})),
+        ]);
+        let server = messages_server(200, "text/event-stream", &body).await;
+        let resp = claude_stream_at(
+            server.uri(),
+            Arc::new(LogBuffer::default()),
+            "sk-ant-fake".into(),
+            json!({"model": "claude-haiku-5-5", "stream": true,
+                   "messages": [{"role": "user", "content": "hi"}]}),
+        );
+        let (_, text) = body_text(resp).await;
+        let frames = data_lines(&text);
+        let parts = all_parts(&frames);
+        let calls: Vec<&serde_json::Value> = parts
+            .iter()
+            .filter(|p| p.get("functionCall").is_some())
+            .collect();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0]["functionCall"]["name"], "grep");
+        assert_eq!(calls[0]["functionCall"]["id"], "tu_9");
+        assert_eq!(
+            calls[0]["functionCall"]["args"],
+            json!({"pattern": "foo", "n": 3})
+        );
+        assert_eq!(calls[1]["functionCall"]["name"], "pwd");
+        assert_eq!(calls[1]["functionCall"]["args"], json!({}));
+        let joined: String = parts.iter().filter_map(|p| p["text"].as_str()).collect();
+        assert_eq!(joined, "Let me look.");
+    }
+
+    #[tokio::test]
+    async fn anthropic_error_body_keeps_mapping() {
+        let err = json!({"type": "error", "error": {"type": "invalid_request_error", "message": "max_tokens: too large"}})
+            .to_string();
+        let server = messages_server(400, "application/json", &err).await;
+        let payload =
+            json!({"model": "claude-haiku-5-5", "messages": [{"role": "user", "content": "hi"}]});
+        let resp = claude_generate_at(
+            &server.uri(),
+            &LogBuffer::default(),
+            "claude-haiku-5-5",
+            "sk-ant-fake",
+            payload.clone(),
+        )
+        .await;
+        let (status, text) = body_text(resp).await;
+        assert_eq!(status, 400);
+        assert!(text.contains("max_tokens: too large"));
+        let resp = claude_stream_at(
+            server.uri(),
+            Arc::new(LogBuffer::default()),
+            "sk-ant-fake".into(),
+            payload,
+        );
+        let (_, text) = body_text(resp).await;
+        assert!(text.contains("max_tokens: too large"));
+        let overloaded =
+            json!({"type": "error", "error": {"type": "overloaded_error", "message": "busy"}})
+                .to_string();
+        let server = messages_server(529, "application/json", &overloaded).await;
+        let resp = claude_generate_at(
+            &server.uri(),
+            &LogBuffer::default(),
+            "claude-haiku-5-5",
+            "sk-ant-fake",
+            json!({"model": "claude-haiku-5-5", "messages": []}),
+        )
+        .await;
+        assert_eq!(body_text(resp).await.0, 503);
+    }
+
+    /// Live check against the real API; run by hand: `ANTHROPIC_API_KEY_LIVE=... cargo test -p ov-app --lib live_prompt_cache -- --ignored --nocapture`.
+    /// The key stays in memory (environment variable) and is never written anywhere. Two identical requests with a
+    /// long prompt must show cache creation on the first and cache reads on the second.
+    #[tokio::test]
+    #[ignore = "calls the real Anthropic API with a key from the environment"]
+    async fn live_prompt_cache_is_written_then_read() {
+        let key = std::env::var("ANTHROPIC_API_KEY_LIVE").expect("set ANTHROPIC_API_KEY_LIVE");
+        let filler =
+            "The quick brown fox jumps over the lazy dog near the river bank. ".repeat(450);
+        let payload = || {
+            json!({
+                "model": "claude-haiku-5-5",
+                "max_tokens": 16,
+                "messages": [
+                    {"role": "system", "content": format!("Reference text: {filler}")},
+                    {"role": "user", "content": "Reply with the single word: ready"}
+                ]
+            })
+        };
+        let logs = LogBuffer::default();
+        for _ in 0..2 {
+            let resp = claude_generate_at(
+                "https://api.anthropic.com",
+                &logs,
+                "claude-haiku-5-5",
+                &key,
+                payload(),
+            )
+            .await;
+            assert_eq!(body_text(resp).await.0, 200);
+        }
+        let lines: Vec<String> = logs
+            .snapshot()
+            .into_iter()
+            .map(|e| e.msg)
+            .filter(|m| m.starts_with("claude usage"))
+            .collect();
+        for line in &lines {
+            println!("{line}");
+        }
+        assert_eq!(lines.len(), 2);
+        assert!(
+            lines[1].contains("cache_read_input_tokens=")
+                && !lines[1].contains("cache_read_input_tokens=0 ")
+        );
     }
 }

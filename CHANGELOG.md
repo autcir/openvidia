@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Claude in the Antigravity adapter now uses Anthropic's native `POST /v1/messages`
+  instead of the OpenAI-compatibility endpoint, which has no prompt caching. Requests
+  carry `cache_control` on the last system block, the last tool and the last block of
+  the last user message (skipped for prompts under about 1500 characters), so each step
+  of an agent reads the growing context from cache. Cache creation and read tokens are
+  counted in the prompt usage and logged once per request. `OPENVIDIA_ANTHROPIC_BASE`
+  overrides the API base for tests.
+
 ### Added
 - Claude Code and Codex plugin marketplace at the repo root
   (`.claude-plugin/marketplace.json`): `openvidia-team` for the Team plugin and the new
