@@ -1,0 +1,15 @@
+{
+  "name": "openvidia-usage",
+  "displayName": "OpenVidia Usage",
+  "version": "0.1.0",
+  "description": "How any coding agent uses a local OpenVidia proxy: endpoint, live model list, model choice per job, provider spread, Antigravity launch, and what to do on a 429 or a quota end.",
+  "author": {
+    "name": "autcir",
+    "url": "https://github.com/autcir"
+  },
+  "homepage": "https://github.com/autcir/openvidia",
+  "repository": "https://github.com/autcir/openvidia",
+  "license": "MIT",
+  "keywords": ["openvidia", "nvidia", "openai-compatible", "proxy", "skills"],
+  "skills": ["./skills/"]
+}

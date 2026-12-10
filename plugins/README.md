@@ -4,7 +4,33 @@ Plugins for tools that use OpenVidia. Each folder is a self-contained plugin wit
 
 | Plugin | For | What it does |
 |---|---|---|
-| [`team`](team/) | Antigravity | Runs swarm workers on the OpenVidia models that are alive, picked by job and spread over providers. Adds a Team side panel with Bench, Providers and Brain tabs next to the native swarm panel. |
+| [`team`](team/) | Antigravity, Claude Code, Codex | Runs swarm workers on the OpenVidia models that are alive, picked by job and spread over providers. Adds a Team side panel with Bench, Providers and Brain tabs next to the native swarm panel. |
+| [`openvidia-usage`](openvidia-usage/) | any coding agent | Teaches the agent the endpoint, the live model list, how to pick a model per job, how to spread parallel workers over providers, and what to do on a 429 or a quota end. |
+
+The repo root holds the marketplace index, [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json), with both plugins. NVIDIA's own catalog of official skills is described in [NVIDIA-SKILLS.md](NVIDIA-SKILLS.md).
+
+## Marketplace
+
+Claude Code:
+
+```text
+/plugin marketplace add autcir/openvidia
+/plugin install openvidia-usage@openvidia
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add autcir/openvidia
+codex plugin add openvidia-team@openvidia
+```
+
+Antigravity keeps its own installer for `team`, described below. The scripts check the skills' frontmatter:
+
+```bash
+node scripts/check-skills.mjs
+node --test scripts/check-skills.test.mjs
+```
 
 ## Team for Antigravity
 
