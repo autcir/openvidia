@@ -1,0 +1,380 @@
+/* Squadra extra tabs: reuse native variables, no global overrides. */
+
+.sq-panel {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+}
+
+.sq-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.sq-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sq-status {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-height: 18px;
+}
+
+.sq-status.error {
+  color: var(--danger, #d93025);
+}
+
+.sq-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--outline, rgba(128,128,128,0.2));
+  border-radius: 10px;
+  background: var(--surface, transparent);
+}
+
+.sq-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sq-table th,
+.sq-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--outline, rgba(128,128,128,0.15));
+  text-align: left;
+  vertical-align: middle;
+}
+
+.sq-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+  background: var(--surface-2, transparent);
+  position: sticky;
+  top: 0;
+}
+
+.sq-table tr:last-child td {
+  border-bottom: none;
+}
+
+.sq-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.sq-score-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--outline, rgba(128,128,128,0.2));
+  overflow: hidden;
+}
+
+.sq-score-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #1a73e8);
+}
+
+.sq-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.sq-card {
+  border: 1px solid var(--outline, rgba(128,128,128,0.2));
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sq-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sq-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.sq-card-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sq-model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sq-model {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sq-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex: 0 0 auto;
+  background: var(--text-muted);
+}
+
+.sq-dot.ok { background: #1e8e3e; }
+.sq-dot.quota { background: #d93025; }
+.sq-dot.off { background: #9aa0a6; }
+
+.sq-model-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sq-model-id {
+  color: var(--text);
+  word-break: break-word;
+}
+
+.sq-model-sub {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.sq-brain-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.sq-search-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sq-search {
+  border: 1px solid var(--outline, rgba(128,128,128,0.3));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface, transparent);
+}
+
+.sq-search:focus-visible,
+.tab:focus-visible {
+  outline: 2px solid var(--accent, #1a73e8);
+  outline-offset: 2px;
+}
+
+.sq-brain-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sq-source {
+  border: 1px solid var(--outline, rgba(128,128,128,0.2));
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface, transparent);
+}
+
+.sq-source-title {
+  margin: 0 0 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+  word-break: break-word;
+}
+
+.sq-source-meta {
+  margin: 0 0 8px 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sq-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sq-line {
+  font-size: 12px;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sq-line-num {
+  color: var(--text-muted);
+  margin-right: 6px;
+}
+
+.sq-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 8px 0;
+}
+
+/* Standalone home, shown when the native #board is hidden (empty or loading).
+   The native empty card sits compact at the top and this fills the rest. */
+.squadra-standalone {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0 var(--inline, 16px);
+  background: var(--sw-bg, var(--background, #f7f7f8));
+  color: var(--sw-fg, var(--text, #1d1f21));
+}
+.squadra-standalone.hidden {
+  display: none !important;
+}
+.squadra-standalone-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 8px 0 0;
+  border-bottom: 1px solid var(--sw-line, rgba(0, 0, 0, 0.08));
+}
+.squadra-standalone-title {
+  flex: none;
+  font-size: var(--text-xs, 11px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sw-fg-muted, var(--text-muted, #5d676f));
+  white-space: nowrap;
+  padding-bottom: 2px;
+}
+.squadra-standalone-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+}
+.squadra-standalone-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.squadra-standalone-body .tab-body {
+  display: none;
+}
+.squadra-standalone-body .tab-body.active {
+  display: block;
+}
+
+/* Empty/loading view: the native empty card sits compact at the top and the
+   Squadra home fills the rest. The body is styled from :has(), so no class has
+   to be added to any native element but #empty itself. */
+body:has(> #squadra-standalone:not(.hidden)) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+body:has(> #squadra-standalone:not(.hidden)) #empty.squadra-empty-compact {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 14px var(--inline, 16px) 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+body:has(> #squadra-standalone:not(.hidden)) #empty.squadra-empty-compact .empty-card {
+  width: 100%;
+  max-width: none;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+}
+body:has(> #squadra-standalone:not(.hidden)) #empty.squadra-empty-compact .empty-icon {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 2px;
+}
+body:has(> #squadra-standalone:not(.hidden)) #empty.squadra-empty-compact .empty-title {
+  font-size: var(--text-sm, 13px);
+}
+body:has(> #squadra-standalone:not(.hidden)) #empty.squadra-empty-compact .empty-body {
+  font-size: var(--text-xs, 11px);
+  line-height: 1.45;
+}
+body:has(> #squadra-standalone:not(.hidden)) #empty.squadra-empty-compact .empty-hint {
+  margin-top: 6px;
+}
+
+@media (max-width: 520px) {
+  /* Bench rows stack: model, provider, score bar, then seconds and when, so
+     no column is pushed outside a 360-460 px pane. */
+  .sq-table thead { display: none; }
+  .sq-table,
+  .sq-table tbody,
+  .sq-table tr,
+  .sq-table td { display: block; }
+  .sq-table tr {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--outline, rgba(128, 128, 128, 0.15));
+  }
+  .sq-table tr:last-child { border-bottom: none; }
+  .sq-table td { padding: 0; border: 0; }
+  .sq-table td:nth-child(2),
+  .sq-table td:nth-child(4),
+  .sq-table td:nth-child(5) {
+    display: inline;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .sq-table td:nth-child(4)::before,
+  .sq-table td:nth-child(5)::before { content: " · "; }
+  .sq-table td:nth-child(4)::after { content: " s"; }
+  .sq-table td:nth-child(3) { margin: 4px 0; }
+}
+
+@media (max-width: 460px) {
+  .sq-panel { padding: 12px; }
+  .sq-cards { grid-template-columns: 1fr; }
+  .sq-table { font-size: 11px; }
+  .sq-table th, .sq-table td { padding: 6px 8px; }
+}

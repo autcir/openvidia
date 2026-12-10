@@ -1,0 +1,16 @@
+{
+  "name": "openvidia-squadra",
+  "displayName": "OpenVidia Squadra",
+  "version": "0.1.0",
+  "description": "Swarm workers on free OpenVidia models, picked by measured quality and quota, with a Squadra side panel.",
+  "suggestedPrompts": [
+    "Run a swarm on this task with the best free models, one provider per worker",
+    "Which OpenVidia models are alive and good for code right now?",
+    "Review this diff with a cold reviewer on a different model than the author"
+  ],
+  "author": { "name": "autcir", "url": "https://github.com/autcir" },
+  "keywords": ["swarm", "openvidia", "nvidia", "orchestration", "free models"],
+  "homepage": "https://github.com/autcir/openvidia",
+  "repository": "https://github.com/autcir/openvidia",
+  "license": "MIT"
+}
