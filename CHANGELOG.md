@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `plugins/` folder. First plugin: Squadra for Antigravity (swarm rules, skill, four
+  agents and a side panel with Bench, Providers and Brain tabs added to the native
+  swarm panel at runtime). Install with `plugins/install-antigravity.sh`.
 - Antigravity desktop support. `openvidia-rs run antigravity` starts the app
   against the proxy (`CLOUD_CODE_URL`). The `/v1internal` Cloud Code adapter
   answers generation with NVIDIA models and with Claude (Anthropic API key in

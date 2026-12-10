@@ -1,0 +1,277 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, basename } from 'node:path';
+
+function readJsonFile(path) {
+  if (!path) return { data: null, error: 'missing path' };
+  try {
+    const raw = readFileSync(path, 'utf-8');
+    return { data: JSON.parse(raw), error: null };
+  } catch (err) {
+    return { data: null, error: String(err && err.message ? err.message : err).slice(0, 120) };
+  }
+}
+
+function asObject(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  return {};
+}
+
+function stripAnsiAndBox(text) {
+  return String(text || '')
+    .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u2500-\u257F]/g, '')
+    .trim();
+}
+
+function shortReason(text) {
+  const clean = stripAnsiAndBox(text).replace(/\s+/g, ' ').trim();
+  return clean.slice(0, 160);
+}
+
+function toNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function providerOf(id) {
+  const s = String(id || '');
+  const idx = s.indexOf('/');
+  return idx > 0 ? s.slice(0, idx) : s;
+}
+
+function minutesLeftFrom(resumeAt, nowMs) {
+  if (!resumeAt) return 0;
+  const t = Date.parse(resumeAt);
+  if (!Number.isFinite(t)) return 0;
+  const diff = Math.ceil((t - nowMs) / 60000);
+  return diff > 0 ? diff : 0;
+}
+
+export function readBench(bancoPath, rankingPath) {
+  const banco = readJsonFile(bancoPath);
+  const ranking = readJsonFile(rankingPath);
+  const bancoModels = asObject(asObject(banco.data).modelli);
+  const rankingItems = Array.isArray(asObject(ranking.data).ranking) ? ranking.data.ranking : [];
+  const rowsById = new Map();
+
+  for (const [id, infoRaw] of Object.entries(bancoModels)) {
+    const info = asObject(infoRaw);
+    rowsById.set(id, {
+      id,
+      provider: providerOf(id),
+      score: toNumber(info.punteggio),
+      seconds: toNumber(info.secondi),
+      detail: typeof info.dettaglio === 'object' ? JSON.stringify(info.dettaglio) : String(info.dettaglio || ''),
+      when: typeof info.quando === 'string' ? info.quando : '',
+      source: 'bench',
+    });
+  }
+
+  for (const itemRaw of rankingItems) {
+    const item = asObject(itemRaw);
+    const id = typeof item.opencode === 'string' ? item.opencode : '';
+    if (!id) continue;
+    const existing = rowsById.get(id) || {
+      id,
+      provider: providerOf(id),
+      score: null,
+      seconds: null,
+      detail: '',
+      when: '',
+      source: 'ranking',
+    };
+    if (existing.score == null && toNumber(item.score) != null) existing.score = toNumber(item.score);
+    if (existing.seconds == null && toNumber(item.avg_seconds) != null) existing.seconds = toNumber(item.avg_seconds);
+    if (!existing.detail) {
+      const parts = [];
+      if (toNumber(item.bench) != null) parts.push(`bench=${item.bench}`);
+      if (toNumber(item.review) != null) parts.push(`review=${item.review}`);
+      if (typeof item.probe === 'string') parts.push(`probe=${item.probe}`);
+      existing.detail = parts.join(', ');
+    }
+    if (!existing.when && typeof ranking.data?.generated_at === 'string') existing.when = ranking.data.generated_at;
+    existing.source = existing.source === 'bench' ? 'bench+ranking' : 'ranking';
+    rowsById.set(id, existing);
+  }
+
+  const rows = Array.from(rowsById.values()).sort((a, b) => {
+    const sa = a.score == null ? -1 : a.score;
+    const sb = b.score == null ? -1 : b.score;
+    if (sb !== sa) return sb - sa;
+    return a.id.localeCompare(b.id);
+  });
+
+  const errors = [];
+  if (banco.error) errors.push(`banco: ${banco.error}`);
+  if (ranking.error) errors.push(`ranking: ${ranking.error}`);
+  return { rows, error: errors.length ? errors.join('; ') : '' };
+}
+
+export function readProviders(statoPath, sondaPath, liveIds, nowMs = Date.now()) {
+  const stato = readJsonFile(statoPath);
+  const sonda = readJsonFile(sondaPath);
+  const statoModels = asObject(asObject(stato.data).modelli);
+  const sondaModels = asObject(asObject(sonda.data).modelli);
+  const liveSet = new Set(Array.isArray(liveIds) ? liveIds.map(String) : []);
+
+  const ids = new Set([...Object.keys(statoModels), ...Object.keys(sondaModels), ...liveSet]);
+  const rows = [];
+  for (const id of ids) {
+    const st = asObject(statoModels[id]);
+    const so = asObject(sondaModels[id]);
+    const resumeAt = typeof st.ripartiAlle === 'string' ? st.ripartiAlle : null;
+    rows.push({
+      id,
+      provider: providerOf(id),
+      quotaFinita: st.quotaFinita === true,
+      resumeAt,
+      minutesLeft: minutesLeftFrom(resumeAt, nowMs),
+      lastReason: shortReason(st.ultimoMotivo),
+      attempts: toNumber(st.tentativi) ?? 0,
+      ok: toNumber(st.riusciti) ?? 0,
+      probeOk: typeof so.ok === 'boolean' ? so.ok : null,
+      probeError: shortReason(so.errore),
+      live: liveSet.has(id),
+    });
+  }
+  rows.sort((a, b) => {
+    if (a.provider !== b.provider) return a.provider.localeCompare(b.provider);
+    return a.id.localeCompare(b.id);
+  });
+
+  const byProvider = new Map();
+  for (const row of rows) {
+    const p = byProvider.get(row.provider) || { name: row.provider, models: 0, exhausted: 0, alive: 0 };
+    p.models += 1;
+    if (row.quotaFinita) p.exhausted += 1;
+    const isAlive = row.live || row.probeOk === true || (row.ok > 0 && !row.quotaFinita);
+    if (isAlive) p.alive += 1;
+    byProvider.set(row.provider, p);
+  }
+
+  const errors = [];
+  if (stato.error) errors.push(`stato: ${stato.error}`);
+  if (sonda.error) errors.push(`sonda: ${sonda.error}`);
+  return {
+    rows,
+    providers: Array.from(byProvider.values()).sort((a, b) => a.name.localeCompare(b.name)),
+    error: errors.length ? errors.join('; ') : '',
+  };
+}
+
+function isMarkdownFile(name) {
+  return typeof name === 'string' && name.toLowerCase().endsWith('.md');
+}
+
+function collectSources(paths) {
+  const out = [];
+  for (const p of Array.isArray(paths) ? paths : []) {
+    if (!p || typeof p !== 'string') continue;
+    try {
+      const st = statSync(p);
+      if (st.isFile() && isMarkdownFile(p)) {
+        out.push(p);
+      } else if (st.isDirectory()) {
+        const names = readdirSync(p).filter(isMarkdownFile).sort();
+        for (const name of names) out.push(join(p, name));
+      }
+    } catch {
+      // ignore missing source
+    }
+  }
+  return out;
+}
+
+function lineMatchesQuery(line, words) {
+  if (words.length === 0) return true;
+  const lower = line.toLowerCase();
+  return words.every((w) => lower.includes(w));
+}
+
+export function readBrain(paths, query, now = new Date()) {
+  const words = String(query || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter(Boolean);
+  const sources = collectSources(paths);
+  const result = [];
+  let total = 0;
+
+  for (const source of sources) {
+    let raw = '';
+    let mtime = null;
+    try {
+      raw = readFileSync(source, 'utf-8');
+      mtime = statSync(source).mtime.toISOString();
+    } catch (err) {
+      result.push({
+        source,
+        title: basename(source),
+        updated: mtime,
+        error: String(err && err.message ? err.message : err).slice(0, 120),
+        lines: [],
+      });
+      continue;
+    }
+
+    const allLines = raw.split(/\r?\n/);
+    const picked = [];
+    if (words.length === 0) {
+      for (let i = 0; i < allLines.length; i += 1) {
+        const text = allLines[i].trimEnd();
+        const trimmed = text.trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith('- ') || trimmed.startsWith('## ')) {
+          picked.push({ n: i + 1, text: text.slice(0, 500) });
+        }
+      }
+      // keep most recent (last) 40
+      const tail = picked.slice(-40);
+      picked.length = 0;
+      picked.push(...tail);
+    } else {
+      for (let i = 0; i < allLines.length; i += 1) {
+        const text = allLines[i].trimEnd();
+        if (!text.trim()) continue;
+        if (lineMatchesQuery(text, words)) {
+          picked.push({ n: i + 1, text: text.slice(0, 500) });
+        }
+      }
+    }
+
+    const remaining = Math.max(0, 200 - total);
+    const lines = picked.slice(0, remaining);
+    total += lines.length;
+
+    result.push({
+      source,
+      title: basename(source),
+      updated: mtime || (now instanceof Date ? now.toISOString() : String(now)),
+      lines,
+    });
+    if (total >= 200) break;
+  }
+
+  return { sources: result, total, query: String(query || '') };
+}
+
+export async function fetchLiveIds(fetchFn = fetch, url = 'http://127.0.0.1:1919/v1/models') {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2000);
+  try {
+    const res = await fetchFn(url, { signal: controller.signal });
+    if (!res || !res.ok) return [];
+    const body = await res.json();
+    const data = Array.isArray(body?.data) ? body.data : [];
+    const ids = [];
+    for (const item of data) {
+      if (item && typeof item.id === 'string') ids.push(item.id);
+    }
+    return ids;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
