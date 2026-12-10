@@ -25,9 +25,14 @@ pub fn load_code_assist() -> Value {
 /// Finished long-running onboarding operation.
 pub fn onboard_user() -> Value {
     json!({
+        "name": "operations/openvidia-onboard",
         "done": true,
         "response": {
-            "cloudaicompanionProject": {"id": "openvidia-cloud-code-project"},
+            "@type": "type.googleapis.com/google.internal.cloud.code.v1internal.OnboardUserResponse",
+            "cloudaicompanionProject": {
+                "id": "openvidia-cloud-code-project",
+                "name": "projects/openvidia-cloud-code-project",
+            },
         },
     })
 }
@@ -114,6 +119,10 @@ mod tests {
         let body = onboard_user();
         assert_eq!(body["done"], true);
         assert!(body["response"]["cloudaicompanionProject"]["id"].is_string());
+        assert_eq!(
+            body["response"]["@type"],
+            "type.googleapis.com/google.internal.cloud.code.v1internal.OnboardUserResponse"
+        );
     }
 
     #[test]
