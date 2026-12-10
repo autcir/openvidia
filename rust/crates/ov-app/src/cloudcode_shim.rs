@@ -1,6 +1,8 @@
 //! Antigravity "Cloud Code" routes (`/v1internal:*`).
-use std::sync::Arc;
+use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -48,6 +50,7 @@ pub async fn retrieve_user_quota_summary() -> Response {
 
 /// Models come from the same source as `GET /v1/models` (live catalog, no hard-coded list).
 pub async fn fetch_available_models(State(st): State<Arc<AppState>>) -> Response {
+    let config_dir = st.config_dir.clone();
     let resp = crate::proxy::models(State(st)).await;
     if !resp.status().is_success() {
         return resp;
@@ -61,6 +64,7 @@ pub async fn fetch_available_models(State(st): State<Arc<AppState>>) -> Response
         .unwrap_or_default()
         .iter()
         .filter_map(|m| m.get("id").and_then(Value::as_str))
+        .filter(|id| is_chat_model(id))
         .map(|id| CloudModel {
             id: id.to_string(),
             display_name: id.to_string(),
@@ -68,10 +72,201 @@ pub async fn fetch_available_models(State(st): State<Arc<AppState>>) -> Response
             max_output: 8192,
         })
         .collect();
+    let mut list = list;
+    if let Some(key) = anthropic_key(&config_dir) {
+        for id in claude_models(&key).await {
+            list.push(CloudModel {
+                display_name: id.clone(),
+                id,
+                context_window: 200_000,
+                max_output: 16_384,
+            });
+        }
+    }
     Json(cloudcode::fetch_available_models(&list)).into_response()
 }
 
 // ── /v1internal:generateContent ─────────────────────────────────────
+
+// ── Claude through Anthropic's OpenAI-compatible API (API key, never a subscription token) ──
+
+const ANTHROPIC_BASE: &str = "https://api.anthropic.com";
+const ANTHROPIC_MODELS_TTL: Duration = Duration::from_secs(600);
+
+/// Ids that cannot chat (embedding, safety, retrieval, CLIP, PII, detectors): never offered to the app.
+const NON_CHAT: &[&str] = &[
+    "embed",
+    "guard",
+    "safety",
+    "topic-control",
+    "nvclip",
+    "gliner",
+    "detector",
+    "calibration",
+    "retriever",
+    "rerank",
+    "riva-translate",
+    "parse",
+];
+
+fn is_chat_model(id: &str) -> bool {
+    let lower = id.to_ascii_lowercase();
+    !NON_CHAT.iter().any(|word| lower.contains(word))
+}
+
+fn is_claude(id: &str) -> bool {
+    id.starts_with("claude-")
+}
+
+/// First non-empty line of `<config dir>/anthropic_key`. The value is never logged or returned.
+fn anthropic_key(config_dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(config_dir.join("anthropic_key")).ok()?;
+    let key = text.lines().next()?.trim().to_string();
+    (!key.is_empty()).then_some(key)
+}
+
+fn anthropic_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(600))
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+type ModelsCache = Option<(Instant, Vec<String>)>;
+
+/// Claude model ids of the account, cached for ten minutes; empty on any error.
+async fn claude_models(key: &str) -> Vec<String> {
+    static CACHE: OnceLock<Mutex<ModelsCache>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock()
+        && let Some((at, ids)) = guard.as_ref()
+        && at.elapsed() < ANTHROPIC_MODELS_TTL
+    {
+        return ids.clone();
+    }
+    let reply = anthropic_client()
+        .get(format!("{ANTHROPIC_BASE}/v1/models"))
+        .header("x-api-key", key)
+        .header("anthropic-version", "2023-06-01")
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await;
+    let ids: Vec<String> = match reply {
+        Ok(r) if r.status().is_success() => read_value(r)
+            .await
+            .and_then(|v| v.get("data").and_then(Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_str))
+            .filter(|id| is_claude(id))
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((Instant::now(), ids.clone()));
+    }
+    ids
+}
+
+/// Anthropic needs `max_tokens`; its compatibility layer has no use for `stream_options`.
+fn claude_prepare(payload: &mut Value) {
+    if let Some(object) = payload.as_object_mut() {
+        object.remove("stream_options");
+        object
+            .entry("max_tokens")
+            .or_insert_with(|| Value::from(8192));
+    }
+}
+
+async fn claude_post(key: &str, payload: &Value) -> Result<reqwest::Response, Response> {
+    anthropic_client()
+        .post(format!("{ANTHROPIC_BASE}/v1/chat/completions"))
+        .bearer_auth(key)
+        .header("content-type", "application/json")
+        .body(payload.to_string())
+        .send()
+        .await
+        .map_err(|e| {
+            json_response(
+                502,
+                json!({"error": format!("Anthropic request failed: {}", e.without_url())}),
+            )
+        })
+}
+
+async fn read_value(reply: reqwest::Response) -> Option<Value> {
+    serde_json::from_slice(&reply.bytes().await.ok()?).ok()
+}
+
+fn anthropic_message(body: &Value) -> String {
+    body.pointer("/error/message")
+        .and_then(Value::as_str)
+        .unwrap_or("Anthropic request failed")
+        .to_string()
+}
+
+async fn claude_generate(model: &str, key: &str, mut payload: Value) -> Response {
+    claude_prepare(&mut payload);
+    let reply = match claude_post(key, &payload).await {
+        Ok(r) => r,
+        Err(response) => return response,
+    };
+    let status = reply.status();
+    let Some(body) = read_value(reply).await else {
+        return json_response(
+            502,
+            json!({"error": "Anthropic returned an unreadable body"}),
+        );
+    };
+    if !status.is_success() {
+        let code = if invalid_request(status.as_u16()) {
+            status.as_u16()
+        } else {
+            503
+        };
+        return json_response(code, json!({"error": anthropic_message(&body)}));
+    }
+    json_response(200, wrap_response(openai_to_gemini(&body, model)))
+}
+
+fn claude_stream(key: String, mut payload: Value) -> Response {
+    claude_prepare(&mut payload);
+    let (tx, rx) = mpsc::channel::<Bytes>(32);
+    tokio::spawn(async move {
+        let fail =
+            |message: String| Bytes::from(sse_event(&wrap_response(json!({"error": message}))));
+        let reply = match claude_post(&key, &payload).await {
+            Ok(r) => r,
+            Err(_) => {
+                let _ = tx.send(fail("Anthropic request failed".into())).await;
+                return;
+            }
+        };
+        if !reply.status().is_success() {
+            let body = read_value(reply).await.unwrap_or_default();
+            let _ = tx.send(fail(anthropic_message(&body))).await;
+            return;
+        }
+        let mut ts = StreamState::default();
+        let on_data = |v: &Value| -> Vec<Bytes> {
+            let mut out = Vec::new();
+            if let Some(chunk) = ts.push_chunk(v) {
+                out.push(Bytes::from(sse_event(&wrap_response(chunk))));
+            }
+            out
+        };
+        let alive = pump(OpenedBody::Raw(reply), &tx, on_data).await;
+        if alive && let Some(last) = ts.finish() {
+            let _ = tx.send(Bytes::from(sse_event(&wrap_response(last)))).await;
+        }
+    });
+    sse_response(rx)
+}
 
 fn invalid_request(status: u16) -> bool {
     matches!(status, 400 | 404 | 405 | 413 | 415 | 422)
@@ -216,6 +411,15 @@ pub async fn generate_content(
     let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    if is_claude(&envelope_model) {
+        let Some(key) = anthropic_key(&st.config_dir) else {
+            return json_response(400, json!({"error": "no Anthropic key configured"}));
+        };
+        return match gemini_to_openai(inner, &envelope_model, false) {
+            Ok(payload) => claude_generate(&envelope_model, &key, payload).await,
+            Err(msg) => json_response(400, json!({"error": msg})),
+        };
+    }
     let model = choose_model(&st, &envelope_model);
     if model.is_empty() {
         return json_response(
@@ -289,6 +493,15 @@ pub async fn stream_generate_content(
     let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    if is_claude(&envelope_model) {
+        let Some(key) = anthropic_key(&st.config_dir) else {
+            return json_response(400, json!({"error": "no Anthropic key configured"}));
+        };
+        return match gemini_to_openai(inner, &envelope_model, true) {
+            Ok(payload) => claude_stream(key, payload),
+            Err(msg) => json_response(400, json!({"error": msg})),
+        };
+    }
     let model = choose_model(&st, &envelope_model);
     if model.is_empty() {
         return json_response(
@@ -357,9 +570,11 @@ pub async fn stream_generate_content(
 
 #[cfg(test)]
 mod tests {
+    use super::{anthropic_key, claude_prepare, is_chat_model, is_claude};
     use axum::body::Body;
     use axum::http::Request;
     use http_body_util::BodyExt;
+    use serde_json::json;
     use tower::ServiceExt;
 
     fn test_app(keys: &str) -> (tempfile::TempDir, axum::Router) {
@@ -523,5 +738,50 @@ mod tests {
         let (s, text) = call_body(&app, "/v1internal:generateContent", "not json").await;
         assert_eq!(s, 400);
         assert!(text.contains("invalid JSON"));
+    }
+
+    #[test]
+    fn claude_helpers() {
+        assert!(is_claude("claude-haiku-5-5"));
+        assert!(!is_claude("nvidia/nemotron-3-ultra-550b-a55b"));
+        assert!(is_chat_model("thinkingmachines/inkling-2-mini"));
+        assert!(is_chat_model("nvidia/nemotron-3-ultra-550b-a55b"));
+        assert!(is_chat_model("google/gemma-3-12b-it"));
+        assert!(!is_chat_model("nvidia/nemotron-3.5-embed-8b"));
+        assert!(!is_chat_model("nvidia/nemotron-3.5-content-safety"));
+        assert!(!is_chat_model("fastino/gliner2-pii"));
+        assert!(!is_chat_model("nvidia/nvclip"));
+        let mut payload =
+            json!({"model": "claude-haiku-5-5", "stream_options": {"include_usage": true}});
+        claude_prepare(&mut payload);
+        assert_eq!(payload["max_tokens"], 8192);
+        assert!(payload.get("stream_options").is_none());
+        let mut set = json!({"max_tokens": 77});
+        claude_prepare(&mut set);
+        assert_eq!(set["max_tokens"], 77);
+    }
+
+    #[test]
+    fn anthropic_key_reads_first_line_only() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(anthropic_key(d.path()), None);
+        std::fs::write(d.path().join("anthropic_key"), "  \n").unwrap();
+        assert_eq!(anthropic_key(d.path()), None);
+        std::fs::write(d.path().join("anthropic_key"), " abc123 \nsecond line\n").unwrap();
+        assert_eq!(anthropic_key(d.path()).as_deref(), Some("abc123"));
+    }
+
+    #[tokio::test]
+    async fn claude_model_without_key_answers_400() {
+        let (_d, app) = test_app(r#"["k1"]"#);
+        let raw = r#"{"model":"claude-haiku-5-5","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}"#;
+        for path in [
+            "/v1internal:generateContent",
+            "/v1internal:streamGenerateContent",
+        ] {
+            let (s, body) = call_body(&app, path, raw).await;
+            assert_eq!(s, 400);
+            assert!(body.contains("no Anthropic key configured"));
+        }
     }
 }
