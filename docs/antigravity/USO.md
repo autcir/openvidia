@@ -17,6 +17,9 @@ Generation never goes to Google: it is answered by our models.
 - `OPENVIDIA_CLOUDCODE_UPSTREAM` changes the Google endpoint (tests use a fake server).
 - `OPENVIDIA_CLOUDCODE_DUMP=<dir>` saves request bodies and error messages for diagnosis. Headers and tokens are never written.
 
+The alias `openvidia` inside Antigravity uses the model named in the file `cloudcode_model` of the config dir
+(one `provider/model` id), otherwise the app's active model.
+
 ## What the proxy fixes for the app
 
 - Tool schemas: upper-case types become JSON Schema, string limits (`"maxItems": "12"`) become numbers (Anthropic rejects both).

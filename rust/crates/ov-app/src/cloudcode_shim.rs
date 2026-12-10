@@ -419,6 +419,14 @@ fn with_retry(mut r: Response, f: &crate::forward::Failure) -> Response {
     r
 }
 
+/// Model for the `openvidia` alias inside Antigravity: first line of `cloudcode_model` in the config dir when it is a
+/// valid `provider/model` id. The app's active model can be a slow one chosen for other work.
+fn cloudcode_default(config_dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(config_dir.join("cloudcode_model")).ok()?;
+    let id = text.lines().next()?.trim().to_string();
+    (id.contains('/') && ov_probe::validation::is_valid_model_id(&id)).then_some(id)
+}
+
 fn choose_model(st: &AppState, envelope_model: &str) -> String {
     if envelope_model != "openvidia"
         && envelope_model.contains('/')
@@ -426,7 +434,7 @@ fn choose_model(st: &AppState, envelope_model: &str) -> String {
     {
         return envelope_model.to_string();
     }
-    st.default_model()
+    cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model())
 }
 
 fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response {
@@ -938,6 +946,23 @@ mod tests {
         let mut set = json!({"max_tokens": 77});
         claude_prepare(&mut set);
         assert_eq!(set["max_tokens"], 77);
+    }
+
+    #[test]
+    fn cloudcode_default_reads_a_valid_model_id_only() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(super::cloudcode_default(d.path()), None);
+        std::fs::write(d.path().join("cloudcode_model"), "not a model\n").unwrap();
+        assert_eq!(super::cloudcode_default(d.path()), None);
+        std::fs::write(
+            d.path().join("cloudcode_model"),
+            " nvidia/nemotron-3.5-lightning-30b-a3b \nignored\n",
+        )
+        .unwrap();
+        assert_eq!(
+            super::cloudcode_default(d.path()).as_deref(),
+            Some("nvidia/nemotron-3.5-lightning-30b-a3b")
+        );
     }
 
     #[test]
