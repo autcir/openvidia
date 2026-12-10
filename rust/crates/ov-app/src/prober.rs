@@ -34,6 +34,13 @@ pub struct AppTransport {
     pub timeout: Duration,
 }
 
+/// One chunk of a probe body, or a network error. A failed read must never become an
+/// empty body: the model would then be scored for `invalid_response` or
+/// `stream_contract` while the fault is the upstream transport's.
+fn body_chunk<T, E>(chunk: Result<Option<T>, E>) -> Result<Option<T>, NetError> {
+    chunk.map_err(|_| NetError { timeout: false })
+}
+
 impl Transport for AppTransport {
     fn chat(&self, payload: Value) -> BoxFuture<'_, Result<Reply, NetError>> {
         Box::pin(async move {
@@ -56,12 +63,12 @@ impl Transport for AppTransport {
                 let f = match res {
                     Ok(f) => f,
                     Err(fail) => {
-                        return Reply {
+                        return Ok(Reply {
                             status: fail.status,
                             body: fail.body.to_string().into_bytes(),
                             elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
                             ..Reply::default()
-                        };
+                        });
                     }
                 };
                 // `forward` returns once the first committed batch is read: that is the TTFT.
@@ -70,29 +77,32 @@ impl Transport for AppTransport {
                 let mut body: Vec<u8> = Vec::new();
                 match f.opened.body {
                     OpenedBody::Raw(r) => {
-                        body.extend_from_slice(&r.bytes().await.unwrap_or_default())
+                        if let Some(b) = body_chunk(r.bytes().await.map(Some))? {
+                            body.extend_from_slice(&b);
+                        }
                     }
                     OpenedBody::Chat { first, mut rest } => {
                         if let Some(b) = first {
                             body.extend_from_slice(&b);
                         }
-                        while let Ok(Some(b)) = rest.next().await {
+                        while let Some(b) = body_chunk(rest.next().await)? {
                             body.extend_from_slice(&b);
                         }
                     }
                 }
                 drop(f.claim);
-                Reply {
+                Ok(Reply {
                     status: 200,
                     body,
                     provider,
                     ttft_ms: Some(ttft_ms),
                     elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
-                }
+                })
             };
-            tokio::time::timeout(self.timeout, call)
-                .await
-                .map_err(|_| NetError { timeout: true })
+            match tokio::time::timeout(self.timeout, call).await {
+                Ok(reply) => reply,
+                Err(_) => Err(NetError { timeout: true }),
+            }
         })
     }
 }
@@ -319,9 +329,16 @@ pub async fn fetch_api_ids(st: &Arc<AppState>) -> Option<Vec<String>> {
 
 /// One live-catalog cycle over the current API list. Returns how many models were probed.
 pub async fn live_cycle(st: &Arc<AppState>, max_models: usize) -> Option<usize> {
-    let mut ids = fetch_api_ids(st).await?;
-    if max_models > 0 {
-        ids.truncate(max_models);
+    let ids = fetch_api_ids(st).await?;
+    // Do NOT truncate `ids` here. `run_cycle` hands the same list to
+    // `LiveCatalog::apply_cycle`, which reads an id missing from it as retirement, so
+    // a capped list would drop every model past the cap from the served catalog.
+    // The cap may bound probes only, never the id list.
+    if max_models > 0 && max_models < ids.len() {
+        st.log(&format!(
+            "live catalog: {} API models, probing all of them; a cap of {max_models} cannot shorten the catalog",
+            ids.len()
+        ));
     }
     let t = AppTransport {
         st: st.clone(),
@@ -566,5 +583,79 @@ mod tests {
         assert_eq!(availability(200, b"{}").unwrap_err().0, "invalid_response");
         let bad = body(json!({"choices": [{"message": {"content": 5}}]}));
         assert_eq!(availability(200, &bad).unwrap_err().0, "invalid_response");
+    }
+
+    // R4-sonde D3/D4: a body read that breaks mid-reply is a provider fault, never
+    // an empty or truncated body scored against the model.
+    #[test]
+    fn a_broken_body_read_is_a_network_error() {
+        use crate::upstream::StreamError;
+
+        let err =
+            body_chunk(Err::<Option<Bytes>, StreamError>(StreamError::Interrupted)).unwrap_err();
+        assert!(!err.timeout);
+        assert!(
+            body_chunk(Ok::<Option<Bytes>, StreamError>(Some(Bytes::from_static(
+                b"ab"
+            ))))
+            .unwrap()
+            .is_some()
+        );
+        assert!(
+            body_chunk(Ok::<Option<Bytes>, StreamError>(None))
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    // R4-sonde D1: a member past `OPENVIDIA_LIVE_CATALOG_MAX_MODELS` stays in the
+    // served catalog only because the full API id list reaches the cycle.
+    #[tokio::test]
+    async fn a_probe_cap_does_not_retire_models_past_it() {
+        use ov_probe::proof::ProbeClass;
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": [
+                    {"id": "vendor/m0"},
+                    {"id": "vendor/m1"},
+                    {"id": "vendor/m2"},
+                    {"id": "vendor/m3"}
+                ]
+            })))
+            .mount(&server)
+            .await;
+        // A 200 without a message is a rejected probe, and one rejection leaves a member
+        // in place: only the id list can retire it inside this cycle.
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .mount(&server)
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("keys.json"), r#"["nvapi-test-key-1"]"#).unwrap();
+        std::fs::write(
+            dir.path().join("endpoints.json"),
+            json!({"endpoints": [format!("{}/v1", server.uri())]}).to_string(),
+        )
+        .unwrap();
+        let built =
+            crate::app::build_with(dir.path(), 1919, false, data.path().to_path_buf()).unwrap();
+        built
+            .state
+            .live
+            .lock()
+            .unwrap()
+            .apply_cycle(&["vendor/m3".to_string()], &mut |_| ProbeClass::Passed);
+
+        // The cap bounds probing, never the list `apply_cycle` reads as the whole catalog.
+        assert!(live_cycle(&built.state, 1).await.is_some());
+        assert!(built.state.live.lock().unwrap().contains("vendor/m3"));
     }
 }

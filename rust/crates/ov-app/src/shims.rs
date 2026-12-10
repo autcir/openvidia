@@ -6,9 +6,13 @@
 //! Streams are produced by a task that writes to a bounded channel: a client that
 //! leaves closes the channel, the task stops, and the key claim is released.
 
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::State;
@@ -109,12 +113,45 @@ fn invalid_request(status: u16) -> bool {
     matches!(status, 400 | 404 | 405 | 413 | 415 | 422)
 }
 
+/// Cached proofs from `model-proof.json`, reloaded at most once per TTL so the
+/// vision check does not re-read and re-parse the file on every request.
+struct CachedProofs {
+    proofs: BTreeMap<String, ov_probe::proof::Proof>,
+    refreshed: Instant,
+}
+
+static PROOF_CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedProofs>>> = OnceLock::new();
+
+/// Vision proofs are re-read at most this often; within the TTL the last in-memory
+/// copy is served so `/v1/messages` and `/v1/responses` do not hit disk per request.
+const PROOF_CACHE_TTL: Duration = Duration::from_secs(60);
+
+/// Proofs for `config_dir`, cached in memory and reloaded after `PROOF_CACHE_TTL`.
+fn cached_proofs(config_dir: &Path) -> BTreeMap<String, ov_probe::proof::Proof> {
+    let cache = PROOF_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    if let Some(cached) = cache.get(config_dir)
+        && now.duration_since(cached.refreshed) < PROOF_CACHE_TTL
+    {
+        return cached.proofs.clone();
+    }
+    let proofs = ov_probe::driver::ProofStore::new(config_dir).load(ov_probe::clock::now() as u64);
+    cache.insert(
+        config_dir.to_path_buf(),
+        CachedProofs {
+            proofs: proofs.clone(),
+            refreshed: now,
+        },
+    );
+    proofs
+}
+
 /// A model may receive images only while `model-proof.json` holds a fresh
-/// `vision=true` proof. The proof is read on demand so a check run by the
-/// dashboard takes effect without restarting the proxy.
+/// `vision=true` proof. The proof comes from the short-lived cache, so a check run
+/// by the dashboard takes effect within a minute, without restarting the proxy.
 fn model_has_vision(st: &AppState, model: &str) -> bool {
-    ov_probe::driver::ProofStore::new(&st.config_dir)
-        .load(ov_probe::clock::now() as u64)
+    cached_proofs(&st.config_dir)
         .get(model)
         .is_some_and(|proof| proof.vision == Some(true))
 }
@@ -515,5 +552,40 @@ pub async fn responses_handler(
                 ),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // R2-superficie D6: the vision proof is read once per TTL, not from disk per
+    // request, and a change to the file does not reach a request until it expires.
+    #[test]
+    fn proofs_are_cached_between_requests() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = ov_probe::clock::now() as u64;
+        std::fs::write(
+            dir.path().join("model-proof.json"),
+            json!({"schema_version": 1, "models": {"vendor/m1": {"checked_at": now, "vision": true}}})
+                .to_string(),
+        )
+        .unwrap();
+        assert!(
+            cached_proofs(dir.path())
+                .get("vendor/m1")
+                .is_some_and(|p| p.vision == Some(true))
+        );
+
+        // Replacing the file inside the TTL must not re-parse it on every request.
+        std::fs::write(
+            dir.path().join("model-proof.json"),
+            json!({"schema_version": 1, "models": {"vendor/m2": {"checked_at": now, "vision": true}}})
+                .to_string(),
+        )
+        .unwrap();
+        let cached = cached_proofs(dir.path());
+        assert!(cached.contains_key("vendor/m1"));
+        assert!(!cached.contains_key("vendor/m2"));
     }
 }

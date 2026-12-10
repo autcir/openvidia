@@ -1,8 +1,12 @@
 //! axum front door: `/health`, `/ready`, `/v1/models`, the `/v1/*` catch-all and
 //! the guarded `/ops/*` routes. Port of the route layer of `proxy_app.py`.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
@@ -160,6 +164,47 @@ async fn ready(State(st): State<Arc<AppState>>) -> Response {
     )
 }
 
+/// One model's validation row, as `model-validation.json` stores it.
+type EvidenceRow = serde_json::Map<String, serde_json::Value>;
+
+/// Cached evidence from `model-validation.json`, reloaded at most once per TTL.
+/// Keyed by config directory so a proxy serving several directories keeps them separate.
+struct CachedValidation {
+    data: HashMap<String, EvidenceRow>,
+    refreshed: Instant,
+}
+
+static VALIDATION_CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedValidation>>> = OnceLock::new();
+
+/// Validation evidence is re-read at most this often; within the TTL the last
+/// in-memory copy is served so the hot `/v1/models` path does not hit disk per request.
+const VALIDATION_CACHE_TTL: Duration = Duration::from_secs(60);
+
+/// Local validation evidence for models in `config_dir`, cached in memory and
+/// reloaded after `VALIDATION_CACHE_TTL` instead of being parsed on every request.
+fn validation_evidence(config_dir: &std::path::Path) -> HashMap<String, EvidenceRow> {
+    let cache = VALIDATION_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    if let Some(cached) = cache.get(config_dir)
+        && now.duration_since(cached.refreshed) < VALIDATION_CACHE_TTL
+    {
+        return cached.data.clone();
+    }
+    let data: HashMap<String, EvidenceRow> = ov_probe::validation::ValidationStore::new(config_dir)
+        .load()
+        .into_iter()
+        .collect();
+    cache.insert(
+        config_dir.to_path_buf(),
+        CachedValidation {
+            data: data.clone(),
+            refreshed: now,
+        },
+    );
+    data
+}
+
 /// `GET /v1/models`: the upstream list with the `openvidia` alias on top, in both
 /// the OpenAI (`data`) and the compatibility (`models`) shapes. Build-catalog
 /// enrichment and local validation evidence are not ported yet.
@@ -215,11 +260,7 @@ pub(crate) async fn models(State(st): State<Arc<AppState>>) -> Response {
         data.insert("catalog".into(), info);
         // Local evidence only: an upstream `validation` key is not evidence, so it
         // is removed first and re-added only for a model the store knows.
-        let evidence: std::collections::HashMap<String, serde_json::Map<String, Value>> =
-            ov_probe::validation::ValidationStore::new(&st.config_dir)
-                .load()
-                .into_iter()
-                .collect();
+        let evidence = validation_evidence(&st.config_dir);
         for model in list.iter_mut() {
             let Some(obj) = model.as_object_mut() else {
                 continue;
@@ -521,4 +562,51 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         .merge(crate::webui::routes())
         .with_state(st)
         .layer(from_fn_with_state(guard, guard_middleware))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn passed() -> ov_probe::validation::Outcome {
+        ov_probe::validation::Outcome {
+            ok: true,
+            stream: true,
+            tool_call: true,
+            tool_result: true,
+            ..ov_probe::validation::Outcome::default()
+        }
+    }
+
+    // R1-core D6: `/v1/models` reads the validation file once per TTL, not per
+    // request, so a growing file is not parsed on the hot path.
+    #[test]
+    fn validation_evidence_is_cached_between_requests() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ov_probe::validation::ValidationStore::new(dir.path());
+        let now = ov_probe::clock::now();
+        store.record_at("vendor/m1", &passed(), now).unwrap();
+
+        let first = validation_evidence(dir.path());
+        assert!(first.contains_key("vendor/m1"));
+
+        // Replace the file inside the TTL: the cached copy is what a request sees.
+        let second_row = json!({"schema_version": 1, "models": {"vendor/m2": {
+            "status": "passed",
+            "tested_at": ov_probe::clock::iso_utc(now),
+            "expires_at": ov_probe::clock::iso_utc(now + ov_probe::validation::TTL_SECS / 2.0),
+            "stream": true,
+            "tool_call": true,
+            "tool_result": true,
+            "opencode": false
+        }}});
+        std::fs::write(
+            dir.path().join("model-validation.json"),
+            second_row.to_string(),
+        )
+        .unwrap();
+        let second = validation_evidence(dir.path());
+        assert!(second.contains_key("vendor/m1"));
+        assert!(!second.contains_key("vendor/m2"));
+    }
 }

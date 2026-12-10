@@ -8,6 +8,8 @@ use crate::proof::ProbeClass;
 
 /// Consecutive "not served"/"rejected" probes before a model leaves (proposed: 2).
 pub const REMOVE_AFTER: u32 = 2;
+/// Events kept in memory; the complete history is the `live-catalog.jsonl` log.
+pub const MAX_EVENTS: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -29,6 +31,9 @@ pub struct LiveCatalog {
     /// Models seen in the API but not (or no longer) admitted, with their removal streak.
     pending: BTreeMap<String, u32>,
     pub events: Vec<Event>,
+    /// Events dropped from the front of `events` by [`MAX_EVENTS`]: keeps a cursor taken
+    /// before a cycle valid after the cap has trimmed older events.
+    dropped: usize,
 }
 
 impl LiveCatalog {
@@ -42,6 +47,26 @@ impl LiveCatalog {
 
     pub fn contains(&self, model: &str) -> bool {
         self.members.contains_key(model)
+    }
+
+    /// A marker for the events recorded so far: pass it to [`Self::events_since`] after a
+    /// cycle, even when the cap dropped older events in between.
+    pub fn events_cursor(&self) -> usize {
+        self.dropped + self.events.len()
+    }
+
+    /// The events recorded after `cursor` (see [`Self::events_cursor`]).
+    pub fn events_since(&self, cursor: usize) -> &[Event] {
+        let start = cursor.saturating_sub(self.dropped).min(self.events.len());
+        &self.events[start..]
+    }
+
+    fn trim_events(&mut self) {
+        if self.events.len() > MAX_EVENTS {
+            let excess = self.events.len() - MAX_EVENTS;
+            self.events.drain(..excess);
+            self.dropped += excess;
+        }
     }
 
     /// One cycle over the API ids. `probe` returns the class for a model.
@@ -103,6 +128,7 @@ impl LiveCatalog {
                 _ => {}
             }
         }
+        self.trim_events();
     }
 }
 
@@ -183,6 +209,27 @@ mod tests {
         cat.apply_cycle(&ids(&["a/x", "b/y"]), &mut |_| ProbeClass::Passed);
         cat.apply_cycle(&ids(&["b/y"]), &mut |_| ProbeClass::Passed);
         assert_eq!(cat.models(), ["b/y"]);
+    }
+
+    // R4-sonde D8: the in-memory list never grows past the cap, and a cursor taken before
+    // the cycle still names exactly what the cycle recorded.
+    #[test]
+    fn events_are_capped_and_the_cursor_survives() {
+        let mut cat = LiveCatalog::new();
+        let api = ids(&["a/x"]);
+        let empty: Vec<String> = Vec::new();
+        for i in 0..(MAX_EVENTS + 3) {
+            let list = if i % 2 == 0 { &api } else { &empty };
+            cat.apply_cycle(list, &mut |_| ProbeClass::Passed);
+        }
+        assert_eq!(cat.events.len(), MAX_EVENTS, "old events are dropped");
+        let cursor = cat.events_cursor();
+        assert!(cat.events_since(cursor).is_empty());
+        cat.apply_cycle(&ids(&["a/x", "b/y"]), &mut |_| ProbeClass::Passed);
+        let new = cat.events_since(cursor);
+        assert_eq!(new.len(), 1, "one event for the new model: {new:?}");
+        assert_eq!(new[0].model, "b/y");
+        assert_eq!(cat.events.last(), Some(&new[0]));
     }
 
     /// Driven by a timer on paused time: one cycle per interval.
