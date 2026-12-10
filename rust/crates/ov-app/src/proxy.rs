@@ -505,6 +505,14 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
             "/v1internal:streamGenerateContent",
             post(crate::cloudcode_shim::stream_generate_content),
         )
+        .route(
+            "/v1internal:fetchUserInfo",
+            post(crate::cloudcode_shim::fetch_user_info),
+        )
+        .route(
+            "/v1internal:{method}",
+            post(crate::cloudcode_shim::other_method),
+        )
         .route("/v1/{*path}", any(catch_all))
         .merge(crate::webui::routes())
         .with_state(st)

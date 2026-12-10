@@ -32,6 +32,16 @@ pub async fn list_experiments() -> Response {
     Json(cloudcode::list_experiments()).into_response()
 }
 
+/// Minimal `FetchUserInfoResponse` (fields `userSettings`, `userTags`, `regionCode`).
+pub async fn fetch_user_info() -> Response {
+    Json(json!({"userSettings": {}, "regionCode": "US"})).into_response()
+}
+
+/// Any other `/v1internal:<method>`: an empty message is a valid answer for every response type.
+pub async fn other_method() -> Response {
+    Json(json!({})).into_response()
+}
+
 pub async fn retrieve_user_quota_summary() -> Response {
     Json(cloudcode::retrieve_user_quota_summary()).into_response()
 }
@@ -387,6 +397,12 @@ mod tests {
         let (s, body) = call(&app, "/v1internal:retrieveUserQuotaSummary").await;
         assert_eq!(s, 200);
         assert!(body.contains("\"buckets\""));
+        let (s, body) = call(&app, "/v1internal:fetchUserInfo").await;
+        assert_eq!(s, 200);
+        assert!(body.contains("\"userSettings\""));
+        let (s, body) = call(&app, "/v1internal:someUnknownMethod").await;
+        assert_eq!(s, 200);
+        assert_eq!(body, "{}");
     }
 
     #[tokio::test]
