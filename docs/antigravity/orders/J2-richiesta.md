@@ -1,5 +1,5 @@
 ---
-modello: nvidia/nemotron-3-ultra-550b-a55b
+modello: thinkingmachines/inkling-2-mini
 cargo: -p ov-protocol
 file:
   - rust/crates/ov-protocol/src/cloudcode_request.rs
