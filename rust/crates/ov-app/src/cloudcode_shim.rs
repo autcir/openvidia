@@ -712,7 +712,7 @@ pub async fn stream_generate_content(
 mod tests {
     #[test]
     fn advertised_window_clears_the_apps_summarisation_floor() {
-        assert!(NVIDIA_CONTEXT_WINDOW > 50_000 + 40_000 + 8192);
+        assert!(super::NVIDIA_CONTEXT_WINDOW > 50_000 + 40_000 + 8192);
     }
 
     use super::{anthropic_key, claude_prepare, is_chat_model, is_claude};
