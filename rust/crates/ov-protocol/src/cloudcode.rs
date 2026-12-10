@@ -14,10 +14,17 @@ pub struct CloudModel {
     pub max_output: u32,
 }
 
-/// Free-tier account, already onboarded; no cloud project is returned.
+/// Free-tier account, already onboarded, with a fixed local project. The app registers the project id and the
+/// tier from this answer; without them it reports that no models are available for the account.
 pub fn load_code_assist() -> Value {
     json!({
+        "currentTier": {
+            "id": "free-tier",
+            "name": "OpenVidia",
+            "description": "Local OpenVidia proxy",
+        },
         "allowedTiers": [{"id": "free-tier", "isDefault": true}],
+        "cloudaicompanionProject": "openvidia-cloud-code-project",
         "paidTier": {"usesGcpTos": false},
     })
 }
@@ -119,8 +126,11 @@ mod tests {
         assert_eq!(body["allowedTiers"][0]["id"], "free-tier");
         assert_eq!(body["allowedTiers"][0]["isDefault"], true);
         assert_eq!(body["paidTier"]["usesGcpTos"], false);
-        assert!(body.get("cloudaicompanionProject").is_none());
-        assert!(body.get("project").is_none());
+        assert_eq!(body["currentTier"]["id"], "free-tier");
+        assert_eq!(
+            body["cloudaicompanionProject"],
+            "openvidia-cloud-code-project"
+        );
     }
 
     #[test]
