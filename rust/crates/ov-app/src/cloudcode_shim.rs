@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use axum::Json;
 use axum::body::{Body, to_bytes};
 use axum::extract::State;
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, Method, Uri};
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use futures_util::stream;
@@ -18,61 +18,123 @@ use ov_protocol::sse::{FrameSplitter, keepalive_until};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use crate::cloudcode_pass as pass;
 use crate::forward::{AppState, MAX_BODY_BYTES, Request};
 use crate::proxy::json_response;
 use crate::upstream::OpenedBody;
 
-pub async fn load_code_assist() -> Response {
-    Json(cloudcode::load_code_assist()).into_response()
+/// Real answer of Google when the app has an account, our fixed one otherwise.
+async fn real_or(path: &str, headers: &HeaderMap, body: Bytes, fake: Value) -> Response {
+    if pass::has_auth(headers)
+        && let Ok(reply) = pass::send(&Method::POST, path, headers, body).await
+    {
+        return pass::relay(reply);
+    }
+    Json(fake).into_response()
 }
 
-pub async fn onboard_user() -> Response {
-    Json(cloudcode::onboard_user()).into_response()
+pub async fn load_code_assist(headers: HeaderMap, body: Bytes) -> Response {
+    real_or(
+        "/v1internal:loadCodeAssist",
+        &headers,
+        body,
+        cloudcode::load_code_assist(),
+    )
+    .await
 }
 
-pub async fn list_experiments() -> Response {
+pub async fn onboard_user(headers: HeaderMap, body: Bytes) -> Response {
+    real_or(
+        "/v1internal:onboardUser",
+        &headers,
+        body,
+        cloudcode::onboard_user(),
+    )
+    .await
+}
+
+/// With an account: Google's experiments, with our models allowed as orchestrators and executors.
+pub async fn list_experiments(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let path = "/v1internal:listExperiments";
+    if pass::has_auth(&headers)
+        && let Ok(reply) = pass::send(&Method::POST, path, &headers, body).await
+    {
+        if !reply.status().is_success() {
+            return pass::relay(reply);
+        }
+        let status = reply.status();
+        if let Ok(bytes) = reply.bytes().await
+            && let Ok(upstream) = serde_json::from_slice::<Value>(&bytes)
+        {
+            let ids: Vec<String> = our_models(&st)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|m| m.id)
+                .collect();
+            let merged = cloudcode::merge_orchestrator_roles(&upstream, &ids);
+            return json_response(status.as_u16(), merged);
+        }
+        return json_response(
+            502,
+            json!({"error": "Cloud Code returned an unreadable body"}),
+        );
+    }
     Json(cloudcode::list_experiments()).into_response()
 }
 
 /// Minimal `FetchUserInfoResponse` (fields `userSettings`, `userTags`, `regionCode`).
-pub async fn fetch_user_info() -> Response {
-    Json(json!({"userSettings": {}, "regionCode": "US"})).into_response()
+pub async fn fetch_user_info(headers: HeaderMap, body: Bytes) -> Response {
+    real_or(
+        "/v1internal:fetchUserInfo",
+        &headers,
+        body,
+        json!({"userSettings": {}, "regionCode": "US"}),
+    )
+    .await
 }
 
-/// Any other `/v1internal:<method>`: an empty message is a valid answer for every response type.
-pub async fn other_method() -> Response {
-    Json(json!({})).into_response()
+pub async fn retrieve_user_quota_summary(headers: HeaderMap, body: Bytes) -> Response {
+    real_or(
+        "/v1internal:retrieveUserQuotaSummary",
+        &headers,
+        body,
+        cloudcode::retrieve_user_quota_summary(),
+    )
+    .await
 }
 
-pub async fn retrieve_user_quota_summary() -> Response {
-    Json(cloudcode::retrieve_user_quota_summary()).into_response()
-}
-
-/// Models come from the same source as `GET /v1/models` (live catalog, no hard-coded list).
-pub async fn fetch_available_models(State(st): State<Arc<AppState>>) -> Response {
+/// Our models: the live catalog (same source as `GET /v1/models`, chat models only) and Claude when a key exists.
+/// `Err` is the answer to give when the catalog itself is unavailable.
+async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
     let config_dir = st.config_dir.clone();
-    let resp = crate::proxy::models(State(st)).await;
-    if !resp.status().is_success() {
-        return resp;
+    let resp = crate::proxy::models(State(st.clone())).await;
+    let mut list: Vec<CloudModel> = Vec::new();
+    if resp.status().is_success() {
+        let bytes = to_bytes(resp.into_body(), 4 << 20)
+            .await
+            .unwrap_or_default();
+        list = serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .and_then(|v| v.get("data").and_then(Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_str))
+            .filter(|id| is_chat_model(id))
+            .map(|id| CloudModel {
+                id: id.to_string(),
+                display_name: id.to_string(),
+                context_window: 65536,
+                max_output: 8192,
+            })
+            .collect();
+    } else if anthropic_key(&config_dir).is_none() {
+        return Err(resp);
     }
-    let bytes = to_bytes(resp.into_body(), 4 << 20)
-        .await
-        .unwrap_or_default();
-    let list: Vec<CloudModel> = serde_json::from_slice::<Value>(&bytes)
-        .ok()
-        .and_then(|v| v.get("data").and_then(Value::as_array).cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|m| m.get("id").and_then(Value::as_str))
-        .filter(|id| is_chat_model(id))
-        .map(|id| CloudModel {
-            id: id.to_string(),
-            display_name: id.to_string(),
-            context_window: 65536,
-            max_output: 8192,
-        })
-        .collect();
-    let mut list = list;
     if let Some(key) = anthropic_key(&config_dir) {
         for id in claude_models(&key).await {
             list.push(CloudModel {
@@ -83,7 +145,33 @@ pub async fn fetch_available_models(State(st): State<Arc<AppState>>) -> Response
             });
         }
     }
-    Json(cloudcode::fetch_available_models(&list)).into_response()
+    Ok(list)
+}
+
+/// With an account: Google's real model list plus ours. Without: ours only.
+pub async fn fetch_available_models(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let path = "/v1internal:fetchAvailableModels";
+    if pass::has_auth(&headers)
+        && let Ok(reply) = pass::send(&Method::POST, path, &headers, body).await
+    {
+        if !reply.status().is_success() {
+            return pass::relay(reply);
+        }
+        if let Ok(bytes) = reply.bytes().await
+            && let Ok(upstream) = serde_json::from_slice::<Value>(&bytes)
+        {
+            let ours = our_models(&st).await.unwrap_or_default();
+            return Json(cloudcode::merge_models(&upstream, &ours)).into_response();
+        }
+    }
+    match our_models(&st).await {
+        Ok(list) => Json(cloudcode::fetch_available_models(&list)).into_response(),
+        Err(response) => response,
+    }
 }
 
 // ── /v1internal:generateContent ─────────────────────────────────────
@@ -116,6 +204,14 @@ fn is_chat_model(id: &str) -> bool {
 
 fn is_claude(id: &str) -> bool {
     id.starts_with("claude-")
+}
+
+/// Our models: Claude by API key, the `openvidia` alias and any `provider/model` id of the NVIDIA catalog.
+/// Everything else (Google's own models) belongs to the real service.
+fn is_ours(id: &str) -> bool {
+    is_claude(id)
+        || id == "openvidia"
+        || (id.contains('/') && ov_probe::validation::is_valid_model_id(id))
 }
 
 /// First non-empty line of `<config dir>/anthropic_key`. The value is never logged or returned.
@@ -395,6 +491,7 @@ async fn pump(
 
 pub async fn generate_content(
     State(st): State<Arc<AppState>>,
+    uri: Uri,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -411,6 +508,15 @@ pub async fn generate_content(
     let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    if !is_ours(&envelope_model) && pass::has_auth(&headers) {
+        let target = uri
+            .path_and_query()
+            .map_or_else(|| uri.path().to_string(), ToString::to_string);
+        return match pass::send(&Method::POST, &target, &headers, body.clone()).await {
+            Ok(reply) => pass::relay(reply),
+            Err(_) => json_response(502, json!({"error": "Cloud Code upstream unreachable"})),
+        };
+    }
     if is_claude(&envelope_model) {
         let Some(key) = anthropic_key(&st.config_dir) else {
             return json_response(400, json!({"error": "no Anthropic key configured"}));
@@ -477,6 +583,7 @@ pub async fn generate_content(
 
 pub async fn stream_generate_content(
     State(st): State<Arc<AppState>>,
+    uri: Uri,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -493,6 +600,15 @@ pub async fn stream_generate_content(
     let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    if !is_ours(&envelope_model) && pass::has_auth(&headers) {
+        let target = uri
+            .path_and_query()
+            .map_or_else(|| uri.path().to_string(), ToString::to_string);
+        return match pass::send(&Method::POST, &target, &headers, body.clone()).await {
+            Ok(reply) => pass::relay(reply),
+            Err(_) => json_response(502, json!({"error": "Cloud Code upstream unreachable"})),
+        };
+    }
     if is_claude(&envelope_model) {
         let Some(key) = anthropic_key(&st.config_dir) else {
             return json_response(400, json!({"error": "no Anthropic key configured"}));

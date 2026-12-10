@@ -59,28 +59,28 @@ pub fn retrieve_user_quota_summary() -> Value {
     })
 }
 
-// Entry shape taken from the add-model project and the `ModelDetails` descriptor in the app binary.
-pub fn fetch_available_models(models: &[CloudModel]) -> Value {
+fn model_entry(model: &CloudModel, placeholder: usize) -> Value {
     // Each custom model needs its own native placeholder enum (`MODEL_PLACEHOLDER_M<n>`), a provider and a
     // tokenizer type; without them the app cannot resolve a "plan model" and refuses to run the agent.
+    // Entry shape taken from the add-model project and the `ModelDetails` descriptor in the app binary.
+    json!({
+        "displayName": model.display_name,
+        "recommended": true,
+        "maxTokens": model.context_window,
+        "maxOutputTokens": model.max_output,
+        "tokenizerType": "LLAMA_WITH_SPECIAL",
+        "model": format!("MODEL_PLACEHOLDER_M{placeholder}"),
+        "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+        "modelProvider": "MODEL_PROVIDER_GOOGLE",
+    })
+}
+
+/// Only our models (no Google account, or Google unreachable).
+pub fn fetch_available_models(models: &[CloudModel]) -> Value {
     let entries: serde_json::Map<String, Value> = models
         .iter()
         .enumerate()
-        .map(|(index, model)| {
-            (
-                model.id.clone(),
-                json!({
-                    "displayName": model.display_name,
-                    "recommended": true,
-                    "maxTokens": model.context_window,
-                    "maxOutputTokens": model.max_output,
-                    "tokenizerType": "LLAMA_WITH_SPECIAL",
-                    "model": format!("MODEL_PLACEHOLDER_M{}", 400 + index),
-                    "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
-                    "modelProvider": "MODEL_PROVIDER_GOOGLE",
-                }),
-            )
-        })
+        .map(|(index, model)| (model.id.clone(), model_entry(model, 400 + index)))
         .collect();
     // The model picker is built from `agentModelSorts` (groups of ids); the map alone shows an empty list.
     let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
@@ -92,6 +92,122 @@ pub fn fetch_available_models(models: &[CloudModel]) -> Value {
             "groups": [{ "modelIds": ids }],
         }],
     })
+}
+
+/// Adds our models to the real `fetchAvailableModels` answer of Google: native entries, defaults and sorts stay.
+/// Placeholders already used by Google are skipped; our ids join every existing group, or a new sort if none.
+pub fn merge_models(upstream: &Value, ours: &[CloudModel]) -> Value {
+    let mut result = match upstream {
+        Value::Object(map) => Value::Object(map.clone()),
+        _ => json!({}),
+    };
+    if ours.is_empty() {
+        return result;
+    }
+    let used: std::collections::BTreeSet<usize> = result
+        .get("models")
+        .and_then(Value::as_object)
+        .map(|models| {
+            models
+                .values()
+                .filter_map(|entry| entry.get("model").and_then(Value::as_str))
+                .filter_map(|name| name.strip_prefix("MODEL_PLACEHOLDER_M"))
+                .filter_map(|n| n.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut next = 400;
+    let mut entries = result
+        .get("models")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    for model in ours {
+        while used.contains(&next) {
+            next += 1;
+        }
+        entries.insert(model.id.clone(), model_entry(model, next));
+        next += 1;
+    }
+    result["models"] = Value::Object(entries);
+    let ids: Vec<Value> = ours.iter().map(|m| Value::String(m.id.clone())).collect();
+    let mut attached = false;
+    if let Some(sorts) = result
+        .get_mut("agentModelSorts")
+        .and_then(Value::as_array_mut)
+    {
+        for sort in sorts {
+            let Some(groups) = sort.get_mut("groups").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for group in groups {
+                let Some(list) = group.get_mut("modelIds").and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                for id in &ids {
+                    if !list.contains(id) {
+                        list.push(id.clone());
+                    }
+                }
+                attached = true;
+            }
+        }
+    }
+    if !attached {
+        let sort = json!({"displayName": "OpenVidia", "groups": [{"modelIds": ids}]});
+        match result
+            .get_mut("agentModelSorts")
+            .and_then(Value::as_array_mut)
+        {
+            Some(sorts) => sorts.push(sort),
+            None => result["agentModelSorts"] = json!([sort]),
+        }
+    }
+    result
+}
+
+/// Appends our ids to the `orchestrator-model-roles` flag of Google's `listExperiments` answer, so the agent
+/// accepts them as orchestrator and executor. Anything that does not look as expected is returned unchanged.
+pub fn merge_orchestrator_roles(upstream: &Value, ids: &[String]) -> Value {
+    let mut result = upstream.clone();
+    let Some(flags) = result.get_mut("flags").and_then(Value::as_array_mut) else {
+        return result;
+    };
+    for flag in flags {
+        if flag.get("name").and_then(Value::as_str) != Some("orchestrator-model-roles") {
+            continue;
+        }
+        let Some(key) = ["stringValue", "string_value"]
+            .into_iter()
+            .find(|key| flag.get(*key).is_some_and(Value::is_string))
+        else {
+            continue;
+        };
+        let Some(mut roles) = flag
+            .get(key)
+            .and_then(Value::as_str)
+            .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        else {
+            continue;
+        };
+        let mut changed = false;
+        for role in ["orchestrators", "executors"] {
+            let Some(list) = roles.get_mut(role).and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for id in ids {
+                let value = Value::String(id.clone());
+                if !list.contains(&value) {
+                    list.push(value);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            flag[key] = Value::String(roles.to_string());
+        }
+    }
+    result
 }
 
 /// Maps a Cloud Code method name to itself, or `None` when unknown.
@@ -202,5 +318,53 @@ mod tests {
         assert_eq!(route("fetchAvailableModels"), Some("fetchAvailableModels"));
         assert_eq!(route("generateContent"), None);
         assert_eq!(route(""), None);
+    }
+
+    #[test]
+    fn merge_models_keeps_native_entries_and_skips_used_placeholders() {
+        let upstream = json!({
+            "models": {"gemini-x": {"displayName": "Gemini X", "model": "MODEL_PLACEHOLDER_M400"}},
+            "defaultAgentModelId": "gemini-x",
+            "agentModelSorts": [{"displayName": "Recommended", "groups": [{"modelIds": ["gemini-x"]}]}],
+        });
+        let out = merge_models(&upstream, &sample_models());
+        assert_eq!(out["defaultAgentModelId"], "gemini-x");
+        assert_eq!(out["models"]["gemini-x"]["displayName"], "Gemini X");
+        assert_eq!(out["models"]["model-a"]["model"], "MODEL_PLACEHOLDER_M401");
+        assert_eq!(out["models"]["model-b"]["model"], "MODEL_PLACEHOLDER_M402");
+        assert_eq!(
+            out["agentModelSorts"][0]["groups"][0]["modelIds"],
+            json!(["gemini-x", "model-a", "model-b"])
+        );
+    }
+
+    #[test]
+    fn merge_models_creates_a_sort_when_google_sent_none() {
+        let out = merge_models(&json!({"models": {}}), &sample_models());
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
+        assert_eq!(out["models"].as_object().map(|m| m.len()), Some(2));
+        assert_eq!(merge_models(&json!({"a": 1}), &[]), json!({"a": 1}));
+    }
+
+    #[test]
+    fn merge_orchestrator_roles_appends_once() {
+        let roles = json!({"orchestrators": ["g1"], "executors": ["g1"], "other": 5}).to_string();
+        let upstream = json!({"flags": [
+            {"name": "x", "stringValue": "keep"},
+            {"name": "orchestrator-model-roles", "stringValue": roles},
+        ]});
+        let ids = vec!["model-a".to_string()];
+        let once = merge_orchestrator_roles(&upstream, &ids);
+        let twice = merge_orchestrator_roles(&once, &ids);
+        assert_eq!(once, twice);
+        let text = once["flags"][1]["stringValue"].as_str().unwrap_or("");
+        let parsed: Value = serde_json::from_str(text).unwrap_or_default();
+        assert_eq!(parsed["orchestrators"], json!(["g1", "model-a"]));
+        assert_eq!(parsed["executors"], json!(["g1", "model-a"]));
+        assert_eq!(parsed["other"], 5);
+        assert_eq!(once["flags"][0]["stringValue"], "keep");
+        let odd =
+            json!({"flags": [{"name": "orchestrator-model-roles", "stringValue": "not json"}]});
+        assert_eq!(merge_orchestrator_roles(&odd, &ids), odd);
     }
 }

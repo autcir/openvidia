@@ -511,7 +511,11 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         )
         .route(
             "/v1internal:{method}",
-            post(crate::cloudcode_shim::other_method),
+            any(crate::cloudcode_pass::forward_any),
+        )
+        .route(
+            "/v1internal/{*rest}",
+            any(crate::cloudcode_pass::forward_any),
         )
         .route("/v1/{*path}", any(catch_all))
         .merge(crate::webui::routes())
