@@ -192,14 +192,15 @@ pub struct StreamState {
 }
 
 impl StreamState {
-    fn body(&self, parts: Vec<Value>, finish_reason: &str) -> Value {
-        let mut body = json!({
-            "candidates": [{
-                "content": {"parts": parts, "role": "model"},
-                "finishReason": finish_reason,
-                "index": 0,
-            }],
+    fn body(&self, parts: Vec<Value>, finish_reason: Option<&str>) -> Value {
+        let mut candidate = json!({
+            "content": {"parts": parts, "role": "model"},
+            "index": 0,
         });
+        if let Some(reason) = finish_reason {
+            candidate["finishReason"] = Value::String(reason.to_string());
+        }
+        let mut body = json!({"candidates": [candidate]});
         if self.usage.is_some() {
             body["usageMetadata"] = usage_metadata(self.usage.as_ref());
         }
@@ -230,7 +231,7 @@ impl StreamState {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let completed = matches!(finish.as_str(), "stop" | "length" | "tool_calls");
+        let completed = !finish.is_empty();
 
         if let Some(tcs) = delta.get("tool_calls").and_then(Value::as_array) {
             for tc in tcs {
@@ -249,7 +250,7 @@ impl StreamState {
         let reasoning = reasoning_text(Some(&delta));
 
         if !reasoning.is_empty() && !completed {
-            return Some(self.body(vec![json!({"text": reasoning, "thought": true})], "OTHER"));
+            return Some(self.body(vec![json!({"text": reasoning, "thought": true})], None));
         }
 
         let mut parts: Vec<Value> = Vec::new();
@@ -274,12 +275,12 @@ impl StreamState {
                 }
             }
             parts.extend(tool_parts);
-            return Some(self.body(parts, finish_reason(Some(finish.as_str()))));
+            return Some(self.body(parts, Some(finish_reason(Some(finish.as_str())))));
         }
 
         let text = self.take_text();
         if !text.is_empty() {
-            return Some(self.body(vec![json!({"text": text})], "OTHER"));
+            return Some(self.body(vec![json!({"text": text})], None));
         }
         None
     }
@@ -305,7 +306,7 @@ impl StreamState {
         if parts.is_empty() && self.usage.is_none() {
             return None;
         }
-        Some(self.body(parts, "STOP"))
+        Some(self.body(parts, Some("STOP")))
     }
 }
 
@@ -444,6 +445,23 @@ mod tests {
     }
 
     #[test]
+    fn stream_chunks_without_finish_reason_carry_no_finish_reason() {
+        let mut state = StreamState::default();
+        let first = state
+            .push_chunk(&json!({"choices": [{"delta": {"content": "Hello"}}]}))
+            .expect("first chunk emits");
+        assert!(first["candidates"][0].get("finishReason").is_none());
+        let second = state
+            .push_chunk(&json!({"choices": [{"delta": {"content": " world"}}]}))
+            .expect("second chunk emits");
+        assert!(second["candidates"][0].get("finishReason").is_none());
+        let last = state
+            .push_chunk(&json!({"choices": [{"delta": {}, "finish_reason": "stop"}]}))
+            .expect("terminal chunk emits");
+        assert_eq!(last["candidates"][0]["finishReason"], "STOP");
+    }
+
+    #[test]
     fn stream_text_chunks_then_finish() {
         let mut state = StreamState::default();
         let first = state.push_chunk(&json!({"choices": [{"delta": {"content": "Hello"}}]}));
@@ -540,7 +558,7 @@ mod tests {
             parts(&body),
             vec![json!({"text": "thinking...", "thought": true})]
         );
-        assert_eq!(body["candidates"][0]["finishReason"], "OTHER");
+        assert!(body["candidates"][0].get("finishReason").is_none());
     }
 
     #[test]
