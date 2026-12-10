@@ -5,6 +5,7 @@
 
 pub mod anthropic;
 pub mod cloudcode;
+pub mod cloudcode_request;
 pub mod compaction;
 pub mod messages;
 pub mod responses;
