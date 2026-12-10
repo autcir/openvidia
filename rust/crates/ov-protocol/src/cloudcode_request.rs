@@ -287,6 +287,21 @@ pub fn gemini_to_openai(body: &Value, model: &str, stream: bool) -> Result<Value
     Ok(payload)
 }
 
+/// Keywords whose value must be a number; Gemini's JSON encoding of int64 fields sends them as strings (`"12"`).
+const NUMERIC_KEYWORDS: &[&str] = &[
+    "minItems",
+    "maxItems",
+    "minLength",
+    "maxLength",
+    "minProperties",
+    "maxProperties",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+];
+
 /// Gemini schemas use upper-case type names (`OBJECT`, `STRING`) and a few Gemini-only keywords; OpenAI-style
 /// providers (Anthropic included) need JSON Schema: lower-case types, no `nullable` or `propertyOrdering`.
 /// Names inside a `properties` map are property names, never keywords, and are kept as they are.
@@ -300,6 +315,17 @@ pub fn normalize_schema(schema: &Value) -> Value {
                         continue;
                     }
                     let converted = match (key.as_str(), inner) {
+                        (k, Value::String(s)) if !names && NUMERIC_KEYWORDS.contains(&k) => s
+                            .parse::<i64>()
+                            .map(Value::from)
+                            .or_else(|_| {
+                                s.parse::<f64>()
+                                    .ok()
+                                    .and_then(serde_json::Number::from_f64)
+                                    .map(Value::Number)
+                                    .ok_or(())
+                            })
+                            .unwrap_or_else(|()| inner.clone()),
                         ("type", Value::String(s)) if !names => {
                             Value::String(s.to_ascii_lowercase())
                         }
@@ -513,5 +539,23 @@ mod tests {
             out["tools"][0]["function"]["parameters"]["properties"]["citta"]["type"],
             "string"
         );
+    }
+
+    #[test]
+    fn normalize_schema_turns_string_limits_into_numbers() {
+        let schema = json!({
+            "type": "OBJECT",
+            "properties": {
+                "maxItems": {"type": "STRING", "description": "a property named like a keyword"},
+                "steps": {"type": "ARRAY", "maxItems": "12", "minItems": "1",
+                          "items": {"type": "STRING", "minLength": "2", "maximum": "2.5"}},
+            },
+        });
+        let out = normalize_schema(&schema);
+        assert_eq!(out["properties"]["steps"]["maxItems"], json!(12));
+        assert_eq!(out["properties"]["steps"]["minItems"], json!(1));
+        assert_eq!(out["properties"]["steps"]["items"]["minLength"], json!(2));
+        assert_eq!(out["properties"]["steps"]["items"]["maximum"], json!(2.5));
+        assert_eq!(out["properties"]["maxItems"]["type"], "string");
     }
 }

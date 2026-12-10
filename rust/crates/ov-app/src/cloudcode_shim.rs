@@ -202,6 +202,19 @@ fn is_chat_model(id: &str) -> bool {
     !NON_CHAT.iter().any(|word| lower.contains(word))
 }
 
+/// Diagnostics: with `OPENVIDIA_CLOUDCODE_DUMP=<dir>` request bodies and error messages are saved there.
+/// Headers (the account token) are never written.
+fn dump(name: &str, data: &[u8]) {
+    let Ok(dir) = std::env::var("OPENVIDIA_CLOUDCODE_DUMP") else {
+        return;
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(format!("{dir}/{stamp}-{name}"), data);
+}
+
 fn is_claude(id: &str) -> bool {
     id.starts_with("claude-")
 }
@@ -325,6 +338,7 @@ async fn claude_generate(model: &str, key: &str, mut payload: Value) -> Response
         } else {
             503
         };
+        dump("error-claude.txt", anthropic_message(&body).as_bytes());
         return json_response(code, json!({"error": anthropic_message(&body)}));
     }
     json_response(200, wrap_response(openai_to_gemini(&body, model)))
@@ -345,6 +359,7 @@ fn claude_stream(key: String, mut payload: Value) -> Response {
         };
         if !reply.status().is_success() {
             let body = read_value(reply).await.unwrap_or_default();
+            dump("error-claude.txt", anthropic_message(&body).as_bytes());
             let _ = tx.send(fail(anthropic_message(&body))).await;
             return;
         }
@@ -508,6 +523,7 @@ pub async fn generate_content(
     let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    dump("request.json", &body);
     if !is_ours(&envelope_model) && pass::has_auth(&headers) {
         let target = uri
             .path_and_query()
@@ -558,6 +574,7 @@ pub async fn generate_content(
     .await;
     match res {
         Err(f) => {
+            dump("error-upstream.txt", message_of(&f).as_bytes());
             let status = if invalid_request(f.status) {
                 f.status
             } else {
@@ -600,6 +617,7 @@ pub async fn stream_generate_content(
     let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    dump("request.json", &body);
     if !is_ours(&envelope_model) && pass::has_auth(&headers) {
         let target = uri
             .path_and_query()
@@ -657,6 +675,7 @@ pub async fn stream_generate_content(
         let fwd = match res {
             Ok(f) => f,
             Err(f) => {
+                dump("error-upstream.txt", message_of(&f).as_bytes());
                 let _ = tx
                     .send(Bytes::from(sse_event(&wrap_response(
                         json!({"error": message_of(&f)}),
