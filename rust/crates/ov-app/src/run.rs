@@ -53,6 +53,19 @@ pub fn defaults(port: u16) -> BTreeMap<String, Target> {
         },
     );
     targets.insert(
+        "antigravity".to_string(),
+        Target {
+            argv: vec!["antigravity".to_string()],
+            env: BTreeMap::from([(
+                "CLOUD_CODE_URL".to_string(),
+                root_url(port).to_string(),
+            )]),
+            note: Some(
+                "The app reads CLOUD_CODE_URL for its service address.\nModel choices come from OpenVidia (fetchAvailableModels).\nSign in with a secondary Google account.".to_string(),
+            ),
+        },
+    );
+    targets.insert(
         "claude".to_string(),
         Target {
             argv: vec!["claude".to_string()],
@@ -306,6 +319,15 @@ mod tests {
                 .unwrap_or("")
                 .contains("[model_providers.openvidia]")
         );
+    }
+
+    #[test]
+    fn antigravity_target_points_at_the_proxy() {
+        let targets = defaults(1919);
+        let target = &targets["antigravity"];
+        assert_eq!(target.argv, vec!["antigravity".to_string()]);
+        assert_eq!(target.env.len(), 1);
+        assert_eq!(target.env["CLOUD_CODE_URL"], root_url(1919));
     }
 
     #[test]
