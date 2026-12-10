@@ -1,0 +1,15 @@
+{
+  "name": "openvidia-team",
+  "displayName": "OpenVidia Team",
+  "version": "0.1.0",
+  "description": "Swarm workers on free OpenVidia models, picked by measured quality and quota, with a Team side panel.",
+  "author": {
+    "name": "autcir",
+    "url": "https://github.com/autcir"
+  },
+  "homepage": "https://github.com/autcir/openvidia",
+  "repository": "https://github.com/autcir/openvidia",
+  "license": "MIT",
+  "keywords": ["swarm", "openvidia", "nvidia", "orchestration", "free models"],
+  "skills": ["./skills/"]
+}

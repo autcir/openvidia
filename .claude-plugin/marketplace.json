@@ -1,0 +1,23 @@
+{
+  "name": "openvidia",
+  "owner": {
+    "name": "autcir",
+    "url": "https://github.com/autcir"
+  },
+  "metadata": {
+    "description": "OpenVidia plugins: run coding agents and swarm workers against a local OpenVidia proxy, and teach any agent to use its OpenAI-compatible endpoint.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "openvidia-team",
+      "source": "./plugins/team",
+      "description": "Swarm workers on the OpenVidia models that are alive, picked by job and spread over providers, with the Team side panel for Antigravity."
+    },
+    {
+      "name": "openvidia-usage",
+      "source": "./plugins/openvidia-usage",
+      "description": "How any coding agent uses a local OpenVidia: endpoint, live model list, model choice per job, provider spread, and what to do on a 429 or a quota end."
+    }
+  ]
+}

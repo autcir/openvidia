@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Claude Code and Codex plugin marketplace at the repo root
+  (`.claude-plugin/marketplace.json`): `openvidia-team` for the Team plugin and the new
+  `openvidia-usage` skill plugin, which teaches any coding agent the endpoint, model
+  choice per job, provider spread and what to do on a 429 or a quota end.
+- `scripts/check-skills.mjs` checks the Agent Skills frontmatter of every `SKILL.md` under
+  `plugins/` and every source in the marketplace index, with tests in
+  `scripts/check-skills.test.mjs`. `plugins/NVIDIA-SKILLS.md` explains how to use NVIDIA's
+  official skills next to OpenVidia.
 - `plugins/` folder. First plugin: Team for Antigravity (swarm rules, skill, four
   agents and a side panel with Bench, Providers and Brain tabs added to the native
   swarm panel at runtime). Install with `plugins/install-antigravity.sh`.
