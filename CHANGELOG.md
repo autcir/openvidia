@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Thinking and reasoning effort now follow the model the proxy actually serves: an
+  explicit per-model entry wins, then the shipped policy (Kimi native `max`,
+  `nvidia/*` and `poolside/*` thinking off), then the global value for models
+  without a policy. An alias routed elsewhere gets that model's settings, and the
+  dashboard shows the resolved value for the active model.
 - Team for Antigravity: the Bench tab now merges OpenVidia's live traffic
   (`/ops/traffic`: samples, reliability, p95 TTFT, tokens/s) over the cached
   bench files, so it shows the models the proxy actually serves and how fast.

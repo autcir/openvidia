@@ -86,6 +86,49 @@ fn kimi_native_effort(effort: &str) -> Option<&'static str> {
     }
 }
 
+/// Shipped per-model defaults for `thinking` and `reasoning_effort`. They follow the
+/// model the proxy actually serves, so an alias routed elsewhere gets that model's
+/// setting instead of one global switch for every model. A per-model entry wins;
+/// the global value applies only to models without a policy.
+pub fn policy(model: &str) -> (&'static str, &'static str) {
+    let lower = model.to_lowercase();
+    if lower == "moonshotai/kimi-k3.1-pro" {
+        // Kimi exposes native reasoning levels and nothing else: its default is max.
+        return ("auto", "max");
+    }
+    if lower.starts_with("nvidia/") || lower.starts_with("poolside/") {
+        // NVIDIA and poolside models accept the chat-template toggle; off is the
+        // low-latency default, and hard work can still ask for it per model.
+        return ("off", "auto");
+    }
+    ("auto", "auto")
+}
+
+fn policy_value(model: &str, key: &str) -> &'static str {
+    let (thinking, effort) = policy(model);
+    match key {
+        "thinking" => thinking,
+        "reasoning_effort" => effort,
+        _ => "auto",
+    }
+}
+
+/// One setting resolved for a model: per-model entry, then the model policy, then
+/// the global value. `inherit` is true when no per-model entry exists.
+fn resolve(opts: &Value, model: &str, key: &str, default: &str) -> (String, bool) {
+    let per = opts.get("per_model").and_then(|m| m.get(model));
+    let own = truthy_str(per.and_then(|p| p.get(key))).filter(|v| *v != "auto");
+    let from_policy = policy_value(model, key);
+    let from_global = truthy_str(opts.get(key)).filter(|v| *v != "auto");
+    let value = own
+        .or((from_policy != "auto").then_some(from_policy))
+        .or(from_global)
+        .unwrap_or(default)
+        .to_string();
+    let inherited = per.and_then(|p| p.get(key)).is_none();
+    (value, inherited)
+}
+
 /// `apply_model_options` (`config.py:226-264`) with the options already loaded.
 /// Never overwrites something the client set. Priority: `per_model.extra_payload`,
 /// then the reasoning effort, then the binary thinking toggle.
@@ -108,12 +151,10 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
         fill_missing(obj, extra);
     }
 
-    let effort = truthy_str(per.get("reasoning_effort"))
-        .or_else(|| truthy_str(opts.get("reasoning_effort")))
-        .unwrap_or("auto");
+    let (effort, _) = resolve(opts, &model, "reasoning_effort", "auto");
     if effort != "auto"
         && model == "moonshotai/kimi-k3.1-pro"
-        && let Some(configured_effort) = kimi_native_effort(effort)
+        && let Some(configured_effort) = kimi_native_effort(&effort)
     {
         // Kimi K3.1 accepts reasoning_effort directly. Generic chat-template and
         // temperature payloads would either be stripped or rejected by NVIDIA.
@@ -132,16 +173,14 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
         return;
     }
     if effort != "auto"
-        && let Some(Value::Object(extra)) = opts.get("effort_payloads").and_then(|e| e.get(effort))
+        && let Some(Value::Object(extra)) = opts.get("effort_payloads").and_then(|e| e.get(&effort))
     {
         fill_missing(obj, extra);
         return;
     }
 
-    let mode = truthy_str(per.get("thinking"))
-        .or_else(|| truthy_str(opts.get("thinking")))
-        .unwrap_or("auto");
-    let key = match mode {
+    let (mode, _) = resolve(opts, &model, "thinking", "auto");
+    let key = match mode.as_str() {
         "off" => "thinking_off_payload",
         "on" => "thinking_on_payload",
         _ => return,
@@ -159,16 +198,10 @@ pub fn apply(dir: &Path, payload: &mut Value) {
 }
 
 /// `GET /api/thinking|reasoning-effort|fallback` (`webui.py:253-345`): the value for `model`
-/// (per-model first) and whether it is inherited from the global setting.
+/// (per-model first, then the model policy, then the global setting) and whether it is
+/// inherited rather than set on that model.
 pub fn read_setting(opts: &Value, model: &str, key: &str, default: &str) -> (String, bool) {
-    let per = opts.get("per_model").and_then(|m| m.get(model));
-    let own = truthy_str(per.and_then(|p| p.get(key)));
-    let value = own
-        .or_else(|| truthy_str(opts.get(key)))
-        .unwrap_or(default)
-        .to_string();
-    let inherited = per.and_then(|p| p.get(key)).is_none();
-    (value, inherited)
+    resolve(opts, model, key, default)
 }
 
 /// `POST` of the same three settings: `auto_value` removes the per-model entry (the
@@ -308,7 +341,69 @@ mod tests {
         }
     }
 
-    // config.py:256-257 — "auto" sends nothing.
+    #[test]
+    fn policy_defaults_follow_the_served_model() {
+        assert_eq!(policy("moonshotai/kimi-k3.1-pro"), ("auto", "max"));
+        assert_eq!(
+            policy("nvidia/nemotron-3.5-lightning-30b-a3b"),
+            ("off", "auto")
+        );
+        assert_eq!(policy("poolside/laguna-xs-2.1"), ("off", "auto"));
+        assert_eq!(policy("vendor/unknown"), ("auto", "auto"));
+
+        // The model beats the global switch: an alias routed to a Nemotron model
+        // stays fast even when the global toggle says "on".
+        let mut opts = defaults();
+        opts["thinking"] = json!("on");
+        let mut p = json!({"model": "nvidia/nemotron-3.5-lightning-30b-a3b"});
+        apply_with(&opts, &mut p);
+        assert_eq!(p["chat_template_kwargs"]["enable_thinking"], json!(false));
+
+        // A per-model choice still wins over the policy.
+        let mut opts = defaults();
+        opts["per_model"]["nvidia/nemotron-3.5-lightning-30b-a3b"]["thinking"] = json!("on");
+        let mut p = json!({"model": "nvidia/nemotron-3.5-lightning-30b-a3b"});
+        apply_with(&opts, &mut p);
+        assert_eq!(p["chat_template_kwargs"]["enable_thinking"], json!(true));
+    }
+
+    #[test]
+    fn kimi_policy_never_inherits_the_generic_off_payload() {
+        // The global "off" payload is allowed to carry reasoning_effort: none, which
+        // Kimi does not accept (low/high/max only). The native policy must win.
+        let opts = json!({
+            "thinking": "off",
+            "thinking_off_payload": {"reasoning_effort": "none",
+                "chat_template_kwargs": {"enable_thinking": false}},
+            "per_model": {}
+        });
+        let mut p = json!({"model": "moonshotai/kimi-k3.1-pro"});
+        apply_with(&opts, &mut p);
+        assert_eq!(p["reasoning_effort"], json!("max"));
+        assert!(p.get("chat_template_kwargs").is_none());
+
+        // read_setting agrees with the request path.
+        assert_eq!(
+            read_setting(
+                &opts,
+                "moonshotai/kimi-k3.1-pro",
+                "reasoning_effort",
+                "auto"
+            ),
+            ("max".to_string(), true)
+        );
+        assert_eq!(
+            read_setting(
+                &opts,
+                "nvidia/nemotron-3.5-lightning-30b-a3b",
+                "thinking",
+                "auto"
+            ),
+            ("off".to_string(), true)
+        );
+    }
+
+    // config.py:256-257 — "auto" sends nothing for a model without a policy.
     #[test]
     fn auto_sends_nothing() {
         let d = tmp_with(None);
