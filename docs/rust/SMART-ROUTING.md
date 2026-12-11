@@ -95,6 +95,20 @@ SSE frame. For non-streaming responses it is not recorded. Chat streams ask the
 upstream for the final `stream_options.include_usage` chunk when the client has
 not chosen, so completion tokens and tokens/s cover streaming traffic too.
 
+## Thinking and effort per model
+
+The two controls are resolved for the model actually served:
+
+1. an explicit `per_model` entry;
+2. the shipped policy: Kimi K3.1 native `max`, `nvidia/*` and `poolside/*` thinking
+   off;
+3. the global value, which applies only to models without a policy.
+
+A client value in the request always wins. The dashboard shows the resolved value
+for the active model, so an alias routed to Nemotron shows `off` without writing
+it into the file. The probe behind the policy is in
+[`../measurements/2026-12-11-thinking-effort.md`](../measurements/2026-12-11-thinking-effort.md).
+
 ## Limits
 
 - Classification is a deterministic keyword heuristic, not a benchmark.

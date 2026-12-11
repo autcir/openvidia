@@ -1,0 +1,36 @@
+# Thinking and effort: per-model probe, 2026-12-11
+
+Service on `127.0.0.1:1919`, explicit `provider/model` ids so routing was not
+involved. One request per cell, prompt `Rispondi solo con il risultato: 17*3`,
+`max_tokens: 48`, non-streaming. These numbers are a shape check, not a
+benchmark: they show whether a parameter is accepted and whether output length
+moves, with the load of the moment.
+
+| Model | no payload | thinking off | effort low | effort none |
+|---|---|---|---|---|
+| nvidia/nemotron-3.5-lightning-30b-a3b | 200, 0.29 s, 3 tok | 200, 0.28 s, 3 | 200, 0.47 s, 3 | 200, 0.34 s, 3 |
+| nvidia/nemotron-3.5-super-vl-120b-a12b | 200, 0.47 s, 3 | 200, 0.48 s, 3 | 200, 0.48 s, 3 | 200, 0.48 s, 3 |
+| nvidia/nemotron-3-ultra-550b-a55b | 200, 0.60 s, 3 | 200, 0.71 s, 3 | 200, 2.44 s, 3 | 200, 0.60 s, 3 |
+| thinkingmachines/inkling-2-small | 200, 1.19 s, 11 | 200, 0.76 s, 11 | 200, 1.30 s, 42 | 200, 5.88 s, 5 |
+| minimaxai/minimax-m3.1-flash | 200, 0.60 s, 2 | 200, 1.41 s, 2 | 200, 1.38 s, 18 | 200, 0.85 s, 2 |
+| stepfun-ai/step-5-preview | 200, 0.80 s, 31 | 200, 2.72 s, 48 | 200, 1.51 s, 42 | 200, 0.85 s, 30 |
+
+Every variant was accepted. `reasoning_effort` changes the output length even on
+models whose profile carries no thinking toggle (Inkling, MiniMax, Step), so it
+is a real control and not a no-op; `none` is not uniformly faster.
+
+Kimi K3.1 was probed separately, one request per level, same prompt:
+
+| effort | result |
+|---|---|
+| max | 504 after 90.0 s, no first byte |
+| low | 504 after 90.0 s, no first byte |
+| none | 503, circuit already open |
+
+Kimi was unresponsive upstream for every level, so the failures in
+`traffic.jsonl` are not caused by the effort value. Hard work stays on Step 5
+first, with Kimi second.
+
+Consequence: thinking and effort are resolved per served model (per-model entry,
+then the shipped policy, then the global value for models without a policy).
+The global toggle is no longer copied onto every model.

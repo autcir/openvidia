@@ -170,6 +170,23 @@ has reached the client.
 Profiles live in `rust/crates/ov-app/src/model_profiles.rs`. Rotation behavior
 lives in `rust/crates/ov-rotation/src/engine.rs`.
 
+### Thinking and effort
+
+The thinking and effort choice follows the model the proxy actually serves, not
+a single switch for every model. An explicit per-model entry wins, then the
+shipped model policy, then the global value for models without a policy:
+
+| Model | Default |
+|-------|---------|
+| `moonshotai/kimi-k3.1-pro` | native `reasoning_effort: max` |
+| `nvidia/*`, `poolside/*` | thinking off (fast first token) |
+| everything else | the model default |
+
+The dashboard buttons write the per-model entry for the active model; `auto`
+removes it and restores the policy. A global value set there still applies to
+models without a policy. Aliases routed to another model get that model's
+settings, so `openvidia` on a Nemotron does not inherit Kimi's effort.
+
 ### Fallback
 
 Fallback is off by default. Turn it on in the dashboard or with
@@ -228,7 +245,7 @@ installations use the same files and schemas.
 | `keys.json` | API keys |
 | `presets.json` | Starred models |
 | `active_model` | Active model |
-| `model_options.json` | Thinking mode and fallback |
+| `model_options.json` | Thinking/effort policy and fallback |
 | `compaction.json` | Compaction tuning |
 | `timeouts.json` | Global timeout overrides |
 | `model_limits.json` | Learned context windows |
