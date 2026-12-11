@@ -50,7 +50,7 @@ What is inside:
 - `agents/`: `team-coder`, `team-reviewer` (read only), `team-thinker`, `team-drafter`.
 - `sidecars/team_board`: the right-hand panel. It does **not** contain any file of Antigravity. At start it loads Antigravity's own swarm panel from your installation and adds three tabs to it, so the panel looks and behaves like the native one. If the native panel is not found, or its page changed shape, the panel falls back to the native behaviour without our tabs, never to an error.
 
-The tabs read local files only, and never write:
+The tabs read local files and the loopback proxy, and never write:
 
 | Tab | Source |
 |---|---|
@@ -58,7 +58,7 @@ The tabs read local files only, and never write:
 | Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` and `GET /v1/models` of the local OpenVidia |
 | Brain | the markdown files listed in `~/.config/openvidia/team.json` as `{"brainPaths": ["/abs/file.md", "/abs/dir"]}` |
 
-The Bench and Providers files are written by the Team plugin for Herdr. Without them the tabs say so in a sentence instead of staying blank.
+The cache files are written by the Team plugin for Herdr. Bench still works without them because the live traffic comes from the proxy; Providers say so in a sentence instead of staying blank.
 
 ## Tests
 
