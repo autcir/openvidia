@@ -14,10 +14,11 @@
 </p>
 
 Pool multiple free-tier NVIDIA API keys behind one local endpoint. The proxy
-rotates keys, tracks cooldowns and RPM, applies per-model timeouts, normalizes
-provider payloads and serves its own dashboard. It works with OpenCode,
-Codex CLI, Claude Code, the Antigravity desktop app and any OpenAI-compatible
-client.
+rotates keys, tracks cooldowns and RPM, applies per-model timeouts, resolves
+thinking and effort for the model that actually serves the request, routes client
+aliases by content, normalizes provider payloads and serves its own dashboard. It
+works with OpenCode, Codex CLI, Claude Code, the Antigravity desktop app and any
+OpenAI-compatible client.
 
 `main` is the Rust implementation. There is no Python runtime and no PyO3 in
 the workspace. The last Python tree is archived on the `python` branch and the
@@ -61,7 +62,7 @@ dashboard behavior tests.
 
 ## Plugins
 
-[`plugins/`](plugins/) holds plugins for tools that use OpenVidia. The first one is **Team for Antigravity**: swarm workers on the models that are alive, plus a side panel with Bench, Providers and Brain tabs. See [plugins/README.md](plugins/README.md).
+[`plugins/`](plugins/) holds plugins for tools that use OpenVidia. The first one is **Team for Antigravity**: swarm workers on the models that are alive, plus a side panel with Bench, Providers and Brain tabs. The Bench tab reads OpenVidia's live traffic, so it lists the models the proxy actually serves with reliability, p95 TTFT and tokens per second. See [plugins/README.md](plugins/README.md).
 
 ## Commands
 
@@ -154,6 +155,18 @@ Requests pass through endpoint selection, key rotation, model profiles and, for
 chat, the optional provider fallback. A request is never replayed after output
 has reached the client.
 
+### Routing
+
+A request that names a `provider/model` is never rewritten. The aliases
+`openvidia`, `claude-*`, `gpt-*` and an empty model are classified locally from
+their text: classification, extraction and short answers go to Nemotron Lightning
+or Super VL, ordinary code to Inkling, and hard work to Step 5 with Kimi K3.1 as
+the second choice. `x-openvidia-route` selects a route for one request and
+`x-openvidia-agent` filters it by agent. Within a route, models with at least five
+recent samples are ordered by reliability, then median TTFT; traffic reorders the
+listed candidates but never adds a model outside the route. Details and the route
+file format are in [docs/rust/SMART-ROUTING.md](docs/rust/SMART-ROUTING.md).
+
 ### Rotation and timeouts
 
 - The catch-all route uses a 90 second first-attempt probe, then the model
@@ -224,8 +237,8 @@ window or tray in this build.
 | Status | Proxy state, port, active model, start/stop/restart |
 | Stats | Requests, success, rotations, cooldowns, RPM |
 | Keys | Per-key health, cooldown, RPM, add and remove |
-| Models | Tested tools, Recent, Favorites, All, search and checks |
-| Thinking | `auto`, `on`, `off` for the active model |
+| Models | Tested tools, Recent, Favorites, All, search and checks, p95 TTFT and tokens/s from live traffic |
+| Thinking and effort | Resolved for the active model: `auto`, `on`, `off`, and effort `auto`, `low`, `medium`, `high`, `max` |
 | Activity | Live SSE log stream |
 | CLI Setup | Copy-paste snippets for the supported clients |
 
@@ -273,6 +286,7 @@ as the same user.
 | `GET` | `/api/status` | Dashboard state, token protected |
 | `GET` | `/api/stats` | Counters, token protected |
 | `GET` | `/api/keys` | Masked keys, token protected |
+| `GET` | `/api/keys/stats` | Live per-key counters, cooldowns and RPM, token protected |
 | `POST` | `/api/keys/add` | Add a key, token protected |
 | `POST` | `/api/keys/remove` | Remove a key, token protected |
 | `GET/POST` | `/api/model` | Get or set the active model |
@@ -282,6 +296,7 @@ as the same user.
 | `GET/POST` | `/api/fallback` | Fallback policy |
 | `GET` | `/api/model-health` | Learned per-model health |
 | `GET` | `/ops/health` | Pool, endpoints and recent logs |
+| `GET` | `/ops/traffic` | Per-model samples, reliability, TTFT p50/p95, total p50 and tokens/s |
 
 `/v1/*` is deliberately unauthenticated, as in the Python version. Any local
 process that can reach the port can consume the configured quota. `/api/*` and
@@ -322,6 +337,8 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
+node --test plugins/team/sidecars/team_board/test/
+node scripts/check-skills.mjs
 ```
 
 `timeouts.json` overrides the client defaults for `connect`, `read`, `write`
