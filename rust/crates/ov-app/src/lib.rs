@@ -27,5 +27,6 @@ pub mod server;
 pub mod setup;
 pub mod shims;
 pub mod swap;
+pub mod traffic;
 pub mod upstream;
 pub mod webui;

@@ -891,7 +891,7 @@ fn claude_stream_at(
             }
             out
         };
-        let alive = pump(OpenedBody::Raw(reply), &tx, on_data).await;
+        let alive = pump(OpenedBody::Raw(reply), &tx, None, on_data).await;
         log_claude_usage(&logs, &model, &native_stream.usage);
         if alive && let Some(last) = ts.finish() {
             let _ = tx.send(Bytes::from(sse_event(&wrap_response(last)))).await;
@@ -929,14 +929,24 @@ fn cloudcode_default(config_dir: &Path) -> Option<String> {
     (id.contains('/') && ov_probe::validation::is_valid_model_id(&id)).then_some(id)
 }
 
-fn choose_model(st: &AppState, envelope_model: &str) -> String {
+fn choose_model(
+    st: &Arc<AppState>,
+    envelope_model: &str,
+    headers: &HeaderMap,
+    body: &Value,
+) -> Result<String, crate::forward::Failure> {
     if envelope_model != "openvidia"
         && envelope_model.contains('/')
         && ov_probe::validation::is_valid_model_id(envelope_model)
     {
-        return envelope_model.to_string();
+        return Ok(envelope_model.to_string());
     }
-    cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model())
+    if st.config_dir.join("instradamento.json").is_file()
+        && let Some(model) = crate::route::choose(st, headers, Some(body))?
+    {
+        return Ok(model);
+    }
+    Ok(cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model()))
 }
 
 fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response {
@@ -956,12 +966,32 @@ fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response {
     r
 }
 
-async fn read_json(f: crate::forward::Forwarded) -> Option<Value> {
+async fn read_json(
+    f: crate::forward::Forwarded,
+    mut observation: crate::traffic::Observation,
+) -> Option<Value> {
     let bytes = match f.opened.body {
-        OpenedBody::Raw(r) => r.bytes().await.ok()?,
+        OpenedBody::Raw(r) => match r.bytes().await {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                observation.fail(crate::traffic::Outcome::UpstreamError, None);
+                return None;
+            }
+        },
         OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
     };
-    serde_json::from_slice(&bytes).ok()
+    observation.mark_ttft();
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => {
+            observation.on_json(&value);
+            observation.finish(crate::traffic::Outcome::Complete);
+            Some(value)
+        }
+        Err(_) => {
+            observation.fail(crate::traffic::Outcome::UpstreamError, None);
+            None
+        }
+    }
 }
 
 async fn flush_batches(tx: &mpsc::Sender<Bytes>, batches: &mut Vec<Bytes>) -> bool {
@@ -978,21 +1008,38 @@ async fn flush_batches(tx: &mpsc::Sender<Bytes>, batches: &mut Vec<Bytes>) -> bo
 async fn pump(
     body: OpenedBody,
     tx: &mpsc::Sender<Bytes>,
+    mut observation: Option<&mut crate::traffic::Observation>,
     mut on_data: impl FnMut(&Value) -> Vec<Bytes>,
 ) -> bool {
     let mut split = FrameSplitter::new();
     let mut batches: Vec<Bytes> = Vec::new();
+    let mut saw_done = false;
+    let mut failed = false;
     let mut handle = |split: &mut FrameSplitter, bytes: &[u8], out: &mut Vec<Bytes>| -> bool {
         let Ok(frames) = split.push(bytes) else {
             return true;
         };
         for f in frames {
             let Some(d) = f.data else { continue };
+            if let Some(observation) = observation.as_deref_mut() {
+                observation.mark_ttft();
+            }
             if d.trim() == "[DONE]" {
+                saw_done = true;
                 return true;
             }
-            if let Ok(v) = serde_json::from_str::<Value>(&d) {
-                out.extend(on_data(&v));
+            match serde_json::from_str::<Value>(&d) {
+                Ok(v) => {
+                    if let Some(observation) = observation.as_deref_mut() {
+                        observation.on_json(&v);
+                    }
+                    out.extend(on_data(&v));
+                }
+                Err(_) => {
+                    if let Some(observation) = observation.as_deref_mut() {
+                        observation.fail(crate::traffic::Outcome::InvalidResponse, Some(502));
+                    }
+                }
             }
         }
         false
@@ -1008,7 +1055,15 @@ async fn pump(
                     return true;
                 }
             }
-            while let Ok(Some(b)) = rest.next().await {
+            loop {
+                let b = match rest.next().await {
+                    Ok(Some(b)) => b,
+                    Ok(None) => break,
+                    Err(_) => {
+                        failed = true;
+                        break;
+                    }
+                };
                 let done = handle(&mut split, &b, &mut batches);
                 if !flush_batches(tx, &mut batches).await {
                     return false;
@@ -1018,17 +1073,32 @@ async fn pump(
                 }
             }
         }
-        OpenedBody::Raw(mut r) => {
-            while let Ok(Some(b)) = r.chunk().await {
-                let done = handle(&mut split, &b, &mut batches);
-                if !flush_batches(tx, &mut batches).await {
-                    return false;
-                }
-                if done {
+        OpenedBody::Raw(mut r) => loop {
+            let b = match r.chunk().await {
+                Ok(Some(b)) => b,
+                Ok(None) => break,
+                Err(_) => {
+                    failed = true;
                     break;
                 }
+            };
+            let done = handle(&mut split, &b, &mut batches);
+            if !flush_batches(tx, &mut batches).await {
+                return false;
             }
-        }
+            if done {
+                break;
+            }
+        },
+    }
+    if let Some(observation) = observation {
+        observation.finish(if saw_done {
+            crate::traffic::Outcome::Complete
+        } else if failed {
+            crate::traffic::Outcome::UpstreamError
+        } else {
+            crate::traffic::Outcome::Incomplete
+        });
     }
     true
 }
@@ -1083,7 +1153,12 @@ pub async fn generate_content(
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
-    let model = choose_model(&st, &envelope_model);
+    let model = match choose_model(&st, &envelope_model, &headers, inner) {
+        Ok(model) => model,
+        Err(f) => {
+            return with_retry(json_response(503, json!({"error": message_of(&f)})), &f);
+        }
+    };
     if model.is_empty() {
         return json_response(
             400,
@@ -1100,6 +1175,7 @@ pub async fn generate_content(
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
         == Some("1");
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
     let res = crate::forward::forward_protocol(
         &st,
         Request {
@@ -1115,6 +1191,8 @@ pub async fn generate_content(
     .await;
     match res {
         Err(f) => {
+            observation.served(&model, None, false);
+            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
             dump("error-upstream.txt", message_of(&f).as_bytes());
             let status = if invalid_request(f.status) {
                 f.status
@@ -1124,8 +1202,9 @@ pub async fn generate_content(
             with_retry(json_response(status, json!({"error": message_of(&f)})), &f)
         }
         Ok(fwd) => {
+            observation.served(&fwd.model, fwd.provider.as_deref(), false);
             let served = fwd.model.clone();
-            match read_json(fwd).await {
+            match read_json(fwd, observation).await {
                 Some(chat) => {
                     let inner = openai_to_gemini(&chat, &served);
                     json_response(200, wrap_response(inner))
@@ -1189,7 +1268,12 @@ pub async fn stream_generate_content(
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
-    let model = choose_model(&st, &envelope_model);
+    let model = match choose_model(&st, &envelope_model, &headers, inner) {
+        Ok(model) => model,
+        Err(f) => {
+            return with_retry(json_response(503, json!({"error": message_of(&f)})), &f);
+        }
+    };
     if model.is_empty() {
         return json_response(
             400,
@@ -1209,6 +1293,7 @@ pub async fn stream_generate_content(
     let (tx, rx) = mpsc::channel::<Bytes>(32);
     let st2 = st.clone();
     let keepalive = crate::model_profiles::get(Some(&model)).keepalive_interval;
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
     tokio::spawn(async move {
         let fut = crate::forward::forward_protocol(
             &st2,
@@ -1228,6 +1313,8 @@ pub async fn stream_generate_content(
         let fwd = match res {
             Ok(f) => f,
             Err(f) => {
+                observation.served(&model, None, false);
+                observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
                 dump("error-upstream.txt", message_of(&f).as_bytes());
                 let _ = tx
                     .send(Bytes::from(sse_event(&wrap_response(
@@ -1237,6 +1324,7 @@ pub async fn stream_generate_content(
                 return;
             }
         };
+        observation.served(&fwd.model, fwd.provider.as_deref(), false);
         let mut ts = StreamState::default();
         let on_data = |v: &Value| -> Vec<Bytes> {
             let mut out = Vec::new();
@@ -1245,7 +1333,7 @@ pub async fn stream_generate_content(
             }
             out
         };
-        let alive = pump(fwd.opened.body, &tx, on_data).await;
+        let alive = pump(fwd.opened.body, &tx, Some(&mut observation), on_data).await;
         if alive && let Some(final_chunk) = ts.finish() {
             let _ = tx
                 .send(Bytes::from(sse_event(&wrap_response(final_chunk))))

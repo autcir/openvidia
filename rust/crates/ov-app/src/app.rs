@@ -90,6 +90,7 @@ pub fn build_with_catalog(
         .map(|t| routing::parse(&t))
         .unwrap_or_default();
     let endpoints = config::upstream_endpoints(dir);
+    let traffic = Arc::new(crate::traffic::TrafficStore::load(&data_dir));
     let state = Arc::new(AppState {
         pool,
         up,
@@ -103,6 +104,7 @@ pub fn build_with_catalog(
         port,
         active_model: Mutex::new(config::load_active_model(dir)),
         routing: Mutex::new(routing),
+        traffic,
         running: AtomicBool::new(true),
         requests: AtomicU64::new(0),
         success: AtomicU64::new(0),

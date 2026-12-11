@@ -95,7 +95,10 @@ fn with_provider(mut r: Response, provider: Option<&str>) -> Response {
 /// the user selected". The Python shims always use the active selection
 /// (`anthropic_shim.py:195-198`, `responses_shim.py:792-798`); this follows the explicit
 /// request of the coordinator after the live comparison of 2026-12-07.
-pub fn choose_model(st: &AppState, body: &Value) -> String {
+pub fn choose_model(st: &AppState, headers: &HeaderMap, body: &Value) -> Result<String, Failure> {
+    if let Some(model) = crate::route::choose(st, headers, Some(body))? {
+        return Ok(model);
+    }
     let requested = body
         .get("model")
         .and_then(Value::as_str)
@@ -104,9 +107,9 @@ pub fn choose_model(st: &AppState, body: &Value) -> String {
         && requested.contains('/')
         && ov_probe::validation::is_valid_model_id(requested)
     {
-        return requested.to_string();
+        return Ok(requested.to_string());
     }
-    st.default_model()
+    Ok(st.default_model())
 }
 
 fn invalid_request(status: u16) -> bool {
@@ -156,12 +159,28 @@ fn model_has_vision(st: &AppState, model: &str) -> bool {
         .is_some_and(|proof| proof.vision == Some(true))
 }
 
-async fn read_json(f: Forwarded) -> Option<Value> {
+async fn read_json(f: Forwarded, mut observation: crate::traffic::Observation) -> Option<Value> {
     let bytes = match f.opened.body {
-        OpenedBody::Raw(r) => r.bytes().await.ok()?,
+        OpenedBody::Raw(r) => match r.bytes().await {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                observation.fail(crate::traffic::Outcome::UpstreamError, Some(502));
+                return None;
+            }
+        },
         OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
     };
-    serde_json::from_slice(&bytes).ok()
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(value) => {
+            observation.on_json(&value);
+            observation.complete();
+            Some(value)
+        }
+        Err(_) => {
+            observation.fail(crate::traffic::Outcome::InvalidResponse, Some(502));
+            None
+        }
+    }
 }
 
 fn sse_response(rx: mpsc::Receiver<Bytes>, extra: &[(&str, String)]) -> Response {
@@ -196,13 +215,22 @@ async fn pump(
     body: OpenedBody,
     tx: &mpsc::Sender<Bytes>,
     relay_comments: bool,
+    mut observation: crate::traffic::Observation,
     mut on_data: impl FnMut(&Value) -> Vec<Bytes>,
 ) -> bool {
     let mut split = FrameSplitter::new();
     let mut batches: Vec<Bytes> = Vec::new();
-    let mut handle = |split: &mut FrameSplitter, bytes: &[u8], out: &mut Vec<Bytes>| -> bool {
-        let Ok(frames) = split.push(bytes) else {
-            return true;
+    let mut handle = |split: &mut FrameSplitter,
+                      bytes: &[u8],
+                      out: &mut Vec<Bytes>,
+                      observation: &mut crate::traffic::Observation|
+     -> bool {
+        let frames = match split.push(bytes) {
+            Ok(frames) => frames,
+            Err(_) => {
+                observation.fail(crate::traffic::Outcome::InvalidResponse, Some(502));
+                return true;
+            }
         };
         for f in frames {
             if relay_comments && f.is_comment_only() {
@@ -216,11 +244,17 @@ async fn pump(
                 continue;
             }
             let Some(d) = f.data else { continue };
+            observation.mark_ttft();
             if d.trim() == "[DONE]" {
+                observation.complete();
                 return true;
             }
-            if let Ok(v) = serde_json::from_str::<Value>(&d) {
-                out.extend(on_data(&v));
+            match serde_json::from_str::<Value>(&d) {
+                Ok(v) => {
+                    observation.on_json(&v);
+                    out.extend(on_data(&v));
+                }
+                Err(_) => observation.fail(crate::traffic::Outcome::InvalidResponse, Some(502)),
             }
         }
         false
@@ -228,7 +262,7 @@ async fn pump(
     match body {
         OpenedBody::Chat { first, mut rest } => {
             if let Some(f) = first {
-                let done = handle(&mut split, &f, &mut batches);
+                let done = handle(&mut split, &f, &mut batches, &mut observation);
                 if !flush(tx, &mut batches).await {
                     return false;
                 }
@@ -236,29 +270,48 @@ async fn pump(
                     return true;
                 }
             }
-            while let Ok(Some(b)) = rest.next().await {
-                let done = handle(&mut split, &b, &mut batches);
+            loop {
+                let bytes = match rest.next().await {
+                    Ok(Some(bytes)) => bytes,
+                    Ok(None) => {
+                        observation.finish(crate::traffic::Outcome::Incomplete);
+                        return true;
+                    }
+                    Err(_) => {
+                        observation.fail(crate::traffic::Outcome::UpstreamError, Some(502));
+                        return false;
+                    }
+                };
+                let done = handle(&mut split, &bytes, &mut batches, &mut observation);
                 if !flush(tx, &mut batches).await {
                     return false;
                 }
                 if done {
-                    break;
+                    return true;
                 }
             }
         }
-        OpenedBody::Raw(mut r) => {
-            while let Ok(Some(b)) = r.chunk().await {
-                let done = handle(&mut split, &b, &mut batches);
-                if !flush(tx, &mut batches).await {
+        OpenedBody::Raw(mut r) => loop {
+            let bytes = match r.chunk().await {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => {
+                    observation.finish(crate::traffic::Outcome::Incomplete);
+                    return true;
+                }
+                Err(_) => {
+                    observation.fail(crate::traffic::Outcome::UpstreamError, Some(502));
                     return false;
                 }
-                if done {
-                    break;
-                }
+            };
+            let done = handle(&mut split, &bytes, &mut batches, &mut observation);
+            if !flush(tx, &mut batches).await {
+                return false;
             }
-        }
+            if done {
+                return true;
+            }
+        },
     }
-    true
 }
 
 async fn flush(tx: &mpsc::Sender<Bytes>, out: &mut Vec<Bytes>) -> bool {
@@ -299,7 +352,12 @@ pub async fn messages_handler(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return anthropic_error(400, "invalid_request_error", "invalid JSON");
     };
-    let model = choose_model(&st, &parsed);
+    let model = match choose_model(&st, &headers, &parsed) {
+        Ok(model) => model,
+        Err(f) => {
+            return with_retry(anthropic_error(f.status, "api_error", &message_of(&f)), &f);
+        }
+    };
     if model.is_empty() {
         return anthropic_error(
             400,
@@ -331,6 +389,7 @@ pub async fn messages_handler(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let strict = is_strict(&headers);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
     if want_stream {
         payload["stream"] = json!(true);
         if payload.get("stream_options").is_none() {
@@ -364,8 +423,13 @@ pub async fn messages_handler(
                 return;
             };
             let fwd = match res {
-                Ok(f) => f,
+                Ok(f) => {
+                    observation.served(&f.model, f.provider.as_deref(), false);
+                    f
+                }
                 Err(f) => {
+                    observation.served(&model, None, false);
+                    observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
                     let kind = if invalid_request(f.status) {
                         "invalid_request_error"
                     } else {
@@ -379,7 +443,10 @@ pub async fn messages_handler(
             };
             let mut tr = anth::StreamTranslator::new();
             let mut gen_id = |p: &str| new_id(p);
-            let alive = pump(fwd.opened.body, &tx, false, |v| tr.on_chunk(v, &mut gen_id)).await;
+            let alive = pump(fwd.opened.body, &tx, false, observation, |v| {
+                tr.on_chunk(v, &mut gen_id)
+            })
+            .await;
             if alive {
                 let _ = send_all(&tx, tr.finish()).await;
             }
@@ -402,6 +469,8 @@ pub async fn messages_handler(
     .await;
     match res {
         Err(f) => {
+            observation.served(&model, None, false);
+            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
             let kind = if invalid_request(f.status) {
                 "invalid_request_error"
             } else {
@@ -415,9 +484,10 @@ pub async fn messages_handler(
             with_retry(anthropic_error(status, kind, &message_of(&f)), &f)
         }
         Ok(fwd) => {
+            observation.served(&fwd.model, fwd.provider.as_deref(), false);
             let served = fwd.model.clone();
             let provider = fwd.provider.clone();
-            match read_json(fwd).await {
+            match read_json(fwd, observation).await {
                 Some(chat) => {
                     let mut g = |p: &str| new_id(p);
                     with_provider(
@@ -448,7 +518,13 @@ pub async fn responses_handler(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
-    let model = choose_model(&st, &parsed);
+    let model = match choose_model(&st, &headers, &parsed) {
+        Ok(model) => model,
+        Err(f) => {
+            let status = f.status;
+            return with_retry(json_response(status, f.body.clone()), &f);
+        }
+    };
     if model.is_empty() {
         return json_response(
             400,
@@ -465,6 +541,7 @@ pub async fn responses_handler(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
     if want_stream {
         payload["stream"] = json!(true);
         let (tx, rx) = mpsc::channel::<Bytes>(32);
@@ -494,12 +571,17 @@ pub async fn responses_handler(
             };
             match res {
                 Err(f) => {
+                    observation.served(&served_model, None, false);
+                    observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
                     let _ =
                         send_all(&tx, tr.failure(invalid_request(f.status), &message_of(&f))).await;
                 }
                 Ok(fwd) => {
-                    let alive =
-                        pump(fwd.opened.body, &tx, true, |v| tr.on_chunk(v, &mut gen_id)).await;
+                    observation.served(&fwd.model, fwd.provider.as_deref(), false);
+                    let alive = pump(fwd.opened.body, &tx, true, observation, |v| {
+                        tr.on_chunk(v, &mut gen_id)
+                    })
+                    .await;
                     if alive {
                         let _ = send_all(&tx, tr.finish()).await;
                     }
@@ -524,6 +606,8 @@ pub async fn responses_handler(
     .await;
     match res {
         Err(f) => {
+            observation.served(&model, None, false);
+            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
             let status = if invalid_request(f.status) {
                 f.status
             } else {
@@ -532,9 +616,10 @@ pub async fn responses_handler(
             with_retry(json_response(status, json!({"error": message_of(&f)})), &f)
         }
         Ok(fwd) => {
+            observation.served(&fwd.model, fwd.provider.as_deref(), false);
             let served = fwd.model.clone();
             let provider = fwd.provider.clone();
-            match read_json(fwd).await {
+            match read_json(fwd, observation).await {
                 Some(chat) => {
                     let mut g = |p: &str| new_id(p);
                     let mut r = json_response(

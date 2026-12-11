@@ -1,0 +1,100 @@
+# Smart routing and traffic measurements
+
+OpenVidia chooses a model in three steps, in this order:
+
+1. An explicit `provider/model` in the request is never changed.
+2. `x-openvidia-route: <tipo>:<facile|medio|difficile>:<breve|lunga>` selects a route.
+3. Client aliases (`openvidia`, `claude-*`, `gpt-*`, empty model) are classified
+   locally from their text and use the matching route.
+
+Step 3 runs on `/v1/chat/completions`, `/v1/messages`, `/v1/responses` and the
+Cloud Code adapter. It makes no model call and no network request: the same
+payload always gets the same key.
+
+## Route file
+
+`~/.config/openvidia/instradamento.json` is read once at startup. OpenVidia never
+writes it.
+
+```json
+{"rotte": {
+  "classificazione:facile:breve": [
+    {"agente": "", "modello": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+    {"agente": "", "modello": "nvidia/nemotron-3.5-lightning-30b-a3b"}
+  ],
+  "codice:medio:breve": [
+    {"agente": "", "modello": "thinkingmachines/inkling-2-small"}
+  ],
+  "ragionamento:difficile:breve": [
+    {"agente": "", "modello": "stepfun-ai/step-5-preview"},
+    {"agente": "", "modello": "moonshotai/kimi-k3.1-pro"}
+  ]
+}}
+```
+
+An entry with an empty `agente` matches every agent; `x-openvidia-agent` filters
+the entries when it is present. The list order is the preference order.
+
+The classifier recognizes these families from keywords in `messages`, `input`,
+`instructions` and `system`:
+
+| Family | Typical signal |
+|---|---|
+| `classificazione` | classifica, sentiment, etichetta, categoria |
+| `estrazione` | estrai, extract, solo JSON, campi strutturati |
+| `codice` | code, funzione, Python, Rust, SQL, stack trace, `tools` present |
+| `ragionamento` | analizza, dimostra, architettura, sicurezza, optimize |
+| `veloce` | rispondi solo, sì o no, traduci, risposta breve |
+
+A request is `difficile` when it mentions analysis/architecture/security or when
+it is long (12,000+ characters or more than 12 messages). `max_tokens` is a
+client cap, not a difficulty signal. Requests that match no family keep the
+active model.
+
+## Ordering measured candidates
+
+Within a route, only models that pass the current proof check are candidates;
+traffic can reorder them but can never add a model that the route did not list.
+Once a model has at least 5 samples in the last 20 completed requests:
+
+1. higher reliability wins (`complete` / attempts);
+2. then lower median TTFT wins.
+
+Models without enough samples stay after measured ones and keep the file order.
+The file therefore carries the quality decision; runtime measurements only
+break ties between models the route already considers equivalent.
+
+## Traffic store
+
+Every completed client request appends one JSON line to
+`<data_dir>/traffic.jsonl` (rotated at 1 MB, one previous file kept). A line
+contains the requested and served model, provider, TTFT, total duration,
+`completion_tokens`, outcome and HTTP status. It never contains prompts,
+response text, headers, keys or the control token.
+
+Outcomes:
+
+| Outcome | Meaning |
+|---|---|
+| `complete` | response ended with `[DONE]` or a readable JSON body |
+| `incomplete` | stream ended without `[DONE]` |
+| `http_error` | the proxy answered with an error status |
+| `upstream_error` | the upstream stream broke |
+| `invalid_response` | an SSE frame or JSON body could not be parsed |
+| `client_disconnected` | the body was dropped before it finished |
+
+`GET /ops/traffic` (control token required) returns per-model sample counts,
+success and error counts, TTFT p50 and p95, total p50, summed completion tokens
+and tokens per second. The in-memory window holds the last 256 samples per
+model; the API does not re-read the file.
+
+TTFT is measured from the proxy receiving the request to the first non-comment
+SSE frame. For non-streaming responses it is not recorded.
+
+## Limits
+
+- Classification is a deterministic keyword heuristic, not a benchmark.
+- Until model proofs are wired into route selection, `has_proof` means "circuit
+  closed". List only valid NVIDIA model ids in the route file.
+- Traffic ordering reflects transport health and speed, not answer quality.
+- The route file is loaded at startup: restart the service after editing it.
