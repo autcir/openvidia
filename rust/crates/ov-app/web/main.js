@@ -952,7 +952,9 @@ function renderHealth(list) {
     info.appendChild(nm)
     const detail = document.createElement('span'); detail.className = 'browser-date'
     const ttft = Number.isFinite(h.median_ttft) ? ` · median TTFT ${h.median_ttft}s` : ''
-    detail.textContent = `${h.requests} req · ${h.success} ok · ${Math.round((h.failure_rate || 0) * 100)}% fail${ttft}`
+    const p95 = Number.isFinite(h.p95_ttft_s) ? ` · p95 TTFT ${h.p95_ttft_s}s` : ''
+    const tps = Number.isFinite(h.tokens_per_s) ? ` · ${h.tokens_per_s.toFixed(1)} tok/s` : ''
+    detail.textContent = `${h.requests} req · ${h.success || 0} ok · ${Math.round((h.failure_rate || 0) * 100)}% fail${ttft}${p95}${tps}`
     detail.title = `gateway timeouts ${h.gateway_timeouts || 0}; rate limits ${h.rate_limited || 0}; too slow ${h.too_slow || 0}`
     info.appendChild(detail)
     if (h.circuit_open) {
@@ -969,9 +971,29 @@ function renderHealth(list) {
 
 async function pollHealth() {
   try {
-    const rows = await api('GET', '/api/model-health')
+    const [rows, traffic] = await Promise.all([
+      api('GET', '/api/model-health'),
+      api('GET', '/ops/traffic').catch(() => null)
+    ])
     const map = rows && typeof rows === 'object' ? rows : {}
-    allModels = allModels.map(m => ({ ...m, health: map[m.id] || m.health || null }))
+    const measured = new Map(((traffic && traffic.models) || []).map(r => [r.model, r]))
+    allModels = allModels.map(m => {
+      const t = measured.get(m.id)
+      const h = map[m.id] || m.health || null
+      if (!t) return { ...m, health: h }
+      // Pool counters reset on restart; the traffic store keeps the last samples,
+      // with p95 TTFT and tokens/s that the pool does not track.
+      const merged = {
+        ...(h || {}),
+        requests: Math.max((h && h.requests) || 0, t.samples || 0),
+        samples: t.samples,
+        reliability: t.reliability,
+        p95_ttft_s: t.ttft_p95_s,
+        total_p50_s: t.total_p50_s,
+        tokens_per_s: t.tokens_per_s
+      }
+      return { ...m, health: merged }
+    })
     renderHealth(rows)
   } catch (e) {
     const st = $('healthStatus')

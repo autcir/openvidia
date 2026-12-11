@@ -122,6 +122,22 @@ test('model health shows measured traffic and circuit state, with empty state', 
   assert.match(empty.nodes.get('healthStatus').textContent, /No model traffic yet/)
 })
 
+test('traffic store adds p95 TTFT and tokens/s to model health', async () => {
+  const d = dashboard(async url => {
+    if (url === '/api/model-health') return reply({'vendor/good': {requests: 2, success: 2, failure_rate: 0, median_ttft: 0.4, circuit_open: false, consecutive_failures: 0}})
+    if (url === '/ops/traffic') return reply({models: [{model: 'vendor/good', samples: 10, reliability: 1, ttft_p50_s: 0.5, ttft_p95_s: 1.2, total_p50_s: 2.4, tokens_per_s: 42.5}]})
+    return reply({})
+  })
+  d.run("allModels = [{id:'vendor/good'}]")
+  await d.run('pollHealth()')
+  const row = d.nodes.get('healthList').children[0]
+  const text = row.children[0].children[1].textContent
+  assert.match(text, /10 req/)
+  assert.match(text, /median TTFT 0\.4s/)
+  assert.match(text, /p95 TTFT 1\.2s/)
+  assert.match(text, /42\.5 tok\/s/)
+})
+
 test('a failed failover is visible in the model list', async () => {
   const d = dashboard(async url => url === '/v1/models' ? reply({data: [
     {id: 'vendor/down', failovers_24h: 3, health: {requests: 3, success: 0, failure_rate: 1, median_ttft: 0, circuit_open: true, consecutive_failures: 3}}

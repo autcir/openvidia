@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Client aliases (`openvidia`, `claude-*`, `gpt-*`, empty model) are routed by the
+  request content: classification, extraction and short answers go to Nemotron
+  Lightning or Super VL, ordinary code to Inkling, hard work to Step 5 with Kimi
+  K3.1 as the second choice. An explicit `provider/model` and `x-openvidia-route`
+  are never rewritten. Thinking stays off for ordinary routed traffic, and
+  compaction uses Lightning.
+- Within a route, models with a fresh proof and at least five recent samples are
+  ordered by reliability, then median TTFT, so faster equivalent models win
+  automatically. The route file lists the candidates; traffic can reorder them,
+  never add a model outside the route.
 - Kimi K3.1 Pro now defaults to its native `reasoning_effort: max`. Explicit `low`,
   `high` and `max` request values are preserved, including through the Responses
   adapter; `none`/`minimal` map to `low`, `medium` to `high`, and `xhigh` to `max`.
@@ -22,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   overrides the API base for tests.
 
 ### Added
+- Traffic measurements on completed client requests, saved in
+  `<data_dir>/traffic.jsonl` with the requested and served model, TTFT, total
+  duration, completion tokens, outcome and status. `GET /ops/traffic` reports
+  per-model samples, reliability, TTFT p50/p95, total p50 and tokens/s; the
+  dashboard model-health panel shows p95 TTFT and tokens/s from the same store.
+  No prompts, response text, headers or keys are recorded.
+- Chat streams request the final `stream_options.include_usage` chunk when the
+  client has not chosen, so completion tokens and tokens/s are measured on real
+  streaming traffic. An explicit client value is never overwritten.
 - Claude Code and Codex plugin marketplace at the repo root
   (`.claude-plugin/marketplace.json`): `openvidia-team` for the Team plugin and the new
   `openvidia-usage` skill plugin, which teaches any coding agent the endpoint, model

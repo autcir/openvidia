@@ -17,15 +17,19 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 struct Env {
     _dir: tempfile::TempDir,
     _data: tempfile::TempDir,
+    data_path: std::path::PathBuf,
     built: Built,
     _server: MockServer,
 }
 
 async fn env(sse: &'static str) -> Env {
     let server = MockServer::start().await;
+    // Every chat stream must ask for the usage chunk, so tokens/s is measurable.
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .and(body_partial_json(json!({"stream": true})))
+        .and(body_partial_json(
+            json!({"stream": true, "stream_options": {"include_usage": true}}),
+        ))
         .respond_with(
             ResponseTemplate::new(200)
                 .insert_header("content-type", "text/event-stream")
@@ -41,10 +45,12 @@ async fn env(sse: &'static str) -> Env {
         json!({"endpoints": [format!("{}/v1", server.uri())]}).to_string(),
     )
     .unwrap();
+    let data_path = data.path().to_path_buf();
     let built = build_with(dir.path(), 1919, false, data.path().to_path_buf()).unwrap();
     Env {
         _dir: dir,
         _data: data,
+        data_path,
         built,
         _server: server,
     }
@@ -168,6 +174,32 @@ async fn chat_stream_preserves_order_and_the_terminator() {
     let lo = body.find("\"lo\"").unwrap();
     assert!(hel < lo, "{body}");
     assert!(body.trim_end().ends_with("data: [DONE]"), "{body}");
+}
+
+const USAGE_SSE: &str = concat!(
+    "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":7,\"total_tokens\":10}}\n\n",
+    "data: [DONE]\n\n"
+);
+
+// The stream must request the final usage chunk: without it the traffic store has
+// no completion_tokens and the dashboard shows no tokens/s.
+#[tokio::test]
+async fn chat_stream_requests_usage_and_records_tokens() {
+    let e = env(USAGE_SSE).await;
+    let (status, body) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": "vendor/m", "stream": true,
+               "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let text = std::fs::read_to_string(e.data_path.join("traffic.jsonl")).unwrap();
+    let last: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(last["completion_tokens"], 7, "{last}");
+    assert_eq!(last["outcome"], "complete", "{last}");
+    assert!(last["ttft_s"].as_f64().is_some(), "{last}");
 }
 
 fn events(body: &str) -> Vec<(String, Value)> {
