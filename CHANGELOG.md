@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nvidia/*` and `poolside/*` thinking off), then the global value for models
   without a policy. An alias routed elsewhere gets that model's settings, and the
   dashboard shows the resolved value for the active model.
+- Team for Antigravity: the Bench tab now merges OpenVidia's live traffic
+  (`/ops/traffic`: samples, reliability, p95 TTFT, tokens/s) over the cached
+  bench files, so it shows the models the proxy actually serves and how fast.
 - Client aliases (`openvidia`, `claude-*`, `gpt-*`, empty model) are routed by the
   request content: classification, extraction and short answers go to Nemotron
   Lightning or Super VL, ordinary code to Inkling, hard work to Step 5 with Kimi
