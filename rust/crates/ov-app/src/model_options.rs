@@ -97,12 +97,62 @@ fn glm_native_effort(effort: &str) -> Option<&'static str> {
     }
 }
 
+fn inkling_native_effort(effort: &str) -> Option<&'static str> {
+    // Inkling accepts the full range, including none and numeric values; the
+    // named levels are enough for the dashboard and the adapters.
+    match effort {
+        "none" => Some("none"),
+        "minimal" => Some("minimal"),
+        "low" => Some("low"),
+        "medium" => Some("medium"),
+        "high" => Some("high"),
+        "xhigh" => Some("xhigh"),
+        "max" => Some("max"),
+        _ => None,
+    }
+}
+
+fn minimax_native_effort(effort: &str) -> Option<&'static str> {
+    // MiniMax M3.1 documents low, medium, high, xhigh and max; it has no off
+    // level, so none and minimal settle on the cheapest documented one.
+    match effort {
+        "none" | "minimal" | "low" => Some("low"),
+        "medium" => Some("medium"),
+        "high" => Some("high"),
+        "xhigh" => Some("xhigh"),
+        "max" => Some("max"),
+        _ => None,
+    }
+}
+
+fn step_native_effort(effort: &str) -> Option<&'static str> {
+    // Step 5 Preview exposes low, medium and high; high is its maximum.
+    match effort {
+        "none" | "minimal" | "low" => Some("low"),
+        "medium" => Some("medium"),
+        "high" | "xhigh" | "max" => Some("high"),
+        _ => None,
+    }
+}
+
 /// Models that accept `reasoning_effort` directly instead of the generic
 /// chat-template payloads. Returns the level to send for a requested effort.
 fn native_effort(model: &str, effort: &str) -> Option<&'static str> {
     match model {
         "moonshotai/kimi-k3.1-pro" => kimi_native_effort(effort),
         "z-ai/glm-5.3-flash" => glm_native_effort(effort),
+        "thinkingmachines/inkling-2-small" => inkling_native_effort(effort),
+        "minimaxai/minimax-m3.1-flash" => minimax_native_effort(effort),
+        "stepfun-ai/step-5-preview" => step_native_effort(effort),
+        _ => None,
+    }
+}
+
+/// Models whose "thinking off" is a native `reasoning_effort` level instead of
+/// the chat-template toggle. The generic toggle does nothing for them.
+fn native_off_level(model: &str) -> Option<&'static str> {
+    match model {
+        "thinkingmachines/inkling-2-small" => Some("none"),
         _ => None,
     }
 }
@@ -122,6 +172,11 @@ pub fn policy(model: &str) -> (&'static str, &'static str) {
         // template. The upstream first byte is slow either way, but low keeps the
         // generated reasoning short instead of the model's max default.
         return ("auto", "low");
+    }
+    if lower == "thinkingmachines/inkling-2-small" {
+        // Inkling ignores the chat-template flags; only reasoning_effort turns its
+        // reasoning off. Off measured 3.4 s total against 15.6 s on the default.
+        return ("off", "auto");
     }
     if lower.starts_with("nvidia/") || lower.starts_with("poolside/") {
         // NVIDIA and poolside models accept the chat-template toggle; off is the
@@ -186,7 +241,7 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
     if effort != "auto"
         && let Some(configured_effort) = native_effort(&model, &effort)
     {
-        // Kimi and GLM accept reasoning_effort directly. Generic chat-template and
+        // These models accept reasoning_effort directly. Generic chat-template and
         // temperature payloads would either be stripped or rejected by NVIDIA.
         let chosen = match client_effort.as_deref() {
             Some(client) => native_effort(&model, client).unwrap_or(client),
@@ -206,6 +261,15 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
     }
 
     let (mode, _) = resolve(opts, &model, "thinking", "auto");
+    if let Some(level) = native_off_level(&model) {
+        // The chat-template toggle is inert on these models: off is the native
+        // level, and on leaves the model default alone. A client value wins.
+        if mode == "off" {
+            obj.entry("reasoning_effort")
+                .or_insert_with(|| Value::String(level.to_string()));
+        }
+        return;
+    }
     let key = match mode.as_str() {
         "off" => "thinking_off_payload",
         "on" => "thinking_on_payload",
@@ -450,6 +514,72 @@ mod tests {
             read_setting(&opts, "z-ai/glm-5.3-flash", "reasoning_effort", "auto"),
             ("low".to_string(), true)
         );
+    }
+
+    #[test]
+    fn inkling_turns_reasoning_off_with_its_native_level() {
+        assert_eq!(policy("thinkingmachines/inkling-2-small"), ("off", "auto"));
+
+        // The shipped defaults carry no global toggle: the policy alone is enough.
+        let opts = defaults();
+        let mut p = json!({"model": "thinkingmachines/inkling-2-small"});
+        apply_with(&opts, &mut p);
+        assert_eq!(p["reasoning_effort"], json!("none"));
+        assert!(p.get("chat_template_kwargs").is_none());
+
+        // A global "off" asks for the same thing and still sends no inert toggle.
+        let mut off = defaults();
+        off["thinking"] = json!("off");
+        let mut q = json!({"model": "thinkingmachines/inkling-2-small"});
+        apply_with(&off, &mut q);
+        assert_eq!(q["reasoning_effort"], json!("none"));
+        assert!(q.get("chat_template_kwargs").is_none());
+
+        // A client value always wins.
+        let mut r = json!({"model": "thinkingmachines/inkling-2-small",
+            "reasoning_effort": "high"});
+        apply_with(&opts, &mut r);
+        assert_eq!(r["reasoning_effort"], json!("high"));
+        assert!(r.get("chat_template_kwargs").is_none());
+
+        // Thinking on restores the model default: no effort and no toggle.
+        let mut on = defaults();
+        on["per_model"]["thinkingmachines/inkling-2-small"] = json!({"thinking": "on"});
+        let mut s = json!({"model": "thinkingmachines/inkling-2-small"});
+        apply_with(&on, &mut s);
+        assert!(s.get("reasoning_effort").is_none());
+        assert!(s.get("chat_template_kwargs").is_none());
+
+        // A per-model effort raises it through the native levels.
+        let mut raised = defaults();
+        raised["per_model"]["thinkingmachines/inkling-2-small"] =
+            json!({"reasoning_effort": "medium"});
+        let mut t = json!({"model": "thinkingmachines/inkling-2-small"});
+        apply_with(&raised, &mut t);
+        assert_eq!(t["reasoning_effort"], json!("medium"));
+    }
+
+    #[test]
+    fn workhorse_models_get_native_effort_only_when_configured() {
+        // MiniMax and Step are already fast on their defaults: nothing is sent.
+        let opts = defaults();
+        for model in ["minimaxai/minimax-m3.1-flash", "stepfun-ai/step-5-preview"] {
+            let mut p = json!({"model": model});
+            apply_with(&opts, &mut p);
+            assert_eq!(p, json!({"model": model}));
+        }
+
+        // An effort entry reaches each model in the levels it documents.
+        let mut opts = defaults();
+        opts["per_model"]["stepfun-ai/step-5-preview"] = json!({"reasoning_effort": "max"});
+        let mut p = json!({"model": "stepfun-ai/step-5-preview"});
+        apply_with(&opts, &mut p);
+        assert_eq!(p["reasoning_effort"], json!("high"));
+
+        opts["per_model"]["minimaxai/minimax-m3.1-flash"] = json!({"reasoning_effort": "none"});
+        let mut q = json!({"model": "minimaxai/minimax-m3.1-flash"});
+        apply_with(&opts, &mut q);
+        assert_eq!(q["reasoning_effort"], json!("low"));
     }
 
     // config.py:256-257 — "auto" sends nothing for a model without a policy.

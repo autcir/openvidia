@@ -101,7 +101,7 @@ The two controls are resolved for the model actually served:
 
 1. an explicit `per_model` entry;
 2. the shipped policy: Kimi K3.1 native `max`, GLM-5.3 Flash native `low`,
-   `nvidia/*` and `poolside/*` thinking off;
+   Inkling native `none`, `nvidia/*` and `poolside/*` thinking off;
 3. the global value, which applies only to models without a policy.
 
 GLM-5.3 no longer reads `enable_thinking`; its template only has

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Inkling 2 Small now turns reasoning off through its native
+  `reasoning_effort: none`; the chat-template toggle does nothing on this model.
+  Median total time on a two-sentence question fell from 15.6 s to 3.4 s and the
+  generated tokens from 273 to 90, with a complete answer. MiniMax M3.1 and Step
+  5 Preview already answered in about 2 s at the median and are unchanged by
+  default; an explicit effort now reaches them in the levels they document.
 - GLM-5.3 Flash now sends its native `reasoning_effort: low` by default. Its
   template ignores `enable_thinking` and otherwise falls back to maximum
   reasoning, which inflated long answers; the first byte remains bound by

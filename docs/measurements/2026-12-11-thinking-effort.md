@@ -94,3 +94,51 @@ Policy: `z-ai/glm-5.3-flash` sends native `reasoning_effort: low` unless the
 client sets its own value. The profile keeps stripping `enable_thinking`, which
 the model ignores. The first byte stays slow on NVIDIA's shared endpoint; no
 proxy setting can remove that queue.
+
+## Inkling, MiniMax and Step: only one had a thinking bill
+
+Real traffic from the store, before any change on these models:
+
+| Model | n | TTFT p50 / p95 | total p50 / p95 | tokens p50 |
+|---|---|---|---|---|
+| thinkingmachines/inkling-2-small | 185 | 1.05 s / 5.52 s | 11.36 s / 53.08 s | 176 |
+| minimaxai/minimax-m3.1-flash | 69 | 0.69 s / 2.33 s | 1.65 s / 4.53 s | 11 |
+| stepfun-ai/step-5-preview | 70 | 0.40 s / 2.29 s | 1.96 s / 5.48 s | 50 |
+| nvidia/nemotron-3.5-lightning-30b-a3b | 55 | 0.36 s / 0.45 s | 0.53 s / 0.80 s | 10 |
+
+Inkling's first byte was fine; the answer body took eleven seconds at the
+median. The other two were already near their floor.
+
+A probe through the proxy, three requests per variant, medians:
+
+| Model | Variant | TTFT | total | completion tokens |
+|---|---|---|---|---|
+| Inkling | default | 0.54 s | 15.57 s | 273 |
+| Inkling | `reasoning_effort: none` | 0.43 s | 3.40 s | 90 |
+| Inkling | `reasoning_effort: low` | 0.55 s | 23.10 s | 164 |
+| Inkling | `reasoning_effort: medium` | 0.41 s | 7.51 s | 207 |
+| MiniMax M3.1 | default | 0.53 s | 3.77 s | 160 (cap) |
+| MiniMax M3.1 | `thinking_mode: disabled` | 0.55 s | 5.39 s | 160 (cap) |
+| MiniMax M3.1 | `reasoning_effort: low` | 0.53 s | 4.08 s | 160 (cap) |
+| MiniMax M3.1 | `reasoning_effort: high` | 0.72 s | 3.86 s | 160 (cap) |
+| Step 5 | default | 0.33 s | 4.67 s | 160 (cap) |
+| Step 5 | `reasoning_effort: low` | 0.32 s | 5.48 s | 160 (cap) |
+| Step 5 | `reasoning_effort: high` | 0.33 s | 3.14 s | 160 (cap) |
+
+The NVIDIA page for Inkling-2-Small states that the `chat_template_kwargs` flags
+`enable_thinking` and `thinking` have no effect on the model and that
+`reasoning_effort: none` turns reasoning off. That matches the probe: only the
+native level moved the numbers. A control request for a small Python function
+with `none` still returned a complete, working answer (207 tokens, 6.7 s,
+`def` and `return` present).
+
+MiniMax M3.1 documents low, medium, high, xhigh and max (no off level); Step 5
+Preview documents low, medium and high. Neither moved with effort on the default
+request, so their shipped policy stays `auto`: the proxy sends nothing and the
+model uses its default. When a per-model or global effort is configured, the
+proxy maps it to the documented levels (`none` becomes `low`; Step's `max`
+becomes `high`) instead of forwarding a level the model may reject.
+
+Policy for Inkling is thinking off; the request carries `reasoning_effort: none`
+and never the inert chat-template toggle. A client value still wins, and a
+per-model effort raises it through the native levels.
