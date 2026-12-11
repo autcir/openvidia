@@ -501,6 +501,25 @@ async fn catch_all(
         if path.ends_with("chat/completions") && crate::compact::compact_payload(&st, p).await {
             raw_body = None;
         }
+        // Streaming clients rarely ask for the final usage chunk, but without it
+        // completion_tokens and tokens/s stay empty on the traffic that matters.
+        // Add it only when the client has not chosen, never overwrite an explicit value.
+        if path.ends_with("chat/completions")
+            && p.get("stream").and_then(Value::as_bool) == Some(true)
+            && match p.get("stream_options") {
+                None => true,
+                Some(Value::Object(o)) => !o.contains_key("include_usage"),
+                Some(_) => false,
+            }
+        {
+            match p.get_mut("stream_options").and_then(Value::as_object_mut) {
+                Some(o) => {
+                    o.insert("include_usage".into(), json!(true));
+                }
+                None => p["stream_options"] = json!({"include_usage": true}),
+            }
+            raw_body = None;
+        }
     }
 
     let is_embeddings = path.ends_with("embeddings")

@@ -23,7 +23,7 @@ pub fn defaults() -> Value {
         "model_classes": {},
         "per_model": {
             "moonshotai/kimi-k3.1-pro": {
-                "fallback_to": ["z-ai/glm-5.3-flash"],
+                "fallback_to": ["stepfun-ai/step-5-preview"],
                 "reasoning_effort": "max"
             },
             "nvidia/nemotron-3-ultra-550b-a55b": {

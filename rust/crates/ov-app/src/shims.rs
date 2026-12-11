@@ -556,6 +556,9 @@ pub async fn responses_handler(
     let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
     if want_stream {
         payload["stream"] = json!(true);
+        if payload.get("stream_options").is_none() {
+            payload["stream_options"] = json!({"include_usage": true});
+        }
         let (tx, rx) = mpsc::channel::<Bytes>(32);
         let st2 = st.clone();
         let served_model = model.clone();

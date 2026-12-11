@@ -91,7 +91,9 @@ and tokens per second. The in-memory window holds the last 256 samples per
 model; the API does not re-read the file.
 
 TTFT is measured from the proxy receiving the request to the first non-comment
-SSE frame. For non-streaming responses it is not recorded.
+SSE frame. For non-streaming responses it is not recorded. Chat streams ask the
+upstream for the final `stream_options.include_usage` chunk when the client has
+not chosen, so completion tokens and tokens/s cover streaming traffic too.
 
 ## Limits
 
