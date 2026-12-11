@@ -451,6 +451,15 @@ async fn catch_all(
     let mut payload: Option<Value> = serde_json::from_slice(&raw).ok().filter(Value::is_object);
     let mut raw_body = (!raw.is_empty()).then(|| raw.clone());
 
+    // What the client asked for, before routing replaces it with the chosen model.
+    // `/ops/traffic` keeps the alias next to the model that actually served the request.
+    let requested_model = payload
+        .as_ref()
+        .and_then(|p| p.get("model"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+
     if let Some(p) = payload.as_mut() {
         match crate::route::choose(&st, &parts.headers, Some(p)) {
             Ok(Some(chosen)) => {
@@ -521,7 +530,7 @@ async fn catch_all(
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
         == Some("1");
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &model_name);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
     let res = crate::forward::forward(
         &st,
         Request {

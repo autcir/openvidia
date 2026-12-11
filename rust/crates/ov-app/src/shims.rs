@@ -352,6 +352,12 @@ pub async fn messages_handler(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return anthropic_error(400, "invalid_request_error", "invalid JSON");
     };
+    // The client's model (alias or explicit), before routing picks the served one.
+    let requested_model = parsed
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     let model = match choose_model(&st, &headers, &parsed) {
         Ok(model) => model,
         Err(f) => {
@@ -389,7 +395,7 @@ pub async fn messages_handler(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let strict = is_strict(&headers);
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
     if want_stream {
         payload["stream"] = json!(true);
         if payload.get("stream_options").is_none() {
@@ -518,6 +524,12 @@ pub async fn responses_handler(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
+    // The client's model (alias or explicit), before routing picks the served one.
+    let requested_model = parsed
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     let model = match choose_model(&st, &headers, &parsed) {
         Ok(model) => model,
         Err(f) => {
@@ -541,7 +553,7 @@ pub async fn responses_handler(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
     if want_stream {
         payload["stream"] = json!(true);
         let (tx, rx) = mpsc::channel::<Bytes>(32);

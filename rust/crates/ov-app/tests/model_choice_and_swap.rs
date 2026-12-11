@@ -251,8 +251,13 @@ async fn aliases_are_routed_from_the_request_content_on_every_protocol() {
     for (uri, body, expected) in cases {
         let e = env_with_routing(automatic_routes()).await;
         mount_model(&e.server, expected, chat_ok(expected)).await;
+        let requested = body["model"].clone();
         let (status, _, out) = post(&e.built.router, uri, body).await;
         assert_eq!(status, 200, "{uri}: {out}");
+        let text = std::fs::read_to_string(e.data_path.join("traffic.jsonl")).unwrap();
+        let last: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+        assert_eq!(last["requested_model"], requested, "{uri}");
+        assert_eq!(last["served_model"], json!(expected), "{uri}");
     }
 }
 

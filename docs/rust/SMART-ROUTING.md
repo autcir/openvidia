@@ -69,8 +69,10 @@ break ties between models the route already considers equivalent.
 Every completed client request appends one JSON line to
 `<data_dir>/traffic.jsonl` (rotated at 1 MB, one previous file kept). A line
 contains the requested and served model, provider, TTFT, total duration,
-`completion_tokens`, outcome and HTTP status. It never contains prompts,
-response text, headers, keys or the control token.
+`completion_tokens`, outcome and HTTP status. `requested_model` is what the
+client sent (an alias such as `openvidia` or `claude-sonnet-4-5`, or an explicit
+id); `served_model` is the model that actually answered. It never contains
+prompts, response text, headers, keys or the control token.
 
 Outcomes:
 
