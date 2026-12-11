@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- GLM-5.3 Flash now sends its native `reasoning_effort: low` by default. Its
+  template ignores `enable_thinking` and otherwise falls back to maximum
+  reasoning, which inflated long answers; the first byte remains bound by
+  NVIDIA's upstream queue. A client value still wins.
 - Thinking and reasoning effort now follow the model the proxy actually serves: an
   explicit per-model entry wins, then the shipped policy (Kimi native `max`,
   `nvidia/*` and `poolside/*` thinking off), then the global value for models

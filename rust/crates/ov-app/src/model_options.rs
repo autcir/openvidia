@@ -86,6 +86,27 @@ fn kimi_native_effort(effort: &str) -> Option<&'static str> {
     }
 }
 
+fn glm_native_effort(effort: &str) -> Option<&'static str> {
+    // GLM-5.3's template has low and high branches; any other value falls back
+    // to its maximum. Unknown client values are left untouched.
+    match effort {
+        "none" | "minimal" | "low" => Some("low"),
+        "medium" | "high" => Some("high"),
+        "xhigh" | "max" => Some("max"),
+        _ => None,
+    }
+}
+
+/// Models that accept `reasoning_effort` directly instead of the generic
+/// chat-template payloads. Returns the level to send for a requested effort.
+fn native_effort(model: &str, effort: &str) -> Option<&'static str> {
+    match model {
+        "moonshotai/kimi-k3.1-pro" => kimi_native_effort(effort),
+        "z-ai/glm-5.3-flash" => glm_native_effort(effort),
+        _ => None,
+    }
+}
+
 /// Shipped per-model defaults for `thinking` and `reasoning_effort`. They follow the
 /// model the proxy actually serves, so an alias routed elsewhere gets that model's
 /// setting instead of one global switch for every model. A per-model entry wins;
@@ -95,6 +116,12 @@ pub fn policy(model: &str) -> (&'static str, &'static str) {
     if lower == "moonshotai/kimi-k3.1-pro" {
         // Kimi exposes native reasoning levels and nothing else: its default is max.
         return ("auto", "max");
+    }
+    if lower == "z-ai/glm-5.3-flash" {
+        // GLM-5.3 reads reasoning_effort only; enable_thinking is ignored by its
+        // template. The upstream first byte is slow either way, but low keeps the
+        // generated reasoning short instead of the model's max default.
+        return ("auto", "low");
     }
     if lower.starts_with("nvidia/") || lower.starts_with("poolside/") {
         // NVIDIA and poolside models accept the chat-template toggle; off is the
@@ -152,23 +179,22 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
     }
 
     let (effort, _) = resolve(opts, &model, "reasoning_effort", "auto");
+    let client_effort = obj
+        .get("reasoning_effort")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     if effort != "auto"
-        && model == "moonshotai/kimi-k3.1-pro"
-        && let Some(configured_effort) = kimi_native_effort(&effort)
+        && let Some(configured_effort) = native_effort(&model, &effort)
     {
-        // Kimi K3.1 accepts reasoning_effort directly. Generic chat-template and
+        // Kimi and GLM accept reasoning_effort directly. Generic chat-template and
         // temperature payloads would either be stripped or rejected by NVIDIA.
-        let client_effort = obj
-            .get("reasoning_effort")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let native_effort = match client_effort.as_deref() {
-            Some(client) => kimi_native_effort(client).unwrap_or(client),
+        let chosen = match client_effort.as_deref() {
+            Some(client) => native_effort(&model, client).unwrap_or(client),
             None => configured_effort,
         };
         obj.insert(
             "reasoning_effort".to_string(),
-            Value::String(native_effort.to_string()),
+            Value::String(chosen.to_string()),
         );
         return;
     }
@@ -400,6 +426,29 @@ mod tests {
                 "auto"
             ),
             ("off".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn glm_policy_sends_low_effort_without_the_thinking_toggle() {
+        assert_eq!(policy("z-ai/glm-5.3-flash"), ("auto", "low"));
+
+        let opts = defaults();
+        let mut p = json!({"model": "z-ai/glm-5.3-flash"});
+        apply_with(&opts, &mut p);
+        assert_eq!(p["reasoning_effort"], json!("low"));
+        assert!(p.get("chat_template_kwargs").is_none());
+
+        // A client value always wins, even when it is not the policy value.
+        let mut q = json!({"model": "z-ai/glm-5.3-flash", "reasoning_effort": "high"});
+        apply_with(&opts, &mut q);
+        assert_eq!(q["reasoning_effort"], json!("high"));
+        assert!(q.get("chat_template_kwargs").is_none());
+
+        // The dashboard shows the resolved value for the active model.
+        assert_eq!(
+            read_setting(&opts, "z-ai/glm-5.3-flash", "reasoning_effort", "auto"),
+            ("low".to_string(), true)
         );
     }
 

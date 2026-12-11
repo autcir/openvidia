@@ -62,3 +62,35 @@ to 0.26 s on Lightning. Inkling did not improve (0.75 s to 1.27 s across six
 samples, one 35 s reasoning response); its chat-template toggle is stripped by
 its profile, so the remaining lever there is the request content, not this
 setting.
+
+## GLM 5.3 Flash: what is upstream and what is not
+
+Traffic on 49 requests had a median TTFT around 37 s, with 33 completed
+responses and one 90 s 504. The first suspect was the thinking payload. Six
+variants through the proxy, same short prompt, `max_tokens: 64`, streaming:
+
+| Variant | TTFT | total | completion tokens |
+|---|---|---|---|
+| no payload | 38.12 s | 38.65 s | 60 |
+| `enable_thinking: false` | 50.26 s | 50.44 s | 15 |
+| `reasoning_effort: none` | 44.03 s | 44.48 s | 45 |
+| `reasoning_effort: low` | 40.64 s | 40.70 s | 4 |
+| `reasoning_effort: high` | 40.79 s | 40.82 s | 3 |
+| `temperature: 0.2`, `top_p: 0.7` | 34.41 s | 35.49 s | 46 |
+
+Every variant paid 34 to 50 seconds before the first frame. A direct call to
+`integrate.api.nvidia.com` with the same key and prompt took 38.45 s to the first
+frame, and the proxy 51.30 s on the next request. The delay is upstream queue and
+prefill, not the proxy or the thinking level.
+
+Two facts constrain the fix. GLM-5.3's template no longer reads `enable_thinking`
+(the toggle is stripped for `z-ai/*` already), and its only real knob is
+`reasoning_effort` with `low` and `high` branches. Sending `low` cut the generated
+tokens from 60 to 4 on the same question without moving the first byte. That is
+still worth doing: long answers spend the saved reasoning after the first frame,
+and the default was the model's maximum.
+
+Policy: `z-ai/glm-5.3-flash` sends native `reasoning_effort: low` unless the
+client sets its own value. The profile keeps stripping `enable_thinking`, which
+the model ignores. The first byte stays slow on NVIDIA's shared endpoint; no
+proxy setting can remove that queue.

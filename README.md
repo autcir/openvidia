@@ -192,6 +192,7 @@ shipped model policy, then the global value for models without a policy:
 | Model | Default |
 |-------|---------|
 | `moonshotai/kimi-k3.1-pro` | native `reasoning_effort: max` |
+| `z-ai/glm-5.3-flash` | native `reasoning_effort: low` |
 | `nvidia/*`, `poolside/*` | thinking off (fast first token) |
 | everything else | the model default |
 
