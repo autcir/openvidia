@@ -274,8 +274,8 @@ async function setThinking(mode) {
 }
 
 /* ── Reasoning effort ──────────────────────────
-   Finer granularity than thinking on/off:
-   low (fast), medium (balanced), high (deep). */
+   Finer granularity than thinking on/off.
+   Kimi K3.1 uses native low/high/max; medium maps to high. */
 let reasoningEffort = 'auto'
 
 document.querySelectorAll('.effort-btn').forEach(b => {

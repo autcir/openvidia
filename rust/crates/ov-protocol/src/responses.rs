@@ -232,18 +232,24 @@ pub fn build_chat_payload(body: &Value, model: &str, vision: bool, ids: IdGen<'_
         .and_then(Value::as_str)
         .filter(|e| !e.is_empty())
         .or_else(|| body.get("reasoning_effort").and_then(Value::as_str));
-    match effort {
-        Some("low") => fill_missing(
-            &mut p,
-            "chat_template_kwargs",
-            json!({"enable_thinking": false}),
-        ),
-        Some("medium" | "high") => fill_missing(
-            &mut p,
-            "chat_template_kwargs",
-            json!({"enable_thinking": true}),
-        ),
-        _ => {}
+    if model == "moonshotai/kimi-k3.1-pro" {
+        if let Some(effort) = effort {
+            p.insert("reasoning_effort".into(), json!(effort));
+        }
+    } else {
+        match effort {
+            Some("low") => fill_missing(
+                &mut p,
+                "chat_template_kwargs",
+                json!({"enable_thinking": false}),
+            ),
+            Some("medium" | "high") => fill_missing(
+                &mut p,
+                "chat_template_kwargs",
+                json!({"enable_thinking": true}),
+            ),
+            _ => {}
+        }
     }
     Value::Object(p)
 }
@@ -630,6 +636,15 @@ mod tests {
         let body = json!({"input": "x", "reasoning": {"effort": "high"}});
         let p = build_chat_payload(&body, "m", false, &mut g);
         assert_eq!(p["chat_template_kwargs"]["enable_thinking"], true);
+    }
+
+    #[test]
+    fn kimi_responses_effort_stays_native() {
+        let mut g = ids();
+        let body = json!({"input": "x", "reasoning": {"effort": "medium"}});
+        let p = build_chat_payload(&body, "moonshotai/kimi-k3.1-pro", false, &mut g);
+        assert_eq!(p["reasoning_effort"], json!("medium"));
+        assert!(p.get("chat_template_kwargs").is_none());
     }
 
     #[test]

@@ -402,6 +402,23 @@ async fn thinking_effort_and_fallback_follow_the_active_model() {
     let (_, e1) = get(&e, "/api/reasoning-effort").json().await;
     assert_eq!(e1["effort"], json!("low"));
     assert_eq!(e1["inherited"], json!(false));
+
+    let (_, max) = post(&e, "/api/reasoning-effort", r#"{"effort":"max"}"#)
+        .json()
+        .await;
+    assert_eq!(max["ok"], json!(true));
+    let (_, e2) = get(&e, "/api/reasoning-effort").json().await;
+    assert_eq!(e2["effort"], json!("max"));
+
+    let (_, kimi_default) = post(
+        &e,
+        "/api/reasoning-effort",
+        r#"{"model":"moonshotai/kimi-k3.1-pro","effort":"auto"}"#,
+    )
+    .json()
+    .await;
+    assert_eq!(kimi_default["ok"], json!(true));
+    assert_eq!(kimi_default["effort"], json!("max"));
 }
 
 #[tokio::test]
