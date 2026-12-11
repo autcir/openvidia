@@ -100,11 +100,13 @@ not chosen, so completion tokens and tokens/s cover streaming traffic too.
 The two controls are resolved for the model actually served:
 
 1. an explicit `per_model` entry;
-2. the shipped policy: Kimi K3.1 native `max`, `nvidia/*` and `poolside/*` thinking
-   off;
+2. the shipped policy: Kimi K3.1 native `max`, GLM-5.3 Flash native `low`,
+   `nvidia/*` and `poolside/*` thinking off;
 3. the global value, which applies only to models without a policy.
 
-A client value in the request always wins. The dashboard shows the resolved value
+GLM-5.3 no longer reads `enable_thinking`; its template only has
+`reasoning_effort` levels, so the proxy sends the level and never the toggle. A
+client value in the request always wins. The dashboard shows the resolved value
 for the active model, so an alias routed to Nemotron shows `off` without writing
 it into the file. The probe behind the policy is in
 [`../measurements/2026-12-11-thinking-effort.md`](../measurements/2026-12-11-thinking-effort.md).
