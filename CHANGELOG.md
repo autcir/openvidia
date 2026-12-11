@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Kimi K3.1 Pro now defaults to its native `reasoning_effort: max`. Explicit `low`,
+  `high` and `max` request values are preserved, including through the Responses
+  adapter; `none`/`minimal` map to `low`, `medium` to `high`, and `xhigh` to `max`.
+  The dashboard offers `max`, with `auto` restoring the model default. On other
+  models `max` currently uses the same generic thinking payload as `high`.
 - Claude in the Antigravity adapter now uses Anthropic's native `POST /v1/messages`
   instead of the OpenAI-compatibility endpoint, which has no prompt caching. Requests
   carry `cache_control` on the last system block, the last tool and the last block of

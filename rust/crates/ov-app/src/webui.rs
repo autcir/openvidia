@@ -314,7 +314,9 @@ fn setting_set(
         &model
     };
     st.log(&format!("◆ {key}={value} for {scope}"));
-    json_response(200, json!({"ok": true, "model": model, field: value}))
+    let opts = crate::model_options::load(&st.config_dir);
+    let (effective, _) = crate::model_options::read_setting(&opts, &model, key, default);
+    json_response(200, json!({"ok": true, "model": model, field: effective}))
 }
 
 async fn thinking_get(State(st): State<Arc<AppState>>) -> Response {
@@ -345,9 +347,9 @@ async fn effort_set(State(st): State<Arc<AppState>>, body: Bytes) -> Response {
         "reasoning_effort",
         "effort",
         "auto",
-        &["auto", "low", "medium", "high"],
+        &["auto", "low", "medium", "high", "max"],
         "auto",
-        "effort must be auto, low, medium or high",
+        "effort must be auto, low, medium, high or max",
     )
 }
 

@@ -63,7 +63,7 @@ const reply = (data, status = 200) => ({ ok: status < 400, status, json: async (
 for (const [action, route, variable, before, after, response] of [
   ["setModel('vendor/new')", '/api/model', 'activeModel', 'vendor/old', 'vendor/new', {ok:true, model:'vendor/new'}],
   ["setThinking('off')", '/api/thinking', 'thinkingMode', 'auto', 'off', {ok:true, mode:'off'}],
-  ["setEffort('high')", '/api/reasoning-effort', 'reasoningEffort', 'auto', 'high', {ok:true, effort:'high'}]
+  ["setEffort('max')", '/api/reasoning-effort', 'reasoningEffort', 'auto', 'max', {ok:true, effort:'max'}]
 ]) {
   test(`${route}: authenticate and apply confirmed state`, async () => {
     const calls = []

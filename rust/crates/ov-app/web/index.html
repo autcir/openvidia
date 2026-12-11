@@ -60,13 +60,15 @@
               <button class="btn btn-xs think-btn" data-think="off" title="Force reasoning off — much faster first token">off</button>
             </span>
             <!-- Reasoning effort: finer granularity than on/off.
-                 low = fast/zero thinking, medium = balanced, high = deep/focused -->
+                 Kimi K3.1 uses native low/high/max; medium maps to high.
+                 On other models max currently uses the same payload as high. -->
             <span class="status-meta effort-row">
               Effort
-              <button class="btn btn-xs effort-btn" data-effort="auto" title="Defer to thinking toggle">auto</button>
-              <button class="btn btn-xs effort-btn" data-effort="low" title="Fast — no reasoning, temp 0.7">low</button>
-              <button class="btn btn-xs effort-btn" data-effort="medium" title="Balanced — thinking on, temp 0.5">med</button>
-              <button class="btn btn-xs effort-btn" data-effort="high" title="Deep — thinking on, temp 0.2">high</button>
+              <button class="btn btn-xs effort-btn" data-effort="auto" title="Use the model default (max on Kimi K3.1)">auto</button>
+              <button class="btn btn-xs effort-btn" data-effort="low" title="Fast; native low on Kimi K3.1">low</button>
+              <button class="btn btn-xs effort-btn" data-effort="medium" title="Balanced; maps to high on Kimi K3.1">med</button>
+              <button class="btn btn-xs effort-btn" data-effort="high" title="Deep; native high on Kimi K3.1">high</button>
+              <button class="btn btn-xs effort-btn" data-effort="max" title="Maximum; native max on Kimi K3.1">max</button>
             </span>
             <span class="status-meta fallback-row">
               Fallback

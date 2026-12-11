@@ -16,12 +16,16 @@ pub fn defaults() -> Value {
         "effort_payloads": {
             "low": {"chat_template_kwargs": {"enable_thinking": false}, "temperature": 0.7},
             "medium": {"chat_template_kwargs": {"enable_thinking": true}, "temperature": 0.5},
-            "high": {"chat_template_kwargs": {"enable_thinking": true}, "temperature": 0.2}
+            "high": {"chat_template_kwargs": {"enable_thinking": true}, "temperature": 0.2},
+            "max": {"chat_template_kwargs": {"enable_thinking": true}, "temperature": 0.2}
         },
         "fallback": "off",
         "model_classes": {},
         "per_model": {
-            "moonshotai/kimi-k3.1-pro": {"fallback_to": ["z-ai/glm-5.3-flash"]},
+            "moonshotai/kimi-k3.1-pro": {
+                "fallback_to": ["z-ai/glm-5.3-flash"],
+                "reasoning_effort": "max"
+            },
             "nvidia/nemotron-3-ultra-550b-a55b": {
                 "thinking": "off",
                 "extra_payload": {
@@ -71,6 +75,17 @@ fn truthy_str(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
+fn kimi_native_effort(effort: &str) -> Option<&'static str> {
+    // Kimi K3.1 exposes only low, high and max. OpenCode and Responses clients
+    // also use none, minimal and xhigh, so normalize those at the model boundary.
+    match effort {
+        "none" | "minimal" | "low" => Some("low"),
+        "medium" | "high" => Some("high"),
+        "xhigh" | "max" => Some("max"),
+        _ => None,
+    }
+}
+
 /// `apply_model_options` (`config.py:226-264`) with the options already loaded.
 /// Never overwrites something the client set. Priority: `per_model.extra_payload`,
 /// then the reasoning effort, then the binary thinking toggle.
@@ -96,6 +111,26 @@ pub fn apply_with(opts: &Value, payload: &mut Value) {
     let effort = truthy_str(per.get("reasoning_effort"))
         .or_else(|| truthy_str(opts.get("reasoning_effort")))
         .unwrap_or("auto");
+    if effort != "auto"
+        && model == "moonshotai/kimi-k3.1-pro"
+        && let Some(configured_effort) = kimi_native_effort(effort)
+    {
+        // Kimi K3.1 accepts reasoning_effort directly. Generic chat-template and
+        // temperature payloads would either be stripped or rejected by NVIDIA.
+        let client_effort = obj
+            .get("reasoning_effort")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let native_effort = match client_effort.as_deref() {
+            Some(client) => kimi_native_effort(client).unwrap_or(client),
+            None => configured_effort,
+        };
+        obj.insert(
+            "reasoning_effort".to_string(),
+            Value::String(native_effort.to_string()),
+        );
+        return;
+    }
     if effort != "auto"
         && let Some(Value::Object(extra)) = opts.get("effort_payloads").and_then(|e| e.get(effort))
     {
@@ -216,11 +251,61 @@ mod tests {
     // config.py:246-252 — an effort other than "auto" wins over the thinking toggle.
     #[test]
     fn effort_beats_the_binary_toggle() {
-        let d = tmp_with(Some(r#"{"thinking": "off", "reasoning_effort": "high"}"#));
-        let mut p = json!({"model": "m/x"});
+        for effort in ["high", "max"] {
+            let d = tmp_with(Some(&format!(
+                r#"{{"thinking": "off", "reasoning_effort": "{effort}"}}"#
+            )));
+            let mut p = json!({"model": "m/x"});
+            apply(d.path(), &mut p);
+            assert_eq!(p["chat_template_kwargs"]["enable_thinking"], json!(true));
+            assert_eq!(p["temperature"], json!(0.2));
+        }
+    }
+
+    #[test]
+    fn kimi_uses_native_effort_and_defaults_to_max() {
+        let d = tmp_with(Some(r#"{"thinking": "off"}"#));
+        let mut p = json!({"model": "moonshotai/kimi-k3.1-pro"});
         apply(d.path(), &mut p);
-        assert_eq!(p["chat_template_kwargs"]["enable_thinking"], json!(true));
-        assert_eq!(p["temperature"], json!(0.2));
+        assert_eq!(p["reasoning_effort"], json!("max"));
+        assert!(p.get("chat_template_kwargs").is_none());
+        assert!(p.get("temperature").is_none());
+
+        for (client, native) in [
+            ("none", "low"),
+            ("minimal", "low"),
+            ("low", "low"),
+            ("medium", "high"),
+            ("high", "high"),
+            ("xhigh", "max"),
+            ("max", "max"),
+        ] {
+            let mut explicit = json!({
+                "model": "moonshotai/kimi-k3.1-pro",
+                "reasoning_effort": client
+            });
+            apply(d.path(), &mut explicit);
+            assert_eq!(explicit["reasoning_effort"], json!(native));
+        }
+
+        for (selected, native) in [
+            ("low", "low"),
+            ("medium", "high"),
+            ("high", "high"),
+            ("max", "max"),
+        ] {
+            write_setting(
+                d.path(),
+                "moonshotai/kimi-k3.1-pro",
+                "reasoning_effort",
+                selected,
+                "auto",
+            )
+            .unwrap();
+            let mut p = json!({"model": "moonshotai/kimi-k3.1-pro"});
+            apply(d.path(), &mut p);
+            assert_eq!(p["reasoning_effort"], json!(native));
+        }
     }
 
     // config.py:256-257 — "auto" sends nothing.
