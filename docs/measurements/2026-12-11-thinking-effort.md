@@ -34,3 +34,31 @@ first, with Kimi second.
 Consequence: thinking and effort are resolved per served model (per-model entry,
 then the shipped policy, then the global value for models without a policy).
 The global toggle is no longer copied onto every model.
+
+## A/B on the live service
+
+The saved global off payload also carried `reasoning_effort: none`. None is not a
+standard effort level, and the probe above showed it is not uniformly faster. To
+separate the effect from load noise, the same prompt was sent through the running
+service five times with `reasoning_effort: none` and five times without, one
+model at a time, streaming, `max_tokens: 64`:
+
+| Model | none: TTFT / total / tokens | plain: TTFT / total / tokens |
+|---|---|---|
+| stepfun-ai/step-5-preview | 0.42 s / 1.86 s / 64 | 0.34 s / 1.63 s / 64 |
+| minimaxai/minimax-m3.1-flash | 0.73 s / 2.69 s / 64 | 0.57 s / 1.92 s / 64 |
+| nvidia/nemotron-3.5-lightning-30b-a3b | 0.43 s / 0.74 s / 41 | 0.27 s / 0.80 s / 48 |
+
+All medians over the five requests. Plain is faster to the first byte on all
+three, and it produced more content on Lightning in the same time. The
+`reasoning_effort: none` entry was therefore removed from the saved
+`thinking_off_payload`; the shipped default already had only the chat-template
+toggle.
+
+The first fifteen requests after the new binary showed the same direction on the
+same prompt (`Spiega in due frasi perché il cielo è azzurro.`): TTFT p50 went
+from 1.97 s to 0.67 s on MiniMax, from 2.21 s to 0.32 s on Step and from 0.51 s
+to 0.26 s on Lightning. Inkling did not improve (0.75 s to 1.27 s across six
+samples, one 35 s reasoning response); its chat-template toggle is stripped by
+its profile, so the remaining lever there is the request content, not this
+setting.
