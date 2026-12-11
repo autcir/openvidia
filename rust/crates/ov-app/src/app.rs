@@ -168,7 +168,9 @@ mod tests {
     fn built(keys: &str) -> (tempfile::TempDir, Built, String) {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("keys.json"), keys).unwrap();
-        let b = build(d.path(), 1919, false).unwrap();
+        // Keep traffic.jsonl and the failover log inside the test directory: `build`
+        // would write them to the user's real data directory.
+        let b = build_with(d.path(), 1919, false, d.path().join("data")).unwrap();
         let token = config::control_token(d.path()).unwrap();
         (d, b, token)
     }

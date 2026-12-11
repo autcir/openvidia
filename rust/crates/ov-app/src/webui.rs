@@ -450,7 +450,9 @@ mod tests {
     #[test]
     fn upstream_payload_reports_breaker_state_honestly() {
         let dir = tempfile::tempdir().unwrap();
-        let st = crate::app::build(dir.path(), 1919, false).unwrap().state;
+        let st = crate::app::build_with(dir.path(), 1919, false, dir.path().join("data"))
+            .unwrap()
+            .state;
         assert_eq!(upstream_payload(&st)["status"], json!("ok"));
         st.breaker
             .mark_failure("https://integrate.api.nvidia.com/v1/chat/completions");
