@@ -18,6 +18,8 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const DEAD: &str = "deepseek-ai/deepseek-v4-flash";
 const ALIVE: &str = "thinkingmachines/inkling-2-small";
+const LIGHTNING: &str = "nvidia/nemotron-3.5-lightning-30b-a3b";
+const KIMI: &str = "moonshotai/kimi-k3.1-pro";
 
 struct Env {
     _dir: tempfile::TempDir,
@@ -28,6 +30,19 @@ struct Env {
 }
 
 async fn env(active: &str, options: Option<Value>, presets: Value) -> Env {
+    env_full(active, options, presets, None).await
+}
+
+async fn env_with_routing(routing: Value) -> Env {
+    env_full(ALIVE, None, json!([]), Some(routing)).await
+}
+
+async fn env_full(
+    active: &str,
+    options: Option<Value>,
+    presets: Value,
+    routing: Option<Value>,
+) -> Env {
     let server = MockServer::start().await;
     let dir = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
@@ -41,6 +56,9 @@ async fn env(active: &str, options: Option<Value>, presets: Value) -> Env {
     .unwrap();
     if let Some(o) = options {
         std::fs::write(dir.path().join("model_options.json"), o.to_string()).unwrap();
+    }
+    if let Some(r) = routing {
+        std::fs::write(dir.path().join("instradamento.json"), r.to_string()).unwrap();
     }
     let data_path = data.path().to_path_buf();
     let built = build_with(dir.path(), 1919, false, data_path.clone()).unwrap();
@@ -87,6 +105,48 @@ async fn mount_model(server: &MockServer, model: &str, template: ResponseTemplat
         .respond_with(template)
         .mount(server)
         .await;
+}
+
+async fn get_guarded(app: &Router, uri: &str, token: &str) -> (u16, Value) {
+    let req = Request::builder()
+        .method("GET")
+        .uri(uri)
+        .header("host", "localhost:1919")
+        .header(ov_app::guard::TOKEN_HEADER, token)
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn served_traffic_is_measured_and_exposed_without_prompts() {
+    let e = env(ALIVE, None, json!([])).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, _, body) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": ALIVE, "messages": [{"role": "user", "content": "zebra-prompt-9f3"}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let token = std::fs::read_to_string(&e.built.token_path).unwrap();
+    let (status, traffic) = get_guarded(&e.built.router, "/ops/traffic", token.trim()).await;
+    assert_eq!(status, 200, "{traffic}");
+    let row = &traffic["models"][0];
+    assert_eq!(row["model"], ALIVE);
+    assert_eq!(row["samples"], 1);
+    assert_eq!(row["complete"], 1);
+    assert_eq!(row["completion_tokens"], 1);
+    assert!(
+        !traffic.to_string().contains("zebra-prompt-9f3"),
+        "no prompt content in metrics"
+    );
 }
 
 // Defect 1. `/v1/messages` with an explicit NVIDIA model runs on that model, not on the
@@ -154,6 +214,59 @@ async fn client_aliases_still_use_the_active_model() {
     )
     .await;
     assert_eq!(status, 200, "{body}");
+}
+
+fn automatic_routes() -> Value {
+    json!({"rotte": {
+        "classificazione:facile:breve": [{"agente": "", "modello": LIGHTNING}],
+        "codice:medio:breve": [{"agente": "", "modello": ALIVE}],
+        "ragionamento:difficile:breve": [{"agente": "", "modello": KIMI}]
+    }})
+}
+
+#[tokio::test]
+async fn aliases_are_routed_from_the_request_content_on_every_protocol() {
+    let cases = [
+        (
+            "/v1/chat/completions",
+            json!({"model": "openvidia", "messages": [{"role": "user", "content": "Classifica questo testo come positivo, negativo o neutro: servizio gentile. Rispondi solo con l'etichetta."}]}),
+            LIGHTNING,
+        ),
+        (
+            "/v1/messages",
+            json!({"model": "claude-sonnet-4-5", "max_tokens": 16, "messages": [{"role": "user", "content": "Classifica questo testo come positivo, negativo o neutro: servizio gentile. Rispondi solo con l'etichetta."}]}),
+            LIGHTNING,
+        ),
+        (
+            "/v1/responses",
+            json!({"model": "gpt-5", "input": "Scrivi una funzione Python chiamata somma che accetta a e b."}),
+            ALIVE,
+        ),
+        (
+            "/v1/chat/completions",
+            json!({"model": "openvidia", "messages": [{"role": "user", "content": "Analizza e dimostra con attenzione perché questa architettura distribuita è sicura."}]}),
+            KIMI,
+        ),
+    ];
+    for (uri, body, expected) in cases {
+        let e = env_with_routing(automatic_routes()).await;
+        mount_model(&e.server, expected, chat_ok(expected)).await;
+        let (status, _, out) = post(&e.built.router, uri, body).await;
+        assert_eq!(status, 200, "{uri}: {out}");
+    }
+}
+
+#[tokio::test]
+async fn explicit_models_bypass_only_automatic_classification() {
+    let e = env_with_routing(automatic_routes()).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, _, out) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": ALIVE, "messages": [{"role": "user", "content": "Classifica questo testo come positivo o negativo. Rispondi solo con l'etichetta."}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{out}");
 }
 
 // Defect 2. An open circuit with `fallback: auto` swaps to a model of an equal class

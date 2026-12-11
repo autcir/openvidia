@@ -50,11 +50,28 @@ struct BodyState {
     permit: Option<crate::forward::InFlightPermit>,
     st: Arc<AppState>,
     model: String,
+    observation: crate::traffic::Observation,
+    splitter: ov_protocol::sse::FrameSplitter,
+    streaming: bool,
+    json_buf: Vec<u8>,
 }
 
 /// Stream a forwarded response to the client. The key claim is released when the
 /// stream ends or the client leaves (the stream is dropped).
-pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, String)]) -> Response {
+pub fn forwarded_response(
+    st: &Arc<AppState>,
+    f: Forwarded,
+    extra: &[(&str, String)],
+    observation: crate::traffic::Observation,
+) -> Response {
+    let streaming = match &f.opened.body {
+        OpenedBody::Chat { .. } => true,
+        OpenedBody::Raw(response) => response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("text/event-stream")),
+    };
     let mut headers = HeaderMap::new();
     for (k, v) in f.opened.headers.iter() {
         if STRIPPED_RESPONSE_HEADERS.contains(&k.as_str()) {
@@ -99,6 +116,10 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
         permit,
         st: st.clone(),
         model,
+        observation,
+        splitter: ov_protocol::sse::FrameSplitter::new(),
+        streaming,
+        json_buf: Vec::new(),
     };
     let body_stream = stream::unfold(state, |mut s| async move {
         let body = s.body.as_mut()?;
@@ -116,8 +137,33 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
                 .map_err(|_| "upstream stream interrupted"),
         };
         match next {
-            Ok(Some(b)) => Some((Ok::<Bytes, std::io::Error>(b), s)),
-            Ok(None) => None,
+            Ok(Some(b)) => {
+                if s.streaming {
+                    if let Ok(frames) = s.splitter.push(&b) {
+                        for frame in frames {
+                            if let Some(data) = frame.data {
+                                s.observation.mark_ttft();
+                                if let Ok(value) = serde_json::from_str::<Value>(&data) {
+                                    s.observation.on_json(&value);
+                                }
+                            }
+                        }
+                    }
+                } else if s.json_buf.len() < 1_048_576 {
+                    let remaining = 1_048_576usize.saturating_sub(s.json_buf.len());
+                    s.json_buf.extend_from_slice(&b[..b.len().min(remaining)]);
+                }
+                Some((Ok::<Bytes, std::io::Error>(b), s))
+            }
+            Ok(None) => {
+                if !s.streaming
+                    && let Ok(value) = serde_json::from_slice::<Value>(&s.json_buf)
+                {
+                    s.observation.on_json(&value);
+                }
+                s.observation.complete();
+                None
+            }
             Err(msg) => {
                 // The client already has a 200 and some bytes: say so in the stream.
                 s.st.pool.record_model_result(
@@ -127,6 +173,8 @@ pub fn forwarded_response(st: &Arc<AppState>, f: Forwarded, extra: &[(&str, Stri
                         ..Default::default()
                     },
                 );
+                s.observation
+                    .fail(crate::traffic::Outcome::UpstreamError, Some(502));
                 s.st.log(&format!("stream interrupted: {msg}"));
                 s.body = None;
                 Some((Ok(stream_error(msg)), s))
@@ -348,6 +396,10 @@ async fn ops_keys(State(st): State<Arc<AppState>>) -> Response {
     )
 }
 
+async fn ops_traffic(State(st): State<Arc<AppState>>) -> Response {
+    axum::Json(st.traffic.snapshot()).into_response()
+}
+
 async fn ops_health(State(st): State<Arc<AppState>>) -> Response {
     let models: Vec<Value> = st
         .pool
@@ -400,6 +452,14 @@ async fn catch_all(
     let mut raw_body = (!raw.is_empty()).then(|| raw.clone());
 
     if let Some(p) = payload.as_mut() {
+        match crate::route::choose(&st, &parts.headers, Some(p)) {
+            Ok(Some(chosen)) => {
+                p["model"] = json!(chosen);
+                raw_body = None;
+            }
+            Ok(None) => {}
+            Err(fail) => return failure_response(fail),
+        }
         let model = p
             .get("model")
             .and_then(Value::as_str)
@@ -417,6 +477,7 @@ async fn catch_all(
             raw_body = None;
         }
         // Thinking toggle (`proxy_app.py:790-795`): the dashboard setting never overrides the client.
+        // Apply it after routing so a model selected here receives its own native fields.
         if p.get("model")
             .and_then(Value::as_str)
             .is_some_and(|m| !m.is_empty())
@@ -426,14 +487,6 @@ async fn catch_all(
             if *p != before {
                 raw_body = None;
             }
-        }
-        match crate::route::choose(&st, &parts.headers) {
-            Ok(Some(chosen)) => {
-                p["model"] = json!(chosen);
-                raw_body = None;
-            }
-            Ok(None) => {}
-            Err(fail) => return failure_response(fail),
         }
         // Auto-compaction (`proxy_app.py:796-813`): chat requests only.
         if path.ends_with("chat/completions") && crate::compact::compact_payload(&st, p).await {
@@ -468,6 +521,7 @@ async fn catch_all(
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
         == Some("1");
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &model_name);
     let res = crate::forward::forward(
         &st,
         Request {
@@ -482,8 +536,15 @@ async fn catch_all(
     )
     .await;
     let f = match res {
-        Ok(f) => f,
-        Err(fail) => return failure_response(fail),
+        Ok(f) => {
+            observation.served(&f.model, f.provider.as_deref(), false);
+            f
+        }
+        Err(fail) => {
+            observation.served(&model_name, None, false);
+            observation.fail(crate::traffic::Outcome::HttpError, Some(fail.status));
+            return failure_response(fail);
+        }
     };
     if is_embeddings {
         let model = f.model.clone();
@@ -491,6 +552,10 @@ async fn catch_all(
             OpenedBody::Raw(r) => r.bytes().await.unwrap_or_default(),
             OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
         };
+        if let Ok(value) = serde_json::from_slice::<Value>(&body) {
+            observation.on_json(&value);
+        }
+        observation.complete();
         if let (Some(inp), false) = (&input, model.is_empty())
             && let Ok(mut c) = st.emb.lock()
         {
@@ -505,7 +570,7 @@ async fn catch_all(
     if path.ends_with("chat/completions") {
         extra.push(("x-openvidia-served-model", f.model.clone()));
     }
-    forwarded_response(&st, f, &extra)
+    forwarded_response(&st, f, &extra, observation)
 }
 
 /// Port of `LocalOnlyMiddleware` + the routes above. Dashboard and shims attach in `app`.
@@ -516,6 +581,7 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         .route("/v1/models", get(models))
         .route("/ops/keys", get(ops_keys))
         .route("/ops/health", get(ops_health))
+        .route("/ops/traffic", get(ops_traffic))
         .route("/v1/messages", post(crate::shims::messages_handler))
         .route("/v1/responses", post(crate::shims::responses_handler))
         .route(

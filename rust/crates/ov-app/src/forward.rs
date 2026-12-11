@@ -46,6 +46,7 @@ pub struct AppState {
     pub port: u16,
     pub active_model: Mutex<String>,
     pub routing: Mutex<Routing>,
+    pub traffic: Arc<crate::traffic::TrafficStore>,
     pub running: AtomicBool,
     pub requests: AtomicU64,
     pub success: AtomicU64,

@@ -1,0 +1,24 @@
+{"model": "nvidia/nemotron-3.5-lightning-30b-a3b", "task": "classificazione", "status": 200, "ttft_s": 0.467, "total_s": 0.489, "completion_tokens": 2, "tokens_s": 4.09, "expected_text": false, "error": null}
+{"model": "nvidia/nemotron-3.5-lightning-30b-a3b", "task": "estrazione", "status": 200, "ttft_s": 0.347, "total_s": 0.5, "completion_tokens": 24, "tokens_s": 47.99, "expected_text": true, "error": null}
+{"model": "nvidia/nemotron-3.5-lightning-30b-a3b", "task": "codice", "status": 200, "ttft_s": 0.273, "total_s": 0.363, "completion_tokens": 18, "tokens_s": 49.61, "expected_text": true, "error": null}
+{"model": "nvidia/nemotron-3.5-lightning-30b-a3b", "task": "difficile", "status": 200, "ttft_s": 0.499, "total_s": 1.125, "completion_tokens": 69, "tokens_s": 61.32, "expected_text": true, "error": null}
+{"model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "task": "classificazione", "status": 200, "ttft_s": 0.421, "total_s": 0.437, "completion_tokens": 4, "tokens_s": 9.16, "expected_text": true, "error": null}
+{"model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "task": "estrazione", "status": 200, "ttft_s": 0.419, "total_s": 0.492, "completion_tokens": 21, "tokens_s": 42.72, "expected_text": true, "error": null}
+{"model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "task": "codice", "status": 200, "ttft_s": 0.594, "total_s": 0.686, "completion_tokens": 18, "tokens_s": 26.23, "expected_text": true, "error": null}
+{"model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "task": "difficile", "status": 200, "ttft_s": 0.575, "total_s": 0.859, "completion_tokens": 58, "tokens_s": 67.55, "expected_text": true, "error": null}
+{"model": "thinkingmachines/inkling-2-small", "task": "classificazione", "status": 200, "ttft_s": 0.406, "total_s": 0.504, "completion_tokens": 6, "tokens_s": 11.89, "expected_text": true, "error": null}
+{"model": "thinkingmachines/inkling-2-small", "task": "estrazione", "status": 200, "ttft_s": 0.606, "total_s": 1.022, "completion_tokens": 25, "tokens_s": 24.47, "expected_text": true, "error": null}
+{"model": "thinkingmachines/inkling-2-small", "task": "codice", "status": 200, "ttft_s": 0.435, "total_s": 4.893, "completion_tokens": 23, "tokens_s": 4.7, "expected_text": true, "error": null}
+{"model": "thinkingmachines/inkling-2-small", "task": "difficile", "status": 200, "ttft_s": 0.433, "total_s": 5.477, "completion_tokens": 123, "tokens_s": 22.46, "expected_text": true, "error": null}
+{"model": "moonshotai/kimi-k3.1-pro", "task": "classificazione", "status": 200, "ttft_s": 10.164, "total_s": 12.186, "completion_tokens": 99, "tokens_s": 8.12, "expected_text": true, "error": null}
+{"model": "moonshotai/kimi-k3.1-pro", "task": "estrazione", "status": 503, "ttft_s": null, "total_s": 15.247, "completion_tokens": null, "tokens_s": null, "expected_text": false, "error": "HTTP 503"}
+{"model": "moonshotai/kimi-k3.1-pro", "task": "codice", "status": 503, "ttft_s": null, "total_s": 15.359, "completion_tokens": null, "tokens_s": null, "expected_text": false, "error": "HTTP 503"}
+{"model": "moonshotai/kimi-k3.1-pro", "task": "difficile", "status": 503, "ttft_s": null, "total_s": 0.002, "completion_tokens": null, "tokens_s": null, "expected_text": false, "error": "HTTP 503"}
+{"model": "stepfun-ai/step-5-preview", "task": "classificazione", "status": 200, "ttft_s": 4.433, "total_s": 9.015, "completion_tokens": 115, "tokens_s": 12.76, "expected_text": true, "error": null}
+{"model": "stepfun-ai/step-5-preview", "task": "estrazione", "status": 200, "ttft_s": 3.245, "total_s": 3.534, "completion_tokens": 18, "tokens_s": 5.09, "expected_text": true, "error": null}
+{"model": "stepfun-ai/step-5-preview", "task": "codice", "status": 200, "ttft_s": 5.824, "total_s": 9.384, "completion_tokens": 144, "tokens_s": 15.34, "expected_text": true, "error": null}
+{"model": "stepfun-ai/step-5-preview", "task": "difficile", "status": 200, "ttft_s": 8.669, "total_s": 18.682, "completion_tokens": 384, "tokens_s": 20.55, "expected_text": false, "error": null}
+{"model": "z-ai/glm-5.3-flash", "task": "classificazione", "status": 200, "ttft_s": 73.823, "total_s": 75.007, "completion_tokens": 94, "tokens_s": 1.25, "expected_text": true, "error": null}
+{"model": "z-ai/glm-5.3-flash", "task": "estrazione", "status": 200, "ttft_s": 55.882, "total_s": 57.712, "completion_tokens": 194, "tokens_s": 3.36, "expected_text": true, "error": null}
+{"model": "z-ai/glm-5.3-flash", "task": "codice", "status": 200, "ttft_s": 67.062, "total_s": 70.128, "completion_tokens": 218, "tokens_s": 3.11, "expected_text": true, "error": null}
+{"model": "z-ai/glm-5.3-flash", "task": "difficile", "status": 0, "ttft_s": null, "total_s": 75.065, "completion_tokens": null, "tokens_s": null, "expected_text": false, "error": "TimeoutError: timed out"}

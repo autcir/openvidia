@@ -1,0 +1,376 @@
+//! Privacy-preserving measurements of completed client traffic. Samples contain no
+//! prompts, response content, headers or keys. The bounded JSONL log survives restarts;
+//! the in-memory window powers `/ops/traffic` and route ordering.
+
+use std::collections::{HashMap, VecDeque};
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+const WINDOW: usize = 256;
+const ORDER_WINDOW: usize = 20;
+const MIN_ORDER_SAMPLES: usize = 5;
+const MAX_LOG_BYTES: u64 = 1_000_000;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Complete,
+    /// The stream ended without `[DONE]`: not a failure, not a completed answer.
+    Incomplete,
+    HttpError,
+    UpstreamError,
+    InvalidResponse,
+    ClientDisconnected,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct TrafficSample {
+    pub ts: u64,
+    pub requested_model: String,
+    pub served_model: String,
+    pub provider: Option<String>,
+    pub ttft_s: Option<f64>,
+    pub total_s: f64,
+    pub completion_tokens: Option<u64>,
+    pub outcome: Outcome,
+    pub status: Option<u16>,
+}
+
+#[derive(Debug)]
+pub struct TrafficStore {
+    samples: Mutex<HashMap<String, VecDeque<TrafficSample>>>,
+    path: PathBuf,
+}
+
+impl TrafficStore {
+    pub fn load(data_dir: &Path) -> Self {
+        // The data directory may not exist on a fresh install; without it every append
+        // would fail silently and the measurements would live only in memory.
+        let _ = std::fs::create_dir_all(data_dir);
+        let path = data_dir.join("traffic.jsonl");
+        let mut samples: HashMap<String, VecDeque<TrafficSample>> = HashMap::new();
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            for sample in text
+                .lines()
+                .filter_map(|line| serde_json::from_str::<TrafficSample>(line).ok())
+            {
+                push_sample(&mut samples, sample);
+            }
+        }
+        Self {
+            samples: Mutex::new(samples),
+            path,
+        }
+    }
+
+    pub fn record(&self, sample: TrafficSample) {
+        if sample.served_model.is_empty() {
+            return;
+        }
+        {
+            let mut all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
+            push_sample(&mut all, sample.clone());
+        }
+        self.append(&sample);
+    }
+
+    fn append(&self, sample: &TrafficSample) {
+        if std::fs::metadata(&self.path).is_ok_and(|m| m.len() >= MAX_LOG_BYTES) {
+            let previous = self.path.with_file_name("traffic.previous.jsonl");
+            let _ = std::fs::rename(&self.path, previous);
+        }
+        let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+        else {
+            return;
+        };
+        if serde_json::to_writer(&mut file, sample).is_ok() {
+            let _ = file.write_all(b"\n");
+        }
+    }
+
+    /// Reorder only the candidates admitted by the route. Transport reliability comes
+    /// first, then median TTFT. Unknown models keep their relative order after measured ones.
+    pub fn order(&self, mut models: Vec<String>) -> Vec<String> {
+        let all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
+        let metric = |model: &String| {
+            all.get(model).and_then(|series| {
+                (series.len() >= MIN_ORDER_SAMPLES).then(|| {
+                    let recent: Vec<&TrafficSample> =
+                        series.iter().rev().take(ORDER_WINDOW).collect();
+                    let complete = recent
+                        .iter()
+                        .filter(|sample| sample.outcome == Outcome::Complete)
+                        .count();
+                    let reliability = complete as f64 / recent.len() as f64;
+                    let mut ttft: Vec<f64> =
+                        recent.iter().filter_map(|sample| sample.ttft_s).collect();
+                    let latency = percentile(&mut ttft, 0.50).unwrap_or(f64::INFINITY);
+                    (reliability, latency)
+                })
+            })
+        };
+        models.sort_by(|a, b| match (metric(a), metric(b)) {
+            (Some((ar, at)), Some((br, bt))) => br.total_cmp(&ar).then_with(|| at.total_cmp(&bt)),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        });
+        models
+    }
+
+    pub fn snapshot(&self) -> Value {
+        let all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut models: Vec<_> = all.iter().collect();
+        models.sort_by(|a, b| a.0.cmp(b.0));
+        let rows: Vec<Value> = models
+            .into_iter()
+            .map(|(model, series)| {
+                let samples: Vec<&TrafficSample> = series.iter().collect();
+                let mut ttft: Vec<f64> = samples.iter().filter_map(|sample| sample.ttft_s).collect();
+                let mut total: Vec<f64> = samples.iter().map(|sample| sample.total_s).collect();
+                let mut ttft_for_p50 = ttft.clone();
+                let complete = count(series, Outcome::Complete);
+                let tokens: u64 = samples.iter().filter_map(|sample| sample.completion_tokens).sum();
+                let token_seconds: f64 = samples
+                    .iter()
+                    .filter(|sample| sample.completion_tokens.is_some())
+                    .map(|sample| sample.total_s)
+                    .sum();
+                json!({
+                    "model": model,
+                    "samples": series.len(),
+                    "complete": complete,
+                    "incomplete": count(series, Outcome::Incomplete),
+                    "http_error": count(series, Outcome::HttpError),
+                    "upstream_error": count(series, Outcome::UpstreamError),
+                    "invalid_response": count(series, Outcome::InvalidResponse),
+                    "client_disconnected": count(series, Outcome::ClientDisconnected),
+                    "reliability": if series.is_empty() { 0.0 } else { complete as f64 / series.len() as f64 },
+                    "ttft_p50_s": percentile(&mut ttft_for_p50, 0.50),
+                    "ttft_p95_s": percentile(&mut ttft, 0.95),
+                    "total_p50_s": percentile(&mut total, 0.50),
+                    "completion_tokens": tokens,
+                    "tokens_per_s": (token_seconds > 0.0).then_some(tokens as f64 / token_seconds),
+                })
+            })
+            .collect();
+        json!({"window_per_model": WINDOW, "order_min_samples": MIN_ORDER_SAMPLES, "models": rows})
+    }
+}
+
+fn push_sample(samples: &mut HashMap<String, VecDeque<TrafficSample>>, sample: TrafficSample) {
+    let series = samples.entry(sample.served_model.clone()).or_default();
+    if series.len() == WINDOW {
+        series.pop_front();
+    }
+    series.push_back(sample);
+}
+
+fn count(series: &VecDeque<TrafficSample>, outcome: Outcome) -> usize {
+    series
+        .iter()
+        .filter(|sample| sample.outcome == outcome)
+        .count()
+}
+
+fn percentile(values: &mut [f64], quantile: f64) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(|a, b| a.total_cmp(b));
+    let rank = (values.len() as f64 * quantile).ceil() as usize;
+    values.get(rank.saturating_sub(1)).copied()
+}
+
+/// One observation per client request. Dropping an unfinished body is evidence of a
+/// disconnected client, not a successful response.
+#[derive(Debug)]
+pub struct Observation {
+    store: Arc<TrafficStore>,
+    requested_model: String,
+    served_model: Option<String>,
+    provider: Option<String>,
+    started: Instant,
+    ttft_s: Option<f64>,
+    completion_tokens: Option<u64>,
+    finished: bool,
+}
+
+impl Observation {
+    pub fn new(store: &Arc<TrafficStore>, requested_model: &str) -> Self {
+        Self {
+            store: store.clone(),
+            requested_model: requested_model.to_string(),
+            served_model: None,
+            provider: None,
+            started: Instant::now(),
+            ttft_s: None,
+            completion_tokens: None,
+            finished: false,
+        }
+    }
+
+    pub fn served(&mut self, model: &str, provider: Option<&str>, first_frame_ready: bool) {
+        self.served_model = Some(model.to_string());
+        self.provider = provider.map(str::to_string);
+        if first_frame_ready {
+            self.mark_ttft();
+        }
+    }
+
+    pub fn mark_ttft(&mut self) {
+        if self.ttft_s.is_none() {
+            self.ttft_s = Some(self.started.elapsed().as_secs_f64());
+        }
+    }
+
+    pub fn on_json(&mut self, value: &Value) {
+        let usage = value.get("usage");
+        let tokens = usage
+            .and_then(|u| u.get("completion_tokens"))
+            .or_else(|| usage.and_then(|u| u.get("output_tokens")))
+            .or_else(|| {
+                value
+                    .get("usageMetadata")
+                    .and_then(|u| u.get("candidatesTokenCount"))
+            })
+            .and_then(Value::as_u64);
+        if tokens.is_some() {
+            self.completion_tokens = tokens;
+        }
+    }
+
+    pub fn complete(&mut self) {
+        self.finish_with(Outcome::Complete, None);
+    }
+
+    /// End the observation once, with the outcome the transport actually showed.
+    pub fn finish(&mut self, outcome: Outcome) {
+        self.finish_with(outcome, None);
+    }
+
+    pub fn fail(&mut self, outcome: Outcome, status: Option<u16>) {
+        self.finish_with(outcome, status);
+    }
+
+    fn finish_with(&mut self, outcome: Outcome, status: Option<u16>) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        self.record(outcome, status);
+    }
+
+    fn record(&self, outcome: Outcome, status: Option<u16>) {
+        let Some(served_model) = self.served_model.clone() else {
+            return;
+        };
+        self.store.record(TrafficSample {
+            ts: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_secs()),
+            requested_model: self.requested_model.clone(),
+            served_model,
+            provider: self.provider.clone(),
+            ttft_s: self.ttft_s,
+            total_s: self.started.elapsed().as_secs_f64(),
+            completion_tokens: self.completion_tokens,
+            outcome,
+            status,
+        });
+    }
+}
+
+impl Drop for Observation {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.record(Outcome::ClientDisconnected, None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(model: &str, ttft: f64, outcome: Outcome) -> TrafficSample {
+        TrafficSample {
+            ts: 1,
+            requested_model: model.into(),
+            served_model: model.into(),
+            provider: None,
+            ttft_s: Some(ttft),
+            total_s: ttft + 1.0,
+            completion_tokens: Some(10),
+            outcome,
+            status: None,
+        }
+    }
+
+    #[test]
+    fn five_real_samples_flip_the_order_and_reliability_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TrafficStore::load(dir.path());
+        for _ in 0..5 {
+            store.record(sample("slow/ok", 2.0, Outcome::Complete));
+            store.record(sample("fast/flaky", 0.2, Outcome::UpstreamError));
+        }
+        let models = vec!["unknown/new".into(), "slow/ok".into(), "fast/flaky".into()];
+        assert_eq!(
+            store.order(models),
+            ["slow/ok", "fast/flaky", "unknown/new"]
+        );
+        for _ in 0..5 {
+            store.record(sample("fast/flaky", 0.2, Outcome::Complete));
+        }
+        let models = vec!["slow/ok".into(), "fast/flaky".into()];
+        assert_eq!(store.order(models), ["slow/ok", "fast/flaky"]);
+    }
+
+    #[test]
+    fn samples_survive_restart_and_api_reports_percentiles() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = TrafficStore::load(dir.path());
+            for i in 1..=5 {
+                store.record(sample("vendor/model", i as f64, Outcome::Complete));
+            }
+        }
+        let store = TrafficStore::load(dir.path());
+        let snapshot = store.snapshot();
+        assert_eq!(snapshot["models"][0]["samples"], 5);
+        assert_eq!(snapshot["models"][0]["ttft_p50_s"], 3.0);
+        assert_eq!(snapshot["models"][0]["ttft_p95_s"], 5.0);
+        assert_eq!(snapshot["models"][0]["completion_tokens"], 50);
+    }
+
+    #[test]
+    fn dropped_observation_is_not_a_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(TrafficStore::load(dir.path()));
+        let mut observation = Observation::new(&store, "alias");
+        observation.served("vendor/model", None, false);
+        drop(observation);
+        assert_eq!(store.snapshot()["models"][0]["client_disconnected"], 1);
+        assert_eq!(store.snapshot()["models"][0]["complete"], 0);
+    }
+
+    #[test]
+    fn a_missing_data_directory_is_created_before_persisting() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("not").join("yet");
+        let store = TrafficStore::load(&nested);
+        store.record(sample("vendor/model", 1.0, Outcome::Complete));
+        let lines = std::fs::read_to_string(nested.join("traffic.jsonl")).unwrap();
+        assert_eq!(lines.lines().count(), 1);
+    }
+}
