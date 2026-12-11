@@ -365,6 +365,19 @@ mod tests {
     }
 
     #[test]
+    fn requested_and_served_models_are_separate_in_the_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(TrafficStore::load(dir.path()));
+        let mut observation = Observation::new(&store, "openvidia");
+        observation.served("vendor/model", None, false);
+        observation.complete();
+        let text = std::fs::read_to_string(dir.path().join("traffic.jsonl")).unwrap();
+        let sample: Value = serde_json::from_str(text.trim()).unwrap();
+        assert_eq!(sample["requested_model"], "openvidia");
+        assert_eq!(sample["served_model"], "vendor/model");
+    }
+
+    #[test]
     fn a_missing_data_directory_is_created_before_persisting() {
         let dir = tempfile::tempdir().unwrap();
         let nested = dir.path().join("not").join("yet");

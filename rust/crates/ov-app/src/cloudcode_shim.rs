@@ -1122,6 +1122,8 @@ pub async fn generate_content(
     let Some((mut envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    // The client's model (or Google sub-agent model), before routing replaces it.
+    let requested_model = envelope_model.clone();
     dump("request.json", &body);
     if !is_ours(&envelope_model) {
         // Sub-agents (browser, planner) ask for Google models: they are answered by ours, so nothing spends the
@@ -1175,7 +1177,7 @@ pub async fn generate_content(
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
         == Some("1");
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
     let res = crate::forward::forward_protocol(
         &st,
         Request {
@@ -1237,6 +1239,8 @@ pub async fn stream_generate_content(
     let Some((mut envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
+    // The client's model (or Google sub-agent model), before routing replaces it.
+    let requested_model = envelope_model.clone();
     dump("request.json", &body);
     if !is_ours(&envelope_model) {
         // Sub-agents (browser, planner) ask for Google models: they are answered by ours, so nothing spends the
@@ -1293,7 +1297,7 @@ pub async fn stream_generate_content(
     let (tx, rx) = mpsc::channel::<Bytes>(32);
     let st2 = st.clone();
     let keepalive = crate::model_profiles::get(Some(&model)).keepalive_interval;
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &model);
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
     tokio::spawn(async move {
         let fut = crate::forward::forward_protocol(
             &st2,
