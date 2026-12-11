@@ -1362,7 +1362,7 @@ mod tests {
     fn test_app(keys: &str) -> (tempfile::TempDir, axum::Router) {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("keys.json"), keys).unwrap();
-        let b = crate::app::build(d.path(), 1919, false).unwrap();
+        let b = crate::app::build_with(d.path(), 1919, false, d.path().join("data")).unwrap();
         (d, b.router)
     }
 

@@ -516,7 +516,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("keys.json"), r#"["nvapi-test-key-1"]"#).unwrap();
-        let built = crate::app::build(dir.path(), 1919, false).unwrap();
+        let built =
+            crate::app::build_with(dir.path(), 1919, false, dir.path().join("data")).unwrap();
         assert!(live_cycle_has_headroom(&built.state));
         built
             .state
