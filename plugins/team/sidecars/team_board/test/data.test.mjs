@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readBench, readProviders, readBrain, fetchLiveIds } from '../lib/data.mjs';
+import { readBench, readProviders, readBrain, fetchLiveIds, fetchTraffic } from '../lib/data.mjs';
 
 function withTemp(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'team-data-'));
@@ -177,6 +177,74 @@ test('readBrain ignores missing paths but reads existing directory md files', ()
     assert.equal(res.sources.length, 1);
     assert.equal(res.sources[0].lines.length, 1);
     assert.match(res.sources[0].lines[0].text, /Hello/);
+  });
+});
+
+test('readBench live traffic wins over cached scores and adds tokens/s', () => {
+  withTemp((dir) => {
+    const banco = join(dir, 'banco.json');
+    const ranking = join(dir, 'ranking.json');
+    writeFileSync(banco, JSON.stringify({
+      modelli: { 'nvidia/model-a': { punteggio: 0.9, secondi: 30, quando: '2026-12-01T00:00:00Z' } },
+    }));
+    writeFileSync(ranking, JSON.stringify({ ranking: [] }));
+
+    const res = readBench(banco, ranking, {
+      models: [
+        { model: 'nvidia/model-a', samples: 12, reliability: 0.75, total_p50_s: 1.2, tokens_per_s: 21.4, ttft_p95_s: 0.8 },
+        { model: 'vendor/model-b', samples: 6, reliability: 1, total_p50_s: 0.9, tokens_per_s: 30, ttft_p95_s: null },
+      ],
+      error: '',
+    });
+    assert.equal(res.rows.length, 2);
+    const a = res.rows.find((r) => r.id === 'nvidia/model-a');
+    assert.equal(a.score, 0.75);
+    assert.equal(a.seconds, 1.2);
+    assert.equal(a.tokensPerS, 21.4);
+    assert.match(a.detail, /12 samples/);
+    assert.match(a.detail, /21\.4 tok\/s/);
+    assert.equal(a.source, 'traffic');
+    const b = res.rows.find((r) => r.id === 'vendor/model-b');
+    assert.equal(b.score, 1);
+    assert.equal(b.when, '');
+    assert.equal(res.live.models, 2);
+    assert.equal(res.live.error, '');
+  });
+});
+
+test('a missing traffic endpoint leaves cached rows untouched', () => {
+  withTemp((dir) => {
+    const banco = join(dir, 'banco.json');
+    writeFileSync(banco, JSON.stringify({ modelli: { 'nvidia/model-a': { punteggio: 0.9, secondi: 30 } } }));
+    const res = readBench(banco, join(dir, 'none.json'), { models: [], error: 'traffic HTTP 401' });
+    assert.equal(res.rows.length, 1);
+    assert.equal(res.rows[0].score, 0.9);
+    assert.equal(res.live.models, 0);
+    assert.equal(res.live.error, 'traffic HTTP 401');
+  });
+});
+
+test('fetchTraffic sends the control token and never leaks it in errors', async () => {
+  withTemp((dir) => {
+    const tokenPath = join(dir, 'control_token');
+    writeFileSync(tokenPath, 'secret-token-value\n');
+    const seen = [];
+    const okFetch = async (url, opts) => {
+      seen.push(opts.headers['x-openvidia-token']);
+      return { ok: true, json: async () => ({ models: [{ model: 'a/b', samples: 5 }] }) };
+    };
+    return fetchTraffic(okFetch, 'http://127.0.0.1:1919/ops/traffic', tokenPath).then((out) => {
+      assert.deepEqual(seen, ['secret-token-value']);
+      assert.equal(out.models.length, 1);
+      assert.equal(out.error, '');
+
+      const badFetch = async () => ({ ok: false, status: 401 });
+      return fetchTraffic(badFetch, 'http://127.0.0.1:1919/ops/traffic', tokenPath).then((failed) => {
+        assert.equal(failed.models.length, 0);
+        assert.match(failed.error, /401/);
+        assert.doesNotMatch(failed.error, /secret-token-value/);
+      });
+    });
   });
 });
 
