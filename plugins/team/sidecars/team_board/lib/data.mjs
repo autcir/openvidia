@@ -47,11 +47,12 @@ function minutesLeftFrom(resumeAt, nowMs) {
   return diff > 0 ? diff : 0;
 }
 
-export function readBench(bancoPath, rankingPath) {
+export function readBench(bancoPath, rankingPath, traffic = null) {
   const banco = readJsonFile(bancoPath);
   const ranking = readJsonFile(rankingPath);
   const bancoModels = asObject(asObject(banco.data).modelli);
   const rankingItems = Array.isArray(asObject(ranking.data).ranking) ? ranking.data.ranking : [];
+  const trafficModels = Array.isArray(traffic?.models) ? traffic.models : [];
   const rowsById = new Map();
 
   for (const [id, infoRaw] of Object.entries(bancoModels)) {
@@ -94,6 +95,39 @@ export function readBench(bancoPath, rankingPath) {
     rowsById.set(id, existing);
   }
 
+  // OpenVidia's own completed traffic is the freshest evidence: it replaces the
+  // cached score and seconds for the same model and adds tokens/s, which no cache
+  // file carries. Cache rows without traffic stay visible.
+  for (const rowRaw of trafficModels) {
+    const t = asObject(rowRaw);
+    const id = typeof t.model === 'string' ? t.model : '';
+    if (!id) continue;
+    const samples = toNumber(t.samples);
+    const reliability = toNumber(t.reliability);
+    const total = toNumber(t.total_p50_s);
+    const tps = toNumber(t.tokens_per_s);
+    const p95 = toNumber(t.ttft_p95_s);
+    const existing = rowsById.get(id) || {
+      id,
+      provider: providerOf(id),
+      score: null,
+      seconds: null,
+      detail: '',
+      when: '',
+      source: 'traffic',
+    };
+    if (reliability != null) existing.score = reliability;
+    if (total != null) existing.seconds = total;
+    const parts = [];
+    if (samples != null) parts.push(`${samples} samples`);
+    if (tps != null) parts.push(`${tps.toFixed(1)} tok/s`);
+    if (p95 != null) parts.push(`p95 ${p95.toFixed(2)}s`);
+    existing.detail = parts.join(', ');
+    existing.tokensPerS = tps;
+    existing.source = existing.source === 'ranking' ? 'ranking+traffic' : 'traffic';
+    rowsById.set(id, existing);
+  }
+
   const rows = Array.from(rowsById.values()).sort((a, b) => {
     const sa = a.score == null ? -1 : a.score;
     const sb = b.score == null ? -1 : b.score;
@@ -104,7 +138,14 @@ export function readBench(bancoPath, rankingPath) {
   const errors = [];
   if (banco.error) errors.push(`banco: ${banco.error}`);
   if (ranking.error) errors.push(`ranking: ${ranking.error}`);
-  return { rows, error: errors.length ? errors.join('; ') : '' };
+  return {
+    rows,
+    error: errors.length ? errors.join('; ') : '',
+    live: {
+      models: trafficModels.length,
+      error: typeof traffic?.error === 'string' ? traffic.error : '',
+    },
+  };
 }
 
 export function readProviders(statoPath, sondaPath, liveIds, nowMs = Date.now()) {
@@ -271,6 +312,39 @@ export async function fetchLiveIds(fetchFn = fetch, url = 'http://127.0.0.1:1919
     return ids;
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// `GET /ops/traffic` needs the control token; it is read from the private config
+// file and only sent on loopback. Errors never echo it.
+export async function fetchTraffic(
+  fetchFn = fetch,
+  url = 'http://127.0.0.1:1919/ops/traffic',
+  tokenPath = '',
+) {
+  let token = '';
+  if (tokenPath) {
+    try {
+      token = readFileSync(tokenPath, 'utf-8').trim();
+    } catch {
+      token = '';
+    }
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2000);
+  try {
+    const headers = token ? { 'x-openvidia-token': token } : {};
+    const res = await fetchFn(url, { signal: controller.signal, headers });
+    if (!res || !res.ok) {
+      return { models: [], error: `traffic HTTP ${res ? res.status : 'no response'}` };
+    }
+    const body = await res.json();
+    const models = Array.isArray(body?.models) ? body.models : [];
+    return { models, error: '' };
+  } catch {
+    return { models: [], error: 'traffic unavailable' };
   } finally {
     clearTimeout(timer);
   }

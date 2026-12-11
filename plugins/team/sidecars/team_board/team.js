@@ -236,7 +236,7 @@
     if (rows.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 5;
+      td.colSpan = 6;
       td.className = 'sq-empty';
       text(td, data.error ? `No bench data. ${data.error}` : 'No bench data available.');
       tr.appendChild(td);
@@ -267,6 +267,10 @@
 
       const tdSeconds = document.createElement('td');
       text(tdSeconds, fmtSeconds(row.seconds));
+      const tdTokens = document.createElement('td');
+      text(tdTokens, typeof row.tokensPerS === 'number' && Number.isFinite(row.tokensPerS)
+        ? row.tokensPerS.toFixed(1)
+        : '-');
       const tdWhen = document.createElement('td');
       text(tdWhen, fmtWhen(row.when));
 
@@ -274,6 +278,7 @@
       tr.appendChild(tdProvider);
       tr.appendChild(tdScore);
       tr.appendChild(tdSeconds);
+      tr.appendChild(tdTokens);
       tr.appendChild(tdWhen);
       body.appendChild(tr);
     }
@@ -390,7 +395,12 @@
     try {
       const data = await fetchJson('/team/api/bench');
       renderBench(data);
-      statusFor(c, data.error ? `Loaded with warnings: ${data.error}` : `Loaded ${Array.isArray(data.rows) ? data.rows.length : 0} rows.`, Boolean(data.error));
+      const live = data.live && typeof data.live.models === 'number' ? data.live.models : 0;
+      const rows = Array.isArray(data.rows) ? data.rows.length : 0;
+      const trafficError = data.live && data.live.error ? ` Live traffic unavailable: ${data.live.error}.` : '';
+      statusFor(c, data.error
+        ? `Loaded ${rows} rows with warnings: ${data.error}.${trafficError}`
+        : `Loaded ${rows} rows. ${live} measured by OpenVidia traffic.${trafficError}`, Boolean(data.error || trafficError));
     } catch (err) {
       renderBench({ rows: [], error: String(err && err.message ? err.message : err) });
       statusFor(c, `Could not load bench data: ${String(err && err.message ? err.message : err)}`, true);

@@ -54,7 +54,7 @@ The tabs read local files only, and never write:
 
 | Tab | Source |
 |---|---|
-| Bench | `~/.cache/squadra/banco.json` and `~/.cache/modelli-migliori-oggi.json` |
+| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s) merged over `~/.cache/squadra/banco.json` and `~/.cache/modelli-migliori-oggi.json` |
 | Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` and `GET /v1/models` of the local OpenVidia |
 | Brain | the markdown files listed in `~/.config/openvidia/team.json` as `{"brainPaths": ["/abs/file.md", "/abs/dir"]}` |
 

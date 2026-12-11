@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
 import { nativeBoardDir } from './lib/paths.mjs';
-import { readBench, readProviders, readBrain, fetchLiveIds } from './lib/data.mjs';
+import { readBench, readProviders, readBrain, fetchLiveIds, fetchTraffic } from './lib/data.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HOME = homedir();
@@ -65,7 +65,7 @@ function injectHtml(html) {
     '          <div id="sq-bench-status" class="sq-status" role="status">Loading bench data...</div>',
     '          <div class="sq-table-wrap">',
     '            <table class="sq-table" aria-label="Bench results">',
-    '              <thead><tr><th>Model</th><th>Provider</th><th>Score</th><th>Seconds</th><th>When</th></tr></thead>',
+    '              <thead><tr><th>Model</th><th>Provider</th><th>Score</th><th>Seconds</th><th>Tok/s</th><th>When</th></tr></thead>',
     '              <tbody id="sq-bench-body"></tbody>',
     '            </table>',
     '          </div>',
@@ -177,11 +177,17 @@ async function installTeam(app, handlers) {
     }
   }, 'GET');
 
-  app.api('/team/api/bench', () => {
+  app.api('/team/api/bench', async () => {
     try {
-      return readBench(paths.banco, paths.ranking);
+      const tokenPath = join(HOME, '.config', 'openvidia', 'control_token');
+      const traffic = await fetchTraffic(fetch, 'http://127.0.0.1:1919/ops/traffic', tokenPath);
+      return readBench(paths.banco, paths.ranking, traffic);
     } catch (err) {
-      return { rows: [], error: String(err && err.message ? err.message : err).slice(0, 160) };
+      return {
+        rows: [],
+        error: String(err && err.message ? err.message : err).slice(0, 160),
+        live: { models: 0, error: '' },
+      };
     }
   }, 'GET');
 
