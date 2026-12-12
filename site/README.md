@@ -2,9 +2,10 @@
 
 One static page that explains OpenVidia in words: what it does, how the rotation
 works, what the dashboard shows, and what the licence allows. It is a Next.js
-app with `output: 'export'`, a single route, self-hosted IBM Plex Mono and no
-image pipeline. The build writes plain files to `out/`, so the page can live
-behind any static host or a plain GitHub Pages branch.
+app with `output: 'export'`, a single route, self-hosted Inter, Funnel Display
+and IBM Plex Mono, and no image pipeline. The build writes plain files to
+`out/`, so the page can live behind any static host or a plain GitHub Pages
+branch.
 
 The copy follows the product. Any claim that the code cannot support is left
 out, including numbers, model rankings and availability promises: the site
@@ -25,20 +26,28 @@ The page is verified in a real headless Chromium, not by reading the markup.
 The harness starts a static server over `out/`, drives the page over the
 Chrome DevTools Protocol and asserts what a reader would see:
 
-- no horizontal overflow on the page, the columns, a section or a code block
-  at 1280, 700 and 375 px, and above the sticky notice;
-- four code blocks, each a well-owned block that scrolls inside its own well
-  instead of pushing the page wide;
-- section numbers of exactly two digits, visible and inside their block;
-- the sparse index has one entry per section, numbered, and marks exactly the
-  section the reader is in, with none at the top;
-- anchoring a section leaves its head below the sticky notice;
+- no horizontal overflow on the page, a column, a card, a code well or a
+  diagram node at 1280, 700 and 375 px;
+- three code wells, each with a head, one block and a copy button, and each
+  scrolling its own content instead of pushing the page wide;
+- ten sections with two-digit, visible, unclipped numbers, and a rail holding
+  one numbered and visible entry per section in the same order;
+- the rail marks exactly the section the reader is in, and marks none at the
+  top of the documentation;
+- anchoring leaves the section heading clear of the sticky header;
+- both dashboard screenshots load and carry a real alt text;
 - text contrast of at least 4.5:1 in both schemes, and 3:1 for the decorative
-  scene layers that are `aria-hidden`;
-- one typeface;
-- the copy button keeps its label inside its block when clicked;
+  layers that are `aria-hidden`, with computed colors normalized through a
+  canvas before comparing;
+- three type families at most and none of them a fallback serif, with the code
+  in the mono family and body text at 16px;
+- tap targets of at least 44px: the theme switch, the contents button, the
+  rail entries, the copy buttons and the footer links;
 - both schemes really run: the harness writes the storage key the page reads,
-  presses the theme button and reloads to prove the choice survives.
+  presses the theme button, checks the accessible name against the shown word
+  and reloads to prove the choice survives;
+- the phone layout hides the rail and offers a contents panel that opens under
+  the header, fits the screen and closes on Escape.
 
 ```bash
 cd site

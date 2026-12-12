@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react'
 type Scheme = 'light' | 'dark'
 
 const STORAGE_KEY = 'theme'
-const PAPER = '#f4f5f6'
-const INK = '#131518'
+const PAPER = '#f6f6f2'
+const INK = '#0b0f0c'
 
 /** The scheme the page is actually rendering. */
 function renderedScheme(): Scheme {
@@ -29,10 +29,10 @@ function publish(scheme: Scheme) {
 }
 
 /**
- * Two options, one button, no icon-only affordance: the label says which
- * scheme it switches to, so nobody has to decode a moon glyph. The visible
- * label is CSS-driven from `data-theme` on <html>, the accessible name is
- * set here.
+ * One button, two options. The visible word is the scheme the button
+ * switches to, driven by `data-theme` so nothing differs between the
+ * static export and the first client render; the accessible name says
+ * the same thing in full.
  */
 export function ThemeToggle() {
   const [scheme, setScheme] = useState<Scheme | null>(null)
@@ -68,15 +68,19 @@ export function ThemeToggle() {
     <button
       type="button"
       id="theme-toggle"
-      className="btn ghost"
+      className="theme-btn"
       onClick={toggle}
-      aria-label={scheme === 'dark' ? 'Switch to the paper theme' : 'Switch to the ink theme'}
+      aria-label={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
     >
-      <span className="opt-ink" aria-hidden="true">
-        [ink]
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="theme-icon">
+        <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="10" cy="10" r="3" fill="currentColor" />
+      </svg>
+      <span className="theme-word opt-light" aria-hidden="true">
+        Light
       </span>
-      <span className="opt-paper" aria-hidden="true">
-        [paper]
+      <span className="theme-word opt-dark" aria-hidden="true">
+        Dark
       </span>
     </button>
   )

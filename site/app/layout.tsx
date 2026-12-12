@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next'
-import { plexMono } from '@/lib/fonts'
-import { SideNav } from '@/components/SideNav'
-import { ThemeToggle } from '@/components/ThemeToggle'
+import { funnelDisplay, inter, plexMono } from '@/lib/fonts'
+import { SiteHeader } from '@/components/SiteHeader'
 import './globals.css'
 
 /*
@@ -10,7 +9,7 @@ import './globals.css'
   step. The element it writes to already exists, so it never appends a
   second meta the cascade could get confused by.
 */
-const themeBootstrap = `(function(){try{var r=document.documentElement;var v=window.localStorage.getItem('theme');if(v!=='light'&&v!=='dark'){v=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}r.setAttribute('data-theme',v);var s=document.querySelector('meta[name="color-scheme"]');if(s){s.setAttribute('content',v);}var t=document.querySelector('meta[name="theme-color"]');if(t){t.setAttribute('content',v==='dark'?'#131518':'#f4f5f6');}}catch(e){}})();`
+const themeBootstrap = `(function(){try{var r=document.documentElement;var v=window.localStorage.getItem('theme');if(v!=='light'&&v!=='dark'){v=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}r.setAttribute('data-theme',v);var s=document.querySelector('meta[name="color-scheme"]');if(s){s.setAttribute('content',v);}var t=document.querySelector('meta[name="theme-color"]');if(t){t.setAttribute('content',v==='dark'?'#0b0f0c':'#f6f6f2');}}catch(e){}})();`
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://openvidia.studiocentos.com'),
@@ -40,39 +39,28 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#f4f5f6',
+  themeColor: '#f6f6f2',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={plexMono.variable} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${funnelDisplay.variable} ${plexMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>
-      <body className="font-mono">
+      <body>
         <a className="skip" href="#main">
-          skip to content
+          Skip to content
         </a>
 
-        <div className="notice">
-          <div className="notice-in">
-            <span className="tag">new</span>
-            <span className="shine">
-              the bench tab reads live traffic: reliability, p95 TTFT and tokens per second, 20 samples deep
-            </span>
-            <a className="brk" href="#plugins">
-              plugins
-            </a>
-          </div>
-        </div>
+        <SiteHeader />
 
-        <div className="frame">
-          <SideNav />
-          <main className="page" id="main">
-            {children}
-          </main>
-        </div>
+        <main id="main">{children}</main>
       </body>
     </html>
   )

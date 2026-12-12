@@ -2,7 +2,7 @@
   "name": "openvidia-site",
   "version": "3.0.1",
   "private": true,
-  "description": "Static marketing site for OpenVidia, in the paper-and-ink mono style.",
+  "description": "Static marketing site for OpenVidia, paper and ink, sans for copy and mono for code.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
