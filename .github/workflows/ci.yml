@@ -72,6 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - run: node --check plugins/team/bin/bench-daily.mjs
+
       - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
 
   shell:

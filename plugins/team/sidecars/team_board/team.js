@@ -236,7 +236,7 @@
     if (rows.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 6;
+      td.colSpan = 7;
       td.className = 'sq-empty';
       text(td, data.error ? `No bench data. ${data.error}` : 'No bench data available.');
       tr.appendChild(td);
@@ -250,6 +250,15 @@
       text(tdModel, row.id || '-');
       const tdProvider = document.createElement('td');
       text(tdProvider, row.provider || '-');
+
+      // Quality is the daily bench score (or the ranking's score when the
+      // bench has not reached this model). Score below is live reliability.
+      const tdQuality = document.createElement('td');
+      text(tdQuality, fmtScore(row.quality));
+      if (row.qualityStale) {
+        tdQuality.className = 'sq-stale';
+        tdQuality.title = 'Bench result is older than 24 hours';
+      }
 
       const tdScore = document.createElement('td');
       const scoreWrap = make('div', 'sq-score');
@@ -276,6 +285,7 @@
 
       tr.appendChild(tdModel);
       tr.appendChild(tdProvider);
+      tr.appendChild(tdQuality);
       tr.appendChild(tdScore);
       tr.appendChild(tdSeconds);
       tr.appendChild(tdTokens);

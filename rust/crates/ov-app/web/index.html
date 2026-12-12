@@ -182,9 +182,25 @@
           </div>
         </div>
 
+        <!-- ── DAILY BENCH (quality on real tasks, not latency) ── -->
+        <div class="bento-cell cell-bench col-span-4" data-dropdown>
+          <div class="bento-hd" data-toggle data-idx="05">
+            <span class="bento-ttl">Daily bench</span>
+            <span class="bento-badge" id="benchCount">0</span>
+            <span class="chevron">▸</span>
+          </div>
+          <div class="bento-body" data-body>
+            <div class="bento-body-inner">
+              <p class="model-guidance">Quality measured on real coding tasks by the nightly Team bench. Speed and reliability come from live traffic. A result older than 24 hours is marked stale.</p>
+              <div class="catalog-status" id="benchStatus" role="status" aria-live="polite">Loading…</div>
+              <div class="browser-list" id="benchList"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- ── CLI SETUP (cell-cli, full width) ── -->
         <div class="bento-cell cell-cli col-span-4" data-dropdown>
-          <div class="bento-hd" data-toggle data-idx="05">
+          <div class="bento-hd" data-toggle data-idx="06">
             <span class="bento-ttl">CLI Setup</span>
             <span class="chevron">▸</span>
           </div>

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,7 +34,12 @@ function brainPaths() {
 }
 
 function dataPaths() {
-  const base = join(HOME, '.cache', 'squadra');
+  // The Team plugin for Herdr writes its cache under ~/.cache/squadra; the
+  // teamswarm bench writes the same files under ~/.cache/teamswarm. Read the
+  // first one that exists, so a machine with either bench finds its data.
+  const squadra = join(HOME, '.cache', 'squadra');
+  const teamswarm = join(HOME, '.cache', 'teamswarm');
+  const base = existsSync(squadra) ? squadra : teamswarm;
   return {
     banco: join(base, 'banco.json'),
     ranking: join(HOME, '.cache', 'modelli-migliori-oggi.json'),
@@ -60,12 +65,12 @@ function injectHtml(html) {
     '        <div class="sq-panel">',
     '          <div class="sq-panel-head">',
     '            <h2 class="sq-title">Bench</h2>',
-    '            <p class="sq-sub">Local model scores and timings from the bench cache.</p>',
+    '            <p class="sq-sub">Quality from the daily model bench; speed and reliability from live OpenVidia traffic.</p>',
     '          </div>',
     '          <div id="sq-bench-status" class="sq-status" role="status">Loading bench data...</div>',
     '          <div class="sq-table-wrap">',
     '            <table class="sq-table" aria-label="Bench results">',
-    '              <thead><tr><th>Model</th><th>Provider</th><th>Score</th><th>Seconds</th><th>Tok/s</th><th>When</th></tr></thead>',
+    '              <thead><tr><th>Model</th><th>Provider</th><th>Quality</th><th>Score</th><th>Seconds</th><th>Tok/s</th><th>When</th></tr></thead>',
     '              <tbody id="sq-bench-body"></tbody>',
     '            </table>',
     '          </div>',

@@ -54,16 +54,39 @@ The tabs read local files and the loopback proxy, and never write:
 
 | Tab | Source |
 |---|---|
-| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over `~/.cache/squadra/banco.json` and `~/.cache/modelli-migliori-oggi.json` |
-| Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` and `GET /v1/models` of the local OpenVidia |
+| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over the daily bench `~/.cache/teamswarm/banco.json` (or `~/.cache/squadra/banco.json`, whichever exists) and `~/.cache/modelli-migliori-oggi.json` |
+| Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` (or the same files under `~/.cache/teamswarm`) and `GET /v1/models` of the local OpenVidia |
 | Brain | the markdown files listed in `~/.config/openvidia/team.json` as `{"brainPaths": ["/abs/file.md", "/abs/dir"]}` |
 
-The cache files are written by the Team plugin for Herdr. Bench and Providers work without them: the live traffic and `/v1/models` fill the tabs, and a missing cache file is not reported as an error.
+The cache files are written by the Team plugin for Herdr or by the teamswarm bench. Bench and Providers work without them: the live traffic and `/v1/models` fill the tabs, and a missing cache file is not reported as an error.
+
+### Daily bench
+
+The Bench tab shows a **Quality** column, measured on real coding tasks, next to
+the live reliability, seconds and tokens/s. The dashboard shows the same quality
+in its **Daily bench** cell through `GET /ops/bench`.
+
+To refresh the quality every morning:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp plugins/team/systemd/openvidia-bench.service plugins/team/systemd/openvidia-bench.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now openvidia-bench.timer
+```
+
+The service runs `plugins/team/bin/bench-daily.mjs`. It takes the models with
+live traffic from `/ops/traffic` (up to `BENCH_MAX_MODELS`, default 8) and calls
+the teamswarm bench, which writes `~/.cache/teamswarm/banco.json`. Environment
+knobs: `TEAMSWARM_DIR` (default `~/Projects/teamswarm`), `OPENVIDIA_URL`,
+`BENCH_MAX_MODELS`, `BENCH_DRY_RUN=1` to print the model list and stop. The unit
+assumes this repo at `~/Projects/openvidia`; edit `ExecStart` if yours is
+elsewhere.
 
 ## Tests
 
 ```bash
 cd plugins/team/sidecars/team_board
-node --test test/
+node --test test/main.test.mjs test/data.test.mjs
 node test/real-native.mjs     # starts the sidecar against the real Antigravity files, checks the pages, stops it
 ```

@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `GET /ops/bench` returns the daily quality bench (real coding tasks) merged
+  per served model with the daily ranking, plus the age of each file. The
+  dashboard has a **Daily bench** cell that marks a result older than 24 hours as
+  stale, next to the existing live traffic health.
+- `plugins/team/bin/bench-daily.mjs` and the `openvidia-bench` systemd units run
+  the Team bench every morning on the models the proxy actually served, so the
+  Team Bench tab and the dashboard show a fresh quality score instead of a
+  months-old file.
+
 ### Changed
+- Team Bench: a Quality column from the daily bench or ranking, one row per
+  served model (`openvidia/` prefix removed to meet live traffic), and the cache
+  is read from `~/.cache/teamswarm` when `~/.cache/squadra` does not exist.
 - `/ops/traffic` rows now carry a `recent` window with the last 20 samples. The
   Team Bench tab prefers it once the routing minimum is met, and no longer
   reports a missing bench cache as an error, so a model change shows up within a

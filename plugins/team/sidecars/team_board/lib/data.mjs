@@ -54,7 +54,30 @@ function minutesLeftFrom(resumeAt, nowMs) {
   return diff > 0 ? diff : 0;
 }
 
-export function readBench(bancoPath, rankingPath, traffic = null) {
+// The bench and the daily ranking list an OpenVidia model as
+// `openvidia/<id>`; the proxy traffic records `<id>`. One row per served model.
+function servedId(id) {
+  const s = String(id || '');
+  return s.startsWith('openvidia/') ? s.slice('openvidia/'.length) : s;
+}
+
+function checksText(detail) {
+  const checks = asObject(detail);
+  const parts = Object.entries(checks)
+    .filter(([, value]) => typeof value === 'string' && value.includes('/'))
+    .map(([name, value]) => `${name} ${value}`);
+  if (parts.length) return parts.slice(0, 3).join(', ');
+  return typeof detail === 'object' && detail !== null ? JSON.stringify(detail) : String(detail || '');
+}
+
+const BENCH_FRESH_MS = 24 * 60 * 60 * 1000;
+
+function isFresh(when, nowMs) {
+  const t = Date.parse(when);
+  return Number.isFinite(t) && nowMs - t < BENCH_FRESH_MS && nowMs >= t - 60_000;
+}
+
+export function readBench(bancoPath, rankingPath, traffic = null, nowMs = Date.now()) {
   const banco = readJsonFile(bancoPath);
   const ranking = readJsonFile(rankingPath);
   const bancoModels = asObject(asObject(banco.data).modelli);
@@ -62,33 +85,54 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
   const trafficModels = Array.isArray(traffic?.models) ? traffic.models : [];
   const rowsById = new Map();
 
-  for (const [id, infoRaw] of Object.entries(bancoModels)) {
+  for (const [model, infoRaw] of Object.entries(bancoModels)) {
     const info = asObject(infoRaw);
+    const id = servedId(model);
+    const when = typeof info.quando === 'string' ? info.quando : '';
     rowsById.set(id, {
       id,
       provider: providerOf(id),
-      score: toNumber(info.punteggio),
+      // Score is live reliability; quality is the bench result. Keep them apart
+      // so a model with no traffic does not look 90% reliable.
+      score: null,
       seconds: toNumber(info.secondi),
-      detail: typeof info.dettaglio === 'object' ? JSON.stringify(info.dettaglio) : String(info.dettaglio || ''),
-      when: typeof info.quando === 'string' ? info.quando : '',
+      quality: toNumber(info.punteggio),
+      qualityWhen: when,
+      qualitySource: 'bench',
+      qualityFresh: when ? isFresh(when, nowMs) : null,
+      detail: checksText(info.dettaglio),
+      when,
       source: 'bench',
     });
   }
 
+  const rankingWhen = typeof ranking.data?.generated_at === 'string' ? ranking.data.generated_at : '';
   for (const itemRaw of rankingItems) {
     const item = asObject(itemRaw);
-    const id = typeof item.opencode === 'string' ? item.opencode : '';
-    if (!id) continue;
+    const rawId = typeof item.opencode === 'string' ? item.opencode : '';
+    if (!rawId) continue;
+    const id = servedId(rawId);
     const existing = rowsById.get(id) || {
       id,
       provider: providerOf(id),
       score: null,
       seconds: null,
+      quality: null,
+      qualityWhen: '',
+      qualitySource: '',
+      qualityFresh: null,
       detail: '',
       when: '',
       source: 'ranking',
     };
-    if (existing.score == null && toNumber(item.score) != null) existing.score = toNumber(item.score);
+    const score = toNumber(item.score);
+    if (existing.quality == null && score != null) {
+      existing.quality = score;
+      existing.qualitySource = 'ranking';
+      existing.qualityWhen = rankingWhen;
+      existing.qualityFresh = rankingWhen ? isFresh(rankingWhen, nowMs) : null;
+    }
+    existing.rankingScore = score;
     if (existing.seconds == null && toNumber(item.avg_seconds) != null) existing.seconds = toNumber(item.avg_seconds);
     if (!existing.detail) {
       const parts = [];
@@ -97,8 +141,9 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
       if (typeof item.probe === 'string') parts.push(`probe=${item.probe}`);
       existing.detail = parts.join(', ');
     }
-    if (!existing.when && typeof ranking.data?.generated_at === 'string') existing.when = ranking.data.generated_at;
-    existing.source = existing.source === 'bench' ? 'bench+ranking' : 'ranking';
+    if (!existing.when) existing.when = rankingWhen;
+    if (existing.source === 'bench') existing.source = 'bench+ranking';
+    else if (existing.source !== 'bench+ranking') existing.source = 'ranking';
     rowsById.set(id, existing);
   }
 
@@ -109,8 +154,9 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
   const recentMin = toNumber(traffic?.order_min_samples) ?? 5;
   for (const rowRaw of trafficModels) {
     const t = asObject(rowRaw);
-    const id = typeof t.model === 'string' ? t.model : '';
-    if (!id) continue;
+    const rawId = typeof t.model === 'string' ? t.model : '';
+    if (!rawId) continue;
+    const id = servedId(rawId);
     const samples = toNumber(t.samples);
     const recent = asObject(t.recent);
     const recentSamples = toNumber(recent.samples);
@@ -124,6 +170,10 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
       provider: providerOf(id),
       score: null,
       seconds: null,
+      quality: null,
+      qualityWhen: '',
+      qualitySource: '',
+      qualityFresh: null,
       detail: '',
       when: '',
       source: 'traffic',
@@ -133,17 +183,26 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
     const parts = [];
     if (samples != null) parts.push(`${samples} samples`);
     if (useRecent) parts.push(`last ${recentSamples}`);
+    if (existing.quality != null) parts.push(`quality ${existing.quality.toFixed(2)}`);
     if (tps != null) parts.push(`${tps.toFixed(1)} tok/s`);
     if (p95 != null) parts.push(`p95 ${p95.toFixed(2)}s`);
     existing.detail = parts.join(', ');
     existing.tokensPerS = tps;
-    existing.source = existing.source === 'ranking' ? 'ranking+traffic' : 'traffic';
+    if (existing.source === 'bench' || existing.source === 'ranking' || existing.source === 'bench+ranking') {
+      existing.source += '+traffic';
+    } else {
+      existing.source = 'traffic';
+    }
     rowsById.set(id, existing);
   }
 
+  for (const row of rowsById.values()) {
+    row.qualityStale = row.quality != null && row.qualityFresh === false;
+  }
+
   const rows = Array.from(rowsById.values()).sort((a, b) => {
-    const sa = a.score == null ? -1 : a.score;
-    const sb = b.score == null ? -1 : b.score;
+    const sa = a.quality != null ? a.quality : a.score == null ? -1 : a.score;
+    const sb = b.quality != null ? b.quality : b.score == null ? -1 : b.score;
     if (sb !== sa) return sb - sa;
     return a.id.localeCompare(b.id);
   });

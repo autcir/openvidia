@@ -14,7 +14,7 @@ function withTemp(fn) {
   }
 }
 
-test('readBench merges banco and ranking, sorts by score desc', () => {
+test('readBench merges banco and ranking, sorts by quality desc', () => {
   withTemp((dir) => {
     const banco = join(dir, 'banco.json');
     const ranking = join(dir, 'ranking.json');
@@ -35,15 +35,55 @@ test('readBench merges banco and ranking, sorts by score desc', () => {
     const res = readBench(banco, ranking);
     assert.equal(res.error, '');
     assert.equal(res.rows.length, 3);
+    // The openvidia/ prefix is dropped so bench and live traffic share a row.
     assert.deepEqual(res.rows.map((r) => r.id), [
-      'openvidia/b/model-b',
-      'openvidia/c/model-c',
-      'openvidia/a/model-a',
+      'b/model-b',
+      'c/model-c',
+      'a/model-a',
     ]);
-    assert.equal(res.rows[0].score, 0.9); // banco wins
-    assert.equal(res.rows[0].provider, 'openvidia');
+    assert.equal(res.rows[0].score, null); // no live traffic yet
+    assert.equal(res.rows[0].quality, 0.9); // banco wins
+    assert.equal(res.rows[0].quality, 0.9);
+    assert.equal(res.rows[0].provider, 'b');
+    assert.equal(res.rows[0].source, 'bench+ranking');
     assert.equal(res.rows[1].seconds, 3);
+    assert.equal(res.rows[1].qualitySource, 'ranking');
     assert.match(res.rows[1].detail, /bench=0.7/);
+  });
+});
+
+test('readBench joins an openvidia bench row with its served traffic row', () => {
+  withTemp((dir) => {
+    const banco = join(dir, 'banco.json');
+    writeFileSync(banco, JSON.stringify({
+      modelli: {
+        'openvidia/nvidia/model-a': { punteggio: 0.82, secondi: 40, quando: '2026-12-10T07:00:00Z' },
+      },
+    }));
+    const traffic = {
+      order_min_samples: 5,
+      models: [{
+        model: 'nvidia/model-a',
+        samples: 30,
+        reliability: 0.97,
+        total_p50_s: 2.4,
+        tokens_per_s: 30,
+        ttft_p95_s: 1.1,
+        recent: { samples: 20, reliability: 1, total_p50_s: 2, tokens_per_s: 35, ttft_p95_s: 0.9 },
+      }],
+    };
+    const now = Date.parse('2026-12-12T07:00:00Z');
+    const res = readBench(banco, join(dir, 'none.json'), traffic, now);
+    assert.equal(res.rows.length, 1);
+    const row = res.rows[0];
+    assert.equal(row.id, 'nvidia/model-a');
+    assert.equal(row.quality, 0.82);
+    assert.equal(row.qualityStale, true);
+    assert.equal(row.score, 1);
+    assert.equal(row.seconds, 2);
+    assert.equal(row.tokensPerS, 35);
+    assert.equal(row.source, 'bench+traffic');
+    assert.match(row.detail, /quality 0\.82/);
   });
 });
 
@@ -244,7 +284,8 @@ test('readBench live traffic wins over cached scores and adds tokens/s', () => {
     assert.equal(a.tokensPerS, 21.4);
     assert.match(a.detail, /12 samples/);
     assert.match(a.detail, /21\.4 tok\/s/);
-    assert.equal(a.source, 'traffic');
+    assert.equal(a.quality, 0.9);
+    assert.equal(a.source, 'bench+traffic');
     const b = res.rows.find((r) => r.id === 'vendor/model-b');
     assert.equal(b.score, 1);
     assert.equal(b.when, '');
@@ -259,7 +300,7 @@ test('a missing traffic endpoint leaves cached rows untouched', () => {
     writeFileSync(banco, JSON.stringify({ modelli: { 'nvidia/model-a': { punteggio: 0.9, secondi: 30 } } }));
     const res = readBench(banco, join(dir, 'none.json'), { models: [], error: 'traffic HTTP 401' });
     assert.equal(res.rows.length, 1);
-    assert.equal(res.rows[0].score, 0.9);
+    assert.equal(res.rows[0].quality, 0.9);
     assert.equal(res.live.models, 0);
     assert.equal(res.live.error, 'traffic HTTP 401');
   });
