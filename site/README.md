@@ -1,0 +1,56 @@
+# OpenVidia site
+
+One static page that explains OpenVidia in words: what it does, how the rotation
+works, what the dashboard shows, and what the licence allows. It is a Next.js
+app with `output: 'export'`, a single route, self-hosted IBM Plex Mono and no
+image pipeline. The build writes plain files to `out/`, so the page can live
+behind any static host or a plain GitHub Pages branch.
+
+The copy follows the product. Any claim that the code cannot support is left
+out, including numbers, model rankings and availability promises: the site
+states what the binary does and links to the repository for the rest.
+
+## Build
+
+```bash
+cd site
+npm install
+npm run build      # writes out/
+npm run preview    # serves out/ on :4321
+```
+
+## Checks
+
+The page is verified in a real headless Chromium, not by reading the markup.
+The harness starts a static server over `out/`, drives the page over the
+Chrome DevTools Protocol and asserts what a reader would see:
+
+- no horizontal overflow on the page, the columns, a section or a code block
+  at 1280, 700 and 375 px, and above the sticky notice;
+- four code blocks, each a well-owned block that scrolls inside its own well
+  instead of pushing the page wide;
+- section numbers of exactly two digits, visible and inside their block;
+- the sparse index has one entry per section, numbered, and marks exactly the
+  section the reader is in, with none at the top;
+- anchoring a section leaves its head below the sticky notice;
+- text contrast of at least 4.5:1 in both schemes, and 3:1 for the decorative
+  scene layers that are `aria-hidden`;
+- one typeface;
+- the copy button keeps its label inside its block when clicked;
+- both schemes really run: the harness writes the storage key the page reads,
+  presses the theme button and reloads to prove the choice survives.
+
+```bash
+cd site
+npm run build
+node checks/verify.cjs      # exits non-zero on the first failed check
+```
+
+Environment overrides: `SITE_CHECK_ROOT` for the built directory and
+`SITE_CHECK_PORT` for the static server. The harness starts Chromium with
+`--headless=new` and `--mute-audio`, and kills it with the server when it ends.
+
+Both schemes are checked with the theme the page would pick on its own: the
+bootstrap writes `data-theme` on `<html>`, which is the only attribute the
+stylesheet keys off, so a stored preference, the system setting and the
+absence of storage all resolve the same way.
