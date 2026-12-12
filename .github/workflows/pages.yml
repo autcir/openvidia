@@ -1,0 +1,56 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    # Same runner and toolchain as the CI site job: the persistent runner
+    # already has the Node and npm this page needs.
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: node --version && npm --version
+
+      - name: Install
+        run: npm ci
+        working-directory: site
+
+      - name: Build
+        run: npm run build
+        working-directory: site
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/out
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
