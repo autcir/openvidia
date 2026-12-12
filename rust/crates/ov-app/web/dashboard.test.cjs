@@ -138,6 +138,42 @@ test('traffic store adds p95 TTFT and tokens/s to model health', async () => {
   assert.match(text, /42\.5 tok\/s/)
 })
 
+test('daily bench shows quality with its source and a stale warning', async () => {
+  const d = dashboard(async url => {
+    if (url === '/ops/bench') return reply({
+      bench: { updated_epoch_s: 1_700_000_000, fresh: false, models: 3, error: null },
+      ranking: { updated_epoch_s: 1_700_003_600, fresh: true, models: 10, error: null },
+      models: [
+        { model: 'nvidia/good', quality: 0.82, quality_source: 'bench', quality_when: '2026-12-10T07:00:00Z', seconds: 40, ranking_score: 0.7 },
+        { model: 'opencode/free', quality: 0.95, quality_source: 'ranking', quality_when: '2026-12-12T01:00', seconds: 12, ranking_score: 0.95 }
+      ]
+    })
+    return reply({})
+  })
+  await d.run('pollBench()')
+  assert.equal(d.nodes.get('benchCount').textContent, '2')
+  assert.match(d.nodes.get('benchStatus').textContent, /stale/)
+  assert.match(d.nodes.get('benchStatus').className, /warn/)
+  const rows = d.nodes.get('benchList').children
+  assert.equal(rows.length, 2)
+  const texts = rows.map(r => r.children[0].children.map(c => c.textContent).join(' | '))
+  assert.match(texts[0], /nvidia\/good/)
+  assert.match(texts[0], /quality 0\.82/)
+  assert.match(texts[0], /40s/)
+  assert.match(texts[0], /bench/)
+  assert.match(texts[1], /quality 0\.95/)
+  assert.match(texts[1], /ranking/)
+})
+
+test('daily bench says when no run exists yet', async () => {
+  const d = dashboard(async url => url === '/ops/bench'
+    ? reply({ bench: { updated_epoch_s: null, fresh: null, models: 0, error: null }, ranking: { updated_epoch_s: null, fresh: null, models: 0, error: null }, models: [] })
+    : reply({}))
+  await d.run('pollBench()')
+  assert.match(d.nodes.get('benchStatus').textContent, /not run yet/)
+  assert.match(d.nodes.get('benchList').html, /No daily bench yet/)
+})
+
 test('a failed failover is visible in the model list', async () => {
   const d = dashboard(async url => url === '/v1/models' ? reply({data: [
     {id: 'vendor/down', failovers_24h: 3, health: {requests: 3, success: 0, failure_rate: 1, median_ttft: 0, circuit_open: true, consecutive_failures: 3}}

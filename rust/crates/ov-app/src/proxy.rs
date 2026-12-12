@@ -400,6 +400,16 @@ async fn ops_traffic(State(st): State<Arc<AppState>>) -> Response {
     axum::Json(st.traffic.snapshot()).into_response()
 }
 
+/// Daily quality bench from the Team plugin cache, with the age of the run.
+async fn ops_bench() -> Response {
+    let home = crate::setup::home();
+    let (banco, ranking) = crate::bench::default_paths(&home);
+    json_response(
+        200,
+        crate::bench::load(&banco, &ranking, crate::bench::now_s()),
+    )
+}
+
 async fn ops_health(State(st): State<Arc<AppState>>) -> Response {
     let models: Vec<Value> = st
         .pool
@@ -610,6 +620,7 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         .route("/ops/keys", get(ops_keys))
         .route("/ops/health", get(ops_health))
         .route("/ops/traffic", get(ops_traffic))
+        .route("/ops/bench", get(ops_bench))
         .route("/v1/messages", post(crate::shims::messages_handler))
         .route("/v1/responses", post(crate::shims::responses_handler))
         .route(

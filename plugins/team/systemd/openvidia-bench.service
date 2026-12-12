@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenVidia daily model bench on the live models
+Documentation=https://github.com/autcir/openvidia/blob/main/plugins/README.md
+Wants=openvidia-rs.service
+After=network-online.target openvidia-rs.service
+
+[Service]
+Type=oneshot
+# The bench calls opencode, which must be on PATH. Keep this line if your node
+# or opencode lives elsewhere.
+Environment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/mise/shims/node %h/Projects/openvidia/plugins/team/bin/bench-daily.mjs
+Nice=10
+TimeoutStartSec=10800

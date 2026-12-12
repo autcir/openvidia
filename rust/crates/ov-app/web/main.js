@@ -1001,6 +1001,61 @@ async function pollHealth() {
   }
 }
 
+/* ── Daily bench ───────────────────────────── */
+function benchWhen(epochSeconds) {
+  if (!Number.isFinite(epochSeconds)) return ''
+  return new Date(epochSeconds * 1000).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+function renderBench(data) {
+  const box = $('benchList')
+  if (!box) return
+  box.innerHTML = ''
+  const bench = (data && data.bench) || {}
+  const ranking = (data && data.ranking) || {}
+  const models = Array.isArray(data && data.models) ? data.models : []
+  $('benchCount').textContent = String(models.length)
+  const status = $('benchStatus')
+  const parts = []
+  if (Number.isFinite(bench.updated_epoch_s)) parts.push(`Bench ${benchWhen(bench.updated_epoch_s)}${bench.fresh === false ? ' (stale)' : ''}`)
+  else parts.push('Bench not run yet')
+  if (Number.isFinite(ranking.updated_epoch_s)) parts.push(`ranking ${benchWhen(ranking.updated_epoch_s)}`)
+  const errors = [bench.error, ranking.error].filter(Boolean)
+  status.className = 'catalog-status' + (errors.length || bench.fresh === false ? ' warn' : '')
+  status.textContent = parts.join(' · ') + (errors.length ? ` · ${errors.join('; ')}` : '')
+  if (!models.length) {
+    box.innerHTML = '<div class="browser-empty">No daily bench yet. The nightly job runs the Team bench on the models OpenVidia serves.</div>'
+    return
+  }
+  for (const row of models) {
+    const item = document.createElement('div'); item.className = 'browser-item'
+    const info = document.createElement('div'); info.className = 'browser-info'
+    const name = document.createElement('span'); name.className = 'browser-name'; name.textContent = row.model
+    info.appendChild(name)
+    const detail = document.createElement('span'); detail.className = 'browser-date'
+    const quality = Number.isFinite(row.quality) ? `quality ${row.quality.toFixed(2)}` : 'quality not measured'
+    const seconds = Number.isFinite(row.seconds) ? ` · ${row.seconds}s` : ''
+    const when = row.quality_when ? ` · ${row.quality_when}` : ''
+    detail.textContent = `${quality}${seconds}${when}`
+    info.appendChild(detail)
+    if (row.quality_source) {
+      const badge = document.createElement('span'); badge.className = 'health-badge'; badge.textContent = row.quality_source
+      info.appendChild(badge)
+    }
+    item.appendChild(info)
+    box.appendChild(item)
+  }
+}
+
+async function pollBench() {
+  try {
+    renderBench(await api('GET', '/ops/bench'))
+  } catch (e) {
+    const st = $('benchStatus')
+    if (st) { st.className = 'catalog-status warn'; st.textContent = `Bench unavailable: ${e.message}` }
+  }
+}
+
 /* ── Init ───────────────────────────────────── */
 ;(async () => {
   try {
@@ -1021,6 +1076,8 @@ async function pollHealth() {
   renderCliTabs()
   renderUsage()
   await pollHealth()
+  await pollBench()
   setInterval(pollKeyStats, 2000)
   setInterval(pollHealth, 5000)
+  setInterval(pollBench, 60000)
 })()

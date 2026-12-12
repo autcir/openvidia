@@ -1,0 +1,281 @@
+//! Daily model bench from the Team plugin cache.
+//!
+//! The Team bench job writes `~/.cache/teamswarm/banco.json` (quality on real
+//! coding tasks, one sample per model) and the daily ranking writes
+//! `~/.cache/modelli-migliori-oggi.json`. The proxy only reads them: the
+//! dashboard shows the same quality the Team Bench tab does, plus the age of
+//! the run, so an old or missing bench is visible instead of silent.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde_json::{Value, json};
+
+/// The bench job runs once a day; a result older than this is shown as stale.
+pub const FRESH_HOURS: u64 = 24;
+
+/// The Team plugin for Herdr writes under `~/.cache/squadra`; the teamswarm
+/// bench writes the same file under `~/.cache/teamswarm`. Read whichever exists.
+pub fn default_paths(home: &Path) -> (PathBuf, PathBuf) {
+    let squadra = home.join(".cache").join("squadra").join("banco.json");
+    let teamswarm = home.join(".cache").join("teamswarm").join("banco.json");
+    let banco = if squadra.exists() { squadra } else { teamswarm };
+    (
+        banco,
+        home.join(".cache").join("modelli-migliori-oggi.json"),
+    )
+}
+
+/// The bench and the ranking name an OpenVidia model `openvidia/<id>`; the
+/// proxy traffic records `<id>`. One row per served model.
+fn served(model: &str) -> &str {
+    model.strip_prefix("openvidia/").unwrap_or(model)
+}
+
+fn number(value: &Value) -> Option<f64> {
+    value.as_f64()
+}
+
+fn text<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn read_json(path: &Path) -> (Option<Value>, Option<String>, Option<u64>) {
+    let updated = fs::metadata(path)
+        .ok()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|since| since.as_secs());
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == ErrorKind::NotFound => return (None, None, updated),
+        Err(error) => return (None, Some(error.to_string()), updated),
+    };
+    match serde_json::from_str::<Value>(&raw) {
+        Ok(value) => (Some(value), None, updated),
+        Err(error) => (None, Some(format!("invalid JSON: {error}")), updated),
+    }
+}
+
+fn fresh(updated: Option<u64>, now_s: u64) -> Option<bool> {
+    updated.map(|when| now_s.saturating_sub(when) < FRESH_HOURS * 3_600)
+}
+
+#[derive(Default)]
+struct Row {
+    quality: Option<f64>,
+    quality_source: &'static str,
+    quality_when: String,
+    seconds: Option<f64>,
+    ranking_score: Option<f64>,
+}
+
+/// Read the two cache files and merge them per served model. Missing files are
+/// not errors: the dashboard still has the live traffic. A corrupt file is
+/// reported next to the other source, which stays usable.
+pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
+    let (banco_data, banco_error, banco_updated) = read_json(banco);
+    let (ranking_data, ranking_error, ranking_updated) = read_json(ranking);
+    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    let mut banco_models = 0;
+
+    if let Some(models) = banco_data
+        .as_ref()
+        .and_then(|data| data.get("modelli"))
+        .and_then(Value::as_object)
+    {
+        banco_models = models.len();
+        for (model, info) in models {
+            let row = rows.entry(served(model).to_string()).or_default();
+            row.quality = info.get("punteggio").and_then(number);
+            row.quality_source = "bench";
+            row.quality_when = text(info, "quando").to_string();
+            row.seconds = info.get("secondi").and_then(number);
+        }
+    }
+
+    let ranking_when = ranking_data
+        .as_ref()
+        .map(|data| text(data, "generated_at"))
+        .unwrap_or_default();
+    let ranking_items: &[Value] = ranking_data
+        .as_ref()
+        .and_then(|data| data.get("ranking"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+
+    for item in ranking_items {
+        let model = text(item, "opencode");
+        if model.is_empty() {
+            continue;
+        }
+        let row = rows.entry(served(model).to_string()).or_default();
+        let score = item.get("score").and_then(number);
+        row.ranking_score = score;
+        if row.quality.is_none() {
+            row.quality = score;
+            row.quality_source = "ranking";
+            row.quality_when = ranking_when.to_string();
+        }
+        if row.seconds.is_none() {
+            row.seconds = item.get("avg_seconds").and_then(number);
+        }
+    }
+
+    let mut merged: Vec<(String, Row)> = rows.into_iter().collect();
+    merged.sort_by(|(a_id, a), (b_id, b)| {
+        b.quality
+            .unwrap_or(-1.0)
+            .total_cmp(&a.quality.unwrap_or(-1.0))
+            .then_with(|| a_id.cmp(b_id))
+    });
+    let models: Vec<Value> = merged
+        .into_iter()
+        .map(|(model, row)| {
+            json!({
+                "model": model,
+                "quality": row.quality,
+                "quality_source": row.quality_source,
+                "quality_when": row.quality_when,
+                "seconds": row.seconds,
+                "ranking_score": row.ranking_score,
+            })
+        })
+        .collect();
+
+    let bench = json!({
+        "updated_epoch_s": banco_updated,
+        "fresh": fresh(banco_updated, now_s),
+        "models": banco_models,
+        "error": banco_error,
+    });
+    let ranking = json!({
+        "updated_epoch_s": ranking_updated,
+        "fresh": fresh(ranking_updated, now_s),
+        "models": ranking_items.len(),
+        "error": ranking_error,
+    });
+
+    json!({"bench": bench, "ranking": ranking, "models": models})
+}
+
+pub fn now_s() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    fn temp_dir() -> PathBuf {
+        static COUNTER: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "ov-bench-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn joins_prefixed_bench_and_ranking_rows_with_the_served_model() {
+        let dir = temp_dir();
+        let banco = dir.join("banco.json");
+        let ranking = dir.join("ranking.json");
+        fs::write(
+            &banco,
+            r#"{"modelli":{"openvidia/nvidia/model-a":{"punteggio":0.82,"secondi":40,"quando":"2026-12-10T07:00:00Z"}}}"#,
+        )
+        .unwrap();
+        fs::write(
+            &ranking,
+            r#"{"generated_at":"2026-12-12T01:00","ranking":[{"opencode":"openvidia/nvidia/model-a","score":0.7,"avg_seconds":12},{"opencode":"opencode/free-model","score":0.95}]}"#,
+        )
+        .unwrap();
+
+        let now = fs::metadata(&banco)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + 60;
+        let value = load(&banco, &ranking, now);
+        let models = value["models"].as_array().unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0]["model"], "opencode/free-model");
+        assert_eq!(models[1]["model"], "nvidia/model-a");
+        assert_eq!(models[1]["quality"], 0.82);
+        assert_eq!(models[1]["quality_source"], "bench");
+        assert_eq!(models[1]["ranking_score"], 0.7);
+        assert_eq!(models[1]["seconds"].as_f64(), Some(40.0));
+        assert_eq!(value["bench"]["models"], 1);
+        assert_eq!(value["bench"]["fresh"], true);
+        assert_eq!(value["bench"]["error"], Value::Null);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_files_are_not_an_error_and_fresh_is_null() {
+        let dir = temp_dir();
+        let value = load(&dir.join("missing.json"), &dir.join("none.json"), now_s());
+        assert_eq!(value["models"], json!([]));
+        assert_eq!(value["bench"]["fresh"], Value::Null);
+        assert_eq!(value["ranking"]["fresh"], Value::Null);
+        assert_eq!(value["bench"]["error"], Value::Null);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_corrupt_file_is_reported_without_losing_the_other() {
+        let dir = temp_dir();
+        let banco = dir.join("banco.json");
+        let ranking = dir.join("ranking.json");
+        fs::write(&banco, "{not json").unwrap();
+        fs::write(
+            &ranking,
+            r#"{"generated_at":"2026-12-12T01:00","ranking":[{"opencode":"openvidia/nvidia/model-a","score":0.7}]}"#,
+        )
+        .unwrap();
+
+        let value = load(&banco, &ranking, now_s());
+        assert!(value["bench"]["error"].as_str().unwrap().contains("JSON"));
+        assert_eq!(value["models"][0]["model"], "nvidia/model-a");
+        assert_eq!(value["models"][0]["quality"], 0.7);
+        assert_eq!(value["models"][0]["quality_source"], "ranking");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stale_bench_is_older_than_a_day() {
+        let dir = temp_dir();
+        let banco = dir.join("banco.json");
+        fs::write(&banco, r#"{"modelli":{}}"#).unwrap();
+        let updated = fs::metadata(&banco)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let value = load(
+            &banco,
+            &dir.join("none.json"),
+            updated + FRESH_HOURS * 3_600 + 1,
+        );
+        assert_eq!(value["bench"]["fresh"], false);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
