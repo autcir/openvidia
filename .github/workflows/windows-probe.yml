@@ -1,8 +1,12 @@
 name: Windows build probe
 
 # Probe only: can this Rust tree build a Windows binary on a hosted runner?
-# Triggered by hand; it uploads the exe as an artifact and publishes nothing.
+# It runs on this branch's pushes and by hand; it uploads the exe as an artifact
+# and publishes nothing.
 on:
+  push:
+    branches:
+      - lavoro/windows-build
   workflow_dispatch:
 
 permissions:
