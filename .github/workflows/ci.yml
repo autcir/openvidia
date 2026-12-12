@@ -78,6 +78,46 @@ jobs:
 
       - run: node --test scripts/check_automation.test.mjs
 
+  windows:
+    # The Windows zip needs MinGW-w64, which lives on the persistent runner:
+    # GitHub-hosted runners are not available for this account.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: Windows package
+    timeout-minutes: 30
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+    concurrency:
+      group: windows-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Windows target
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - name: Build
+        run: cargo build --release --manifest-path rust/Cargo.toml --locked -p ov-app --target x86_64-pc-windows-gnu
+
+      - name: Package
+        run: packaging/windows/package.sh
+
+      - name: Zip contents
+        run: |
+          ZIP="rust/target/package/openvidia-rs-$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)-x86_64-pc-windows-gnu.zip"
+          unzip -l "$ZIP" | tail -6
+          sha256sum "$ZIP" rust/target/package/*.zip.sha256
+
   site:
     # The site is built here like the dashboard job: the persistent runner
     # already has the Node and npm this page needs, and a GitHub-hosted runner

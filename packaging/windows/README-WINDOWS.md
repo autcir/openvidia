@@ -84,3 +84,21 @@ one. With OpenCode, after `openvidia-rs setup`:
   `%LOCALAPPDATA%\openvidia` (the installed binary). Delete both to start clean.
 - `openvidia-rs doctor` prints where it reads and writes, and checks the keys
   without revealing them.
+
+## How this package is produced
+
+CI builds this zip on the persistent self-hosted runner with
+`mingw-w64-gcc` installed, so no GitHub-hosted runner and no manual build are
+involved:
+
+```bash
+rustup target add x86_64-pc-windows-gnu
+cargo build --release --manifest-path rust/Cargo.toml --locked -p ov-app --target x86_64-pc-windows-gnu
+packaging/windows/package.sh
+```
+
+Before that job existed, the binary was checked under Wine on Linux: the same
+request answered by the Linux build and the Windows build matched on version,
+listen port, key count, catalog, logo endpoint and a real chat completion.
+WebView2 does not run under Wine, so the dashboard window itself still needs a
+real Windows machine.
