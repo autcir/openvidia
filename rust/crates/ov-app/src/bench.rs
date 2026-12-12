@@ -94,8 +94,14 @@ pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
             if !model.starts_with("openvidia/") {
                 continue;
             }
+            // The dashboard writes its own `openvidia` auto-select entry; it is
+            // not a model the proxy serves, so it must not reach the board.
+            let id = served(model);
+            if id == "openvidia" {
+                continue;
+            }
             banco_models += 1;
-            let row = rows.entry(served(model).to_string()).or_default();
+            let row = rows.entry(id.to_string()).or_default();
             row.quality = info.get("punteggio").and_then(number);
             row.quality_source = "bench";
             row.quality_when = text(info, "quando").to_string();
@@ -119,8 +125,12 @@ pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
         if !model.starts_with("openvidia/") {
             continue;
         }
+        let id = served(model);
+        if id == "openvidia" {
+            continue;
+        }
         ranking_models += 1;
-        let row = rows.entry(served(model).to_string()).or_default();
+        let row = rows.entry(id.to_string()).or_default();
         let score = item.get("score").and_then(number);
         row.ranking_score = score;
         if row.quality.is_none() {
@@ -288,6 +298,31 @@ mod tests {
         assert_eq!(value["models"][0]["model"], "nvidia/model-a");
         assert_eq!(value["models"][0]["quality"], 0.7);
         assert_eq!(value["models"][0]["quality_source"], "ranking");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_dashboard_auto_select_entry_is_not_a_served_model() {
+        let dir = temp_dir();
+        let banco = dir.join("banco.json");
+        let ranking = dir.join("ranking.json");
+        fs::write(
+            &banco,
+            r#"{"modelli":{"openvidia/openvidia":{"punteggio":0.99,"secondi":1},"openvidia/nvidia/model-a":{"punteggio":0.82,"secondi":40}}}"#,
+        )
+        .unwrap();
+        fs::write(
+            &ranking,
+            r#"{"generated_at":"2026-12-12T01:00","ranking":[{"opencode":"openvidia/openvidia","score":0.99},{"opencode":"openvidia/nvidia/model-a","score":0.7}]}"#,
+        )
+        .unwrap();
+
+        let value = load(&banco, &ranking, now_s());
+        let models = value["models"].as_array().unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0]["model"], "nvidia/model-a");
+        assert_eq!(value["bench"]["models"], 1);
+        assert_eq!(value["ranking"]["models"], 1);
         let _ = fs::remove_dir_all(&dir);
     }
 

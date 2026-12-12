@@ -76,6 +76,8 @@ jobs:
 
       - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
 
+      - run: node --test scripts/check_automation.test.mjs
+
   site:
     # The site is built here like the dashboard job: the persistent runner
     # already has the Node and npm this page needs, and a GitHub-hosted runner
