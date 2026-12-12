@@ -24,6 +24,9 @@ OpenAI-compatible client.
 the workspace. The last Python tree is archived on the `python` branch and the
 `python-final` tag.
 
+The public page of the project is [openvidia.studiocentos.com](https://openvidia.studiocentos.com);
+the static site lives in `site/` and is published from `main`.
+
 ---
 
 ## Quick Start
