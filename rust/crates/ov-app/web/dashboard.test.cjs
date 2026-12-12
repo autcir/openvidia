@@ -144,8 +144,8 @@ test('daily bench shows quality with its source and a stale warning', async () =
       bench: { updated_epoch_s: 1_700_000_000, fresh: false, models: 3, error: null },
       ranking: { updated_epoch_s: 1_700_003_600, fresh: true, models: 10, error: null },
       models: [
-        { model: 'nvidia/good', quality: 0.82, quality_source: 'bench', quality_when: '2026-12-10T07:00:00Z', seconds: 40, ranking_score: 0.7 },
-        { model: 'opencode/free', quality: 0.95, quality_source: 'ranking', quality_when: '2026-12-12T01:00', seconds: 12, ranking_score: 0.95 }
+        { model: 'nvidia/good', quality: 0.82, quality_source: 'bench', quality_when: '2020-01-01T00:00:00Z', seconds: 40, ranking_score: 0.7 },
+        { model: 'opencode/free', quality: 0.95, quality_source: 'ranking', quality_when: '2999-01-01T00:00:00Z', seconds: 12, ranking_score: 0.95 }
       ]
     })
     return reply({})
@@ -161,8 +161,10 @@ test('daily bench shows quality with its source and a stale warning', async () =
   assert.match(texts[0], /quality 0\.82/)
   assert.match(texts[0], /40s/)
   assert.match(texts[0], /bench/)
+  assert.match(texts[0], /stale/)
   assert.match(texts[1], /quality 0\.95/)
   assert.match(texts[1], /ranking/)
+  assert.doesNotMatch(texts[1], /stale/)
 })
 
 test('daily bench says when no run exists yet', async () => {

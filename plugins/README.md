@@ -54,7 +54,7 @@ The tabs read local files and the loopback proxy, and never write:
 
 | Tab | Source |
 |---|---|
-| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over the daily bench `~/.cache/teamswarm/banco.json` (or `~/.cache/squadra/banco.json`, whichever exists) and `~/.cache/modelli-migliori-oggi.json` |
+| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over the daily bench `~/.cache/teamswarm/banco.json` (or `~/.cache/squadra/banco.json`, whichever exists) and `~/.cache/modelli-migliori-oggi.json`; only the models OpenVidia serves are listed |
 | Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` (or the same files under `~/.cache/teamswarm`) and `GET /v1/models` of the local OpenVidia |
 | Brain | the markdown files listed in `~/.config/openvidia/team.json` as `{"brainPaths": ["/abs/file.md", "/abs/dir"]}` |
 

@@ -81,14 +81,20 @@ pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
     let (ranking_data, ranking_error, ranking_updated) = read_json(ranking);
     let mut rows: BTreeMap<String, Row> = BTreeMap::new();
     let mut banco_models = 0;
+    let mut ranking_models = 0;
 
     if let Some(models) = banco_data
         .as_ref()
         .and_then(|data| data.get("modelli"))
         .and_then(Value::as_object)
     {
-        banco_models = models.len();
         for (model, info) in models {
+            // The teamswarm cache also holds models from other providers
+            // (openrouter-free, experiential, ...). OpenVidia only serves its own.
+            if !model.starts_with("openvidia/") {
+                continue;
+            }
+            banco_models += 1;
             let row = rows.entry(served(model).to_string()).or_default();
             row.quality = info.get("punteggio").and_then(number);
             row.quality_source = "bench";
@@ -110,9 +116,10 @@ pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
 
     for item in ranking_items {
         let model = text(item, "opencode");
-        if model.is_empty() {
+        if !model.starts_with("openvidia/") {
             continue;
         }
+        ranking_models += 1;
         let row = rows.entry(served(model).to_string()).or_default();
         let score = item.get("score").and_then(number);
         row.ranking_score = score;
@@ -156,7 +163,7 @@ pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
     let ranking = json!({
         "updated_epoch_s": ranking_updated,
         "fresh": fresh(ranking_updated, now_s),
-        "models": ranking_items.len(),
+        "models": ranking_models,
         "error": ranking_error,
     });
 
@@ -214,16 +221,42 @@ mod tests {
             + 60;
         let value = load(&banco, &ranking, now);
         let models = value["models"].as_array().unwrap();
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0]["model"], "opencode/free-model");
-        assert_eq!(models[1]["model"], "nvidia/model-a");
-        assert_eq!(models[1]["quality"], 0.82);
-        assert_eq!(models[1]["quality_source"], "bench");
-        assert_eq!(models[1]["ranking_score"], 0.7);
-        assert_eq!(models[1]["seconds"].as_f64(), Some(40.0));
+        // The ranking also names a non-OpenVidia model: OpenVidia does not
+        // benchmark it, so it must not appear.
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0]["model"], "nvidia/model-a");
+        assert_eq!(models[0]["quality"], 0.82);
+        assert_eq!(models[0]["quality_source"], "bench");
+        assert_eq!(models[0]["ranking_score"], 0.7);
+        assert_eq!(models[0]["seconds"].as_f64(), Some(40.0));
         assert_eq!(value["bench"]["models"], 1);
+        assert_eq!(value["ranking"]["models"], 1);
         assert_eq!(value["bench"]["fresh"], true);
         assert_eq!(value["bench"]["error"], Value::Null);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cached_models_from_other_providers_are_ignored() {
+        let dir = temp_dir();
+        let banco = dir.join("banco.json");
+        let ranking = dir.join("ranking.json");
+        fs::write(
+            &banco,
+            r#"{"modelli":{"experiential/gpt-6-luna:free":{"punteggio":1,"secondi":500},"openvidia/nvidia/model-a":{"punteggio":0.82,"secondi":40}}}"#,
+        )
+        .unwrap();
+        fs::write(
+            &ranking,
+            r#"{"generated_at":"2026-12-12T01:00","ranking":[{"opencode":"experiential/gpt-6-luna:free","score":1}]}"#,
+        )
+        .unwrap();
+        let value = load(&banco, &ranking, now_s());
+        let models = value["models"].as_array().unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0]["model"], "nvidia/model-a");
+        assert_eq!(value["bench"]["models"], 1);
+        assert_eq!(value["ranking"]["models"], 0);
         let _ = fs::remove_dir_all(&dir);
     }
 

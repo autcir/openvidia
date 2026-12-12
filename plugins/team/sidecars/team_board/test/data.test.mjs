@@ -52,6 +52,30 @@ test('readBench merges banco and ranking, sorts by quality desc', () => {
   });
 });
 
+test('readBench ignores cached models from other providers', () => {
+  withTemp((dir) => {
+    const banco = join(dir, 'banco.json');
+    const ranking = join(dir, 'ranking.json');
+    writeFileSync(banco, JSON.stringify({
+      modelli: {
+        'openvidia/nvidia/served': { punteggio: 0.8, secondi: 20 },
+        'experiential/gpt-6-luna:free': { punteggio: 1, secondi: 500 },
+      },
+    }));
+    writeFileSync(ranking, JSON.stringify({
+      generated_at: '2026-12-12T01:00:00Z',
+      ranking: [
+        { opencode: 'openvidia/nvidia/served', score: 0.7 },
+        { opencode: 'opencode/free-model', score: 0.95 },
+      ],
+    }));
+    const res = readBench(banco, ranking);
+    assert.deepEqual(res.rows.map((r) => r.id), ['nvidia/served']);
+    assert.equal(res.rows[0].quality, 0.8);
+    assert.equal(res.rows[0].qualitySource, 'bench');
+  });
+});
+
 test('readBench joins an openvidia bench row with its served traffic row', () => {
   withTemp((dir) => {
     const banco = join(dir, 'banco.json');
@@ -297,7 +321,7 @@ test('readBench live traffic wins over cached scores and adds tokens/s', () => {
 test('a missing traffic endpoint leaves cached rows untouched', () => {
   withTemp((dir) => {
     const banco = join(dir, 'banco.json');
-    writeFileSync(banco, JSON.stringify({ modelli: { 'nvidia/model-a': { punteggio: 0.9, secondi: 30 } } }));
+    writeFileSync(banco, JSON.stringify({ modelli: { 'openvidia/nvidia/model-a': { punteggio: 0.9, secondi: 30 } } }));
     const res = readBench(banco, join(dir, 'none.json'), { models: [], error: 'traffic HTTP 401' });
     assert.equal(res.rows.length, 1);
     assert.equal(res.rows[0].quality, 0.9);
