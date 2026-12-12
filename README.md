@@ -62,7 +62,7 @@ dashboard behavior tests.
 
 ## Plugins
 
-[`plugins/`](plugins/) holds plugins for tools that use OpenVidia. The first one is **Team for Antigravity**: swarm workers on the models that are alive, plus a side panel with Bench, Providers and Brain tabs. The Bench tab reads OpenVidia's live traffic, so it lists the models the proxy actually serves with reliability, p95 TTFT and tokens per second. See [plugins/README.md](plugins/README.md).
+[`plugins/`](plugins/) holds plugins for tools that use OpenVidia. The first one is **Team for Antigravity**: swarm workers on the models that are alive, plus a side panel with Bench, Providers and Brain tabs. The Bench tab reads OpenVidia's live traffic, so it lists the models the proxy actually serves with reliability, p95 TTFT and tokens per second, over the last 20 samples once there are enough. See [plugins/README.md](plugins/README.md).
 
 ## Commands
 

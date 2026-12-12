@@ -87,8 +87,11 @@ Outcomes:
 
 `GET /ops/traffic` (control token required) returns per-model sample counts,
 success and error counts, TTFT p50 and p95, total p50, summed completion tokens
-and tokens per second. The in-memory window holds the last 256 samples per
-model; the API does not re-read the file.
+and tokens per second. Each row also carries a `recent` object for the last 20
+samples, the same window routing uses, so a client that shows the tab reflects a
+policy change quickly instead of waiting for 256 samples to roll over. The
+in-memory window holds the last 256 samples per model; the API does not re-read
+the file.
 
 TTFT is measured from the proxy receiving the request to the first non-comment
 SSE frame. For non-streaming responses it is not recorded. Chat streams ask the

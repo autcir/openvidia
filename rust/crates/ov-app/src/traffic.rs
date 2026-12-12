@@ -135,12 +135,31 @@ impl TrafficStore {
             .into_iter()
             .map(|(model, series)| {
                 let samples: Vec<&TrafficSample> = series.iter().collect();
+                let recent: Vec<&TrafficSample> = series.iter().rev().take(ORDER_WINDOW).collect();
                 let mut ttft: Vec<f64> = samples.iter().filter_map(|sample| sample.ttft_s).collect();
                 let mut total: Vec<f64> = samples.iter().map(|sample| sample.total_s).collect();
                 let mut ttft_for_p50 = ttft.clone();
                 let complete = count(series, Outcome::Complete);
                 let tokens: u64 = samples.iter().filter_map(|sample| sample.completion_tokens).sum();
                 let token_seconds: f64 = samples
+                    .iter()
+                    .filter(|sample| sample.completion_tokens.is_some())
+                    .map(|sample| sample.total_s)
+                    .sum();
+                let mut recent_ttft: Vec<f64> =
+                    recent.iter().filter_map(|sample| sample.ttft_s).collect();
+                let mut recent_ttft_for_p50 = recent_ttft.clone();
+                let mut recent_total: Vec<f64> =
+                    recent.iter().map(|sample| sample.total_s).collect();
+                let recent_complete = recent
+                    .iter()
+                    .filter(|sample| sample.outcome == Outcome::Complete)
+                    .count();
+                let recent_tokens: u64 = recent
+                    .iter()
+                    .filter_map(|sample| sample.completion_tokens)
+                    .sum();
+                let recent_token_seconds: f64 = recent
                     .iter()
                     .filter(|sample| sample.completion_tokens.is_some())
                     .map(|sample| sample.total_s)
@@ -160,6 +179,16 @@ impl TrafficStore {
                     "total_p50_s": percentile(&mut total, 0.50),
                     "completion_tokens": tokens,
                     "tokens_per_s": (token_seconds > 0.0).then_some(tokens as f64 / token_seconds),
+                    // The latest window reflects the current policy; the full window
+                    // still carries the history for p95 and reliability.
+                    "recent": {
+                        "samples": recent.len(),
+                        "reliability": if recent.is_empty() { 0.0 } else { recent_complete as f64 / recent.len() as f64 },
+                        "ttft_p50_s": percentile(&mut recent_ttft_for_p50, 0.50),
+                        "ttft_p95_s": percentile(&mut recent_ttft, 0.95),
+                        "total_p50_s": percentile(&mut recent_total, 0.50),
+                        "tokens_per_s": (recent_token_seconds > 0.0).then_some(recent_tokens as f64 / recent_token_seconds),
+                    },
                 })
             })
             .collect();
@@ -351,6 +380,27 @@ mod tests {
         assert_eq!(snapshot["models"][0]["ttft_p50_s"], 3.0);
         assert_eq!(snapshot["models"][0]["ttft_p95_s"], 5.0);
         assert_eq!(snapshot["models"][0]["completion_tokens"], 50);
+    }
+
+    #[test]
+    fn snapshot_reports_a_recent_window_next_to_the_full_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TrafficStore::load(dir.path());
+        for _ in 0..30 {
+            store.record(sample("vendor/model", 5.0, Outcome::Complete));
+        }
+        for _ in 0..20 {
+            store.record(sample("vendor/model", 0.5, Outcome::Complete));
+        }
+        let snapshot = store.snapshot();
+        let row = &snapshot["models"][0];
+        assert_eq!(row["samples"], 50);
+        assert_eq!(row["ttft_p50_s"], 5.0);
+        assert_eq!(row["recent"]["samples"], 20);
+        assert_eq!(row["recent"]["ttft_p50_s"], 0.5);
+        assert_eq!(row["recent"]["total_p50_s"], 1.5);
+        assert_eq!(row["recent"]["reliability"], 1.0);
+        assert_eq!(row["recent"]["tokens_per_s"], json!(10.0 / 1.5));
     }
 
     #[test]

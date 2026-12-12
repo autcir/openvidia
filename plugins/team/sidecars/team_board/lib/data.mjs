@@ -11,6 +11,13 @@ function readJsonFile(path) {
   }
 }
 
+function cacheWarning(label, error) {
+  // A missing bench cache is normal on a machine that never ran the Squadra
+  // bench: the live traffic from the proxy already fills the tab.
+  if (!error || error.includes('ENOENT')) return '';
+  return `${label}: ${error}`;
+}
+
 function asObject(value) {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value;
   return {};
@@ -97,16 +104,21 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
 
   // OpenVidia's own completed traffic is the freshest evidence: it replaces the
   // cached score and seconds for the same model and adds tokens/s, which no cache
-  // file carries. Cache rows without traffic stay visible.
+  // file carries. Once the recent window has enough samples, the tab shows that
+  // window instead of the full history, so a policy change shows up quickly.
+  const recentMin = toNumber(traffic?.order_min_samples) ?? 5;
   for (const rowRaw of trafficModels) {
     const t = asObject(rowRaw);
     const id = typeof t.model === 'string' ? t.model : '';
     if (!id) continue;
     const samples = toNumber(t.samples);
-    const reliability = toNumber(t.reliability);
-    const total = toNumber(t.total_p50_s);
-    const tps = toNumber(t.tokens_per_s);
-    const p95 = toNumber(t.ttft_p95_s);
+    const recent = asObject(t.recent);
+    const recentSamples = toNumber(recent.samples);
+    const useRecent = recentSamples != null && recentSamples >= recentMin;
+    const reliability = toNumber(useRecent ? recent.reliability : t.reliability);
+    const total = toNumber(useRecent ? recent.total_p50_s : t.total_p50_s);
+    const tps = toNumber(useRecent ? recent.tokens_per_s : t.tokens_per_s);
+    const p95 = toNumber(useRecent ? recent.ttft_p95_s : t.ttft_p95_s);
     const existing = rowsById.get(id) || {
       id,
       provider: providerOf(id),
@@ -120,6 +132,7 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
     if (total != null) existing.seconds = total;
     const parts = [];
     if (samples != null) parts.push(`${samples} samples`);
+    if (useRecent) parts.push(`last ${recentSamples}`);
     if (tps != null) parts.push(`${tps.toFixed(1)} tok/s`);
     if (p95 != null) parts.push(`p95 ${p95.toFixed(2)}s`);
     existing.detail = parts.join(', ');
@@ -136,8 +149,10 @@ export function readBench(bancoPath, rankingPath, traffic = null) {
   });
 
   const errors = [];
-  if (banco.error) errors.push(`banco: ${banco.error}`);
-  if (ranking.error) errors.push(`ranking: ${ranking.error}`);
+  const bancoWarning = cacheWarning('banco', banco.error);
+  const rankingWarning = cacheWarning('ranking', ranking.error);
+  if (bancoWarning) errors.push(bancoWarning);
+  if (rankingWarning) errors.push(rankingWarning);
   return {
     rows,
     error: errors.length ? errors.join('; ') : '',
@@ -191,8 +206,10 @@ export function readProviders(statoPath, sondaPath, liveIds, nowMs = Date.now())
   }
 
   const errors = [];
-  if (stato.error) errors.push(`stato: ${stato.error}`);
-  if (sonda.error) errors.push(`sonda: ${sonda.error}`);
+  const statoWarning = cacheWarning('stato', stato.error);
+  const sondaWarning = cacheWarning('sonda', sonda.error);
+  if (statoWarning) errors.push(statoWarning);
+  if (sondaWarning) errors.push(sondaWarning);
   return {
     rows,
     providers: Array.from(byProvider.values()).sort((a, b) => a.name.localeCompare(b.name)),

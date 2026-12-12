@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `/ops/traffic` rows now carry a `recent` window with the last 20 samples. The
+  Team Bench tab prefers it once the routing minimum is met, and no longer
+  reports a missing bench cache as an error, so a model change shows up within a
+  few requests instead of waiting for the 256-sample history to roll over.
 - Inkling 2 Small now turns reasoning off through its native
   `reasoning_effort: none`; the chat-template toggle does nothing on this model.
   Median total time on a two-sentence question fell from 15.6 s to 3.4 s and the

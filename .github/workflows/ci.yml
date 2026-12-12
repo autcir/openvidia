@@ -62,6 +62,18 @@ jobs:
 
       - run: node --test rust/crates/ov-app/web/dashboard.test.cjs
 
+  plugins:
+    # The Team sidecar is plain Node: data and wiring tests need no Antigravity.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: Team plugin tests
+    timeout-minutes: 5
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
+
   shell:
     # Every tracked shell script, not a hand-written list.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

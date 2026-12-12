@@ -53,14 +53,55 @@ test('readBench handles missing and corrupt files', () => {
     const corrupt = join(dir, 'bad.json');
     writeFileSync(corrupt, '{not json');
 
+    // A missing bench cache is normal: the live traffic fills the tab.
     const missingRes = readBench(missing, missing);
     assert.equal(missingRes.rows.length, 0);
-    assert.match(missingRes.error, /banco:/);
-    assert.match(missingRes.error, /ranking:/);
+    assert.equal(missingRes.error, '');
 
     const corruptRes = readBench(corrupt, corrupt);
     assert.equal(corruptRes.rows.length, 0);
     assert.match(corruptRes.error, /banco:/);
+  });
+});
+
+test('readBench prefers the recent traffic window once it has enough samples', () => {
+  withTemp((dir) => {
+    const missing = join(dir, 'none.json');
+    const traffic = {
+      order_min_samples: 5,
+      models: [{
+        model: 'nvidia/fast',
+        samples: 200,
+        reliability: 0.5,
+        total_p50_s: 12,
+        tokens_per_s: 2,
+        ttft_p95_s: 9,
+        recent: { samples: 20, reliability: 1, total_p50_s: 3, tokens_per_s: 30, ttft_p95_s: 1.2 },
+      }],
+    };
+    const res = readBench(missing, missing, traffic);
+    assert.equal(res.error, '');
+    assert.equal(res.rows.length, 1);
+    assert.equal(res.rows[0].score, 1);
+    assert.equal(res.rows[0].seconds, 3);
+    assert.equal(res.rows[0].tokensPerS, 30);
+    assert.match(res.rows[0].detail, /200 samples, last 20/);
+
+    // Below the routing minimum the full window still wins.
+    const full = readBench(missing, missing, {
+      order_min_samples: 5,
+      models: [{
+        model: 'nvidia/fast',
+        samples: 3,
+        reliability: 0.9,
+        total_p50_s: 7,
+        tokens_per_s: 5,
+        ttft_p95_s: 4,
+        recent: { samples: 3, reliability: 0.9, total_p50_s: 7, tokens_per_s: 5, ttft_p95_s: 4 },
+      }],
+    });
+    assert.equal(full.rows[0].seconds, 7);
+    assert.doesNotMatch(full.rows[0].detail, /last 3/);
   });
 });
 
@@ -129,11 +170,11 @@ test('readProviders minutesLeft never negative and missing files are safe', () =
     }));
     const res = readProviders(stato, join(dir, 'missing.json'), [], now);
     assert.equal(res.rows[0].minutesLeft, 0);
-    assert.match(res.error, /sonda:/);
+    assert.equal(res.error, '');
 
     const missing = readProviders(join(dir, 'no1.json'), join(dir, 'no2.json'), [], now);
     assert.deepEqual(missing.rows, []);
-    assert.match(missing.error, /stato:/);
+    assert.equal(missing.error, '');
   });
 });
 
