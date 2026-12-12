@@ -193,8 +193,14 @@ shipped model policy, then the global value for models without a policy:
 |-------|---------|
 | `moonshotai/kimi-k3.1-pro` | native `reasoning_effort: max` |
 | `z-ai/glm-5.3-flash` | native `reasoning_effort: low` |
+| `thinkingmachines/inkling-2-small` | native `reasoning_effort: none` (thinking off) |
 | `nvidia/*`, `poolside/*` | thinking off (fast first token) |
 | everything else | the model default |
+
+Inkling ignores the chat-template toggle, so the proxy turns its reasoning off
+through the native level instead. MiniMax M3.1 and Step 5 Preview also read
+`reasoning_effort` directly, but they already run fast on the default and only
+change when a per-model or global effort asks for it.
 
 The dashboard buttons write the per-model entry for the active model; `auto`
 removes it and restores the policy. A global value set there still applies to
