@@ -142,3 +142,9 @@ becomes `high`) instead of forwarding a level the model may reject.
 Policy for Inkling is thinking off; the request carries `reasoning_effort: none`
 and never the inert chat-template toggle. A client value still wins, and a
 per-model effort raises it through the native levels.
+
+After the service reload, three Inkling requests with no effort field through
+the live proxy measured 0.56 s TTFT, 3.13 s total and 86 tokens at the median;
+the dashboard reports thinking `off` inherited for the active model. An explicit
+`reasoning_effort: high` request took 21.8 s and produced 177 tokens, so a client
+value still wins over the policy.
