@@ -97,9 +97,6 @@ const IconFallback = () => (
 
 const ShotBar = ({ label }: { label: string }) => (
   <div className="shot-bar" aria-hidden="true">
-    <span className="shot-dot" />
-    <span className="shot-dot" />
-    <span className="shot-dot" />
     <span className="shot-url">{label}</span>
   </div>
 )
@@ -109,10 +106,6 @@ export default function Page() {
     <>
       <section className="hero" id="top">
         <div className="wrap hero-in">
-          <p className="hero-badge">
-            <span className="pulse" aria-hidden="true" />
-            Rust · MIT · loopback only
-          </p>
           <h1>
             Every free NVIDIA key,
             <br />
@@ -152,7 +145,7 @@ export default function Page() {
           </p>
 
           <figure className="shot hero-shot">
-            <ShotBar label="127.0.0.1:1919 — proxy control" />
+            <ShotBar label="127.0.0.1:1919 · proxy control" />
             <img
               src="/shots/dashboard-top.webp"
               width={1280}
@@ -172,10 +165,7 @@ export default function Page() {
       <section className="band" id="features">
         <div className="wrap">
           <header className="band-head">
-            <p className="eyebrow">
-              <span className="dot" aria-hidden="true" />
-              What it does
-            </p>
+            <p className="eyebrow">What it does</p>
             <h2 className="h2">A pool of keys behind one stable URL.</h2>
             <p className="band-lead">
               Clients keep pointing at localhost. OpenVidia handles the part that breaks:
@@ -231,10 +221,7 @@ export default function Page() {
       <section className="band band-alt" id="start">
         <div className="wrap">
           <header className="band-head">
-            <p className="eyebrow">
-              <span className="dot" aria-hidden="true" />
-              Quick start
-            </p>
+            <p className="eyebrow">Quick start</p>
             <h2 className="h2">One tarball, one user service.</h2>
             <p className="band-lead">
               The installer writes <code>~/.local/bin/openvidia-rs</code> and the systemd user
@@ -269,10 +256,7 @@ export default function Page() {
       <section className="band docs" id="docs">
         <div className="wrap">
           <header className="band-head docs-head">
-            <p className="eyebrow">
-              <span className="dot" aria-hidden="true" />
-              Documentation
-            </p>
+            <p className="eyebrow">Documentation</p>
             <h2 className="h2">How it works, and what to do when it doesn&rsquo;t.</h2>
             <p className="band-lead">
               A short reference for the behaviour that matters in daily use. The repository keeps
@@ -415,7 +399,7 @@ export default function Page() {
                   window and no tray in this build.
                 </p>
                 <figure className="shot shot-inline">
-                  <ShotBar label="127.0.0.1:1919 — models" />
+                  <ShotBar label="127.0.0.1:1919 · models" />
                   <img
                     src="/shots/dashboard-models.webp"
                     width={1120}

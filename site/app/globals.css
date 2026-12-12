@@ -209,23 +209,14 @@ kbd {
 }
 
 .eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 0.75rem;
+  display: block;
+  margin: 0 0 6px;
+  font-size: 0.8rem;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--color-accent-strong);
 }
 
-.eyebrow .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-accent);
-}
+
 
 .h2 {
   font-size: clamp(1.75rem, 3.4vw, 2.6rem);
@@ -535,18 +526,6 @@ kbd {
   pointer-events: none;
 }
 
-.hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  background-size: 64px 64px;
-  -webkit-mask-image: radial-gradient(70% 55% at 50% 0%, #000 20%, transparent 80%);
-  mask-image: radial-gradient(70% 55% at 50% 0%, #000 20%, transparent 80%);
-  pointer-events: none;
-}
-
 .hero-in {
   position: relative;
   z-index: 1;
@@ -554,29 +533,6 @@ kbd {
   flex-direction: column;
   align-items: center;
   text-align: center;
-}
-
-.hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  margin: 0;
-  padding: 7px 14px;
-  border: 1px solid #2d3a2a;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.04);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  color: #b7c4ae;
-}
-
-.pulse {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #9bdc2e;
-  box-shadow: 0 0 0 4px rgb(155 220 46 / 0.16);
 }
 
 .hero h1 {
@@ -738,17 +694,6 @@ kbd {
 .hero-shot .shot-bar {
   border-bottom-color: #222b20;
   background: #0b100c;
-}
-
-.shot-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--color-line);
-}
-
-.hero-shot .shot-dot {
-  background: #354132;
 }
 
 .shot-url {
