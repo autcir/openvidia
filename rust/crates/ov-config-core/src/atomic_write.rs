@@ -33,6 +33,9 @@ fn write_temporary_then_rename(
     temporary: &Path,
     destination: &Path,
     content: &str,
+    // On Windows the file keeps the profile directory ACL: a Unix mode has no
+    // equivalent there, so the parameter stays unused on that target.
+    #[cfg_attr(not(unix), allow(unused_variables))]
     mode: u32,
 ) -> Result<(), ConfigError> {
     let mut file = fs::OpenOptions::new()

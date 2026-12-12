@@ -48,6 +48,21 @@ openvidia-rs setup
 The installer writes `~/.local/bin/openvidia-rs` and the systemd user unit. It
 never uses root. The tarball also contains a desktop icon.
 
+### Windows
+
+Windows gets the same proxy in a zip. Download
+`openvidia-rs-$V-x86_64-pc-windows-gnu.zip` from the release, extract it and run
+`powershell -ExecutionPolicy Bypass -File .\install.ps1` inside the extracted
+folder. The script copies the binary under your user profile and adds it to your
+PATH; it needs no administrator rights. Then `openvidia-rs setup` and
+`openvidia-rs`, as on Linux, with no service manager. Keys and configuration
+live in `%APPDATA%\openvidia`. The full guide ships inside the zip as
+`README-WINDOWS.md`.
+
+The Windows package is produced from Linux with MinGW-w64 by
+`packaging/windows/package.sh`, which takes the exe built with
+`cargo build --release --target x86_64-pc-windows-gnu`.
+
 ### From source
 
 ```bash
