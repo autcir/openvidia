@@ -31,10 +31,10 @@
   async function loadLogoCatalog() {
     if (logoCatalog) return logoCatalog;
     if (logoCatalogPending) return logoCatalogPending;
-    logoCatalogPending = fetch(LOGO_BASE + '/api/logos')
+    logoCatalogPending = fetch(LOGO_BASE + '/logos/catalog.json')
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
-        logoCatalog = body && body.logos && typeof body.logos === 'object' ? body.logos : {};
+        logoCatalog = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
         return logoCatalog;
       })
       .catch(() => {
@@ -58,7 +58,8 @@
 
   function logoMark(family) {
     if (!family) return null;
-    const url = logoCatalog && logoCatalog[family] ? logoCatalog[family] : null;
+    // The catalog comes from the proxy, not from the harness.
+  const url = logoCatalog[family] ? logoCatalog[family] : null;
     const wrap = make('span', 'sq-model-mark');
     if (url) {
       const img = document.createElement('img');
@@ -594,7 +595,15 @@
   }
 
   function install() {
-    wireOurButtons();
+    // The host app ships no icon of its own: an empty data icon keeps the
+  // favicon request from failing on the network tab.
+  if (!document.querySelector('link[rel="icon"]')) {
+    const icon = document.createElement('link');
+    icon.rel = 'icon';
+    icon.href = 'data:,';
+    document.head.appendChild(icon);
+  }
+  wireOurButtons();
     wireNativeTabClicks();
     wireBrainSearch();
     observeNativeView();

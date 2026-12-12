@@ -1,0 +1,39 @@
+{
+ "report": {
+  "bench": {
+   "total": 14,
+   "withImg": 12,
+   "loaded": 12,
+   "sample": [
+    {
+     "hasImg": true,
+     "loaded": true,
+     "src": "http://127.0.0.1:1919/logos/minimaxai.jpeg"
+    },
+    {
+     "hasImg": true,
+     "loaded": true,
+     "src": "http://127.0.0.1:1919/logos/mistralai.png"
+    },
+    {
+     "hasImg": true,
+     "loaded": true,
+     "src": "http://127.0.0.1:1919/logos/moonshotai.jpeg"
+    },
+    {
+     "hasImg": false,
+     "loaded": false,
+     "src": null
+    }
+   ]
+  },
+  "providers": {
+   "total": 117,
+   "withImg": 56,
+   "loaded": 56
+  }
+ },
+ "problems": [
+  "T2 2 bench marks without image"
+ ]
+}

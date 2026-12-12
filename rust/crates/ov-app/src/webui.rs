@@ -252,6 +252,23 @@ async fn logos_index() -> Response {
     json_response(200, Value::Object(out))
 }
 
+/// Same catalog as `/api/logos`, served from the public logo path so that
+/// other origin sidecars (the Team board runs on another port) can read it.
+/// Only file names are exposed: the images themselves are public on loopback.
+async fn logos_catalog_json() -> Response {
+    let map: serde_json::Map<String, Value> = crate::logos::catalog()
+        .into_iter()
+        .map(|(family, url)| (family.to_string(), Value::String(url)))
+        .collect();
+    let body = serde_json::to_string(&Value::Object(map)).unwrap_or_else(|_| "{}".into());
+    Response::builder()
+        .status(200)
+        .header("content-type", "application/json")
+        .header("access-control-allow-origin", "*")
+        .body(body.into())
+        .unwrap_or_else(|_| Response::new("{}".into()))
+}
+
 /// Antigravity model list scope: favorites only, or the full catalog.
 async fn cloudcode_scope_get(State(st): State<Arc<AppState>>) -> Response {
     let only = std::fs::read_to_string(st.config_dir.join("cloudcode_scope.json"))
@@ -453,6 +470,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         )
         .route("/logo.png", get(|| async { asset(LOGO, "image/png") }))
         .route("/logos/{file}", get(crate::logos::serve))
+        .route("/logos/catalog.json", get(logos_catalog_json))
         .route(
             "/favicon.ico",
             get(|| async { asset(FAVICON, "image/x-icon") }),
