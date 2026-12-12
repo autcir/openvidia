@@ -240,6 +240,40 @@ async fn model_health(State(st): State<Arc<AppState>>) -> Response {
     json_response(200, Value::Object(map))
 }
 
+/// Bundled provider logos, family to URL, for clients that list models
+/// outside the `/v1/models` payload.
+async fn logos_index() -> Response {
+    let map: serde_json::Map<String, Value> = crate::logos::catalog()
+        .into_iter()
+        .map(|(family, url)| (family.to_string(), Value::String(url)))
+        .collect();
+    let mut out = serde_json::Map::new();
+    out.insert("logos".to_string(), Value::Object(map));
+    json_response(200, Value::Object(out))
+}
+
+/// Antigravity model list scope: favorites only, or the full catalog.
+async fn cloudcode_scope_get(State(st): State<Arc<AppState>>) -> Response {
+    let only = std::fs::read_to_string(st.config_dir.join("cloudcode_scope.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("only_favorites").and_then(Value::as_bool))
+        .unwrap_or(false);
+    json_response(200, json!({"only_favorites": only}))
+}
+
+async fn cloudcode_scope_set(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
+    let only = body
+        .get("only_favorites")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    config::ensure_private_dir(&st.config_dir);
+    let text = serde_json::to_string_pretty(&json!({"only_favorites": only}))
+        .unwrap_or_else(|_| "{}".into());
+    let _ = config::write_private(&st.config_dir.join("cloudcode_scope.json"), &text);
+    json_response(200, json!({"ok": true, "only_favorites": only}))
+}
+
 async fn stop(State(st): State<Arc<AppState>>) -> Response {
     st.running.store(false, Ordering::Relaxed);
     json_response(200, json!({"ok": true, "status": "stopped"}))
@@ -418,6 +452,7 @@ pub fn routes() -> Router<Arc<AppState>> {
             get(|| async { asset(MAIN_JS, "text/javascript") }),
         )
         .route("/logo.png", get(|| async { asset(LOGO, "image/png") }))
+        .route("/logos/{file}", get(crate::logos::serve))
         .route(
             "/favicon.ico",
             get(|| async { asset(FAVICON, "image/x-icon") }),
@@ -431,6 +466,11 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/keys/stats", get(keys_stats))
         .route("/api/model", get(model_get).post(model_set))
         .route("/api/presets", get(presets_get).post(presets_set))
+        .route(
+            "/api/cloudcode-scope",
+            get(cloudcode_scope_get).post(cloudcode_scope_set),
+        )
+        .route("/api/logos", get(logos_index))
         .route("/api/model-health", get(model_health))
         .route("/api/stop", post(stop))
         .route("/api/start", post(start))

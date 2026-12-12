@@ -474,10 +474,15 @@ test('Recent renders official names, exact IDs, dates and use cases as text', as
   d.run("modelFilter = 'recent'")
   await d.run('fetchModels()')
   const info = d.nodes.get('modelList').children[0].children[0]
-  assert.equal(info.children[0].textContent, 'Current <Model>')
-  assert.equal(info.children[1].textContent, 'vendor/current')
-  assert.equal(info.children[2].textContent, 'Updated 2026-11-13')
-  assert.equal(info.children[3].textContent, 'Agentic coding · Tool use')
+  // The row starts with the vendor logo, so the name is picked by class, not index.
+  const field = cls => {
+    for (const el of info.children) if (el.className.split(' ').indexOf(cls) !== -1) return el
+    throw new Error(`no element with class ${cls}`)
+  }
+  assert.equal(field('browser-name').textContent, 'Current <Model>')
+  assert.equal(field('browser-id').textContent, 'vendor/current')
+  assert.equal(field('browser-date').textContent, 'Updated 2026-11-13')
+  assert.equal(field('browser-use-cases').textContent, 'Agentic coding · Tool use')
   assert.match(d.nodes.get('catalogInfo').textContent, /not benchmark strength/)
   d.nodes.get('modelSearch').value = 'agentic'
   assert.equal(d.run('getFilteredModels().length'), 1)

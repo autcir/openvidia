@@ -484,6 +484,11 @@ header{
 .browser-item:hover{background:rgba(118,185,0,0.06);border-color:var(--nv-line-soft)}
 .browser-item.active{background:rgba(118,185,0,0.1);border-color:var(--nv-line)}
 .browser-name{font-family:var(--nv-font-display);font-size:var(--nv-fs-3);color:var(--nv-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.model-logo{flex:0 0 auto;display:inline-flex;align-items:center}
+.scope-toggle{display:flex;align-items:center;gap:var(--nv-s-2);margin:var(--nv-s-2) 0;font-size:var(--nv-fs-2);color:var(--nv-text-2);cursor:pointer}
+.scope-toggle input{accent-color:var(--nv-accent);width:14px;height:14px;cursor:pointer}
+.model-logo img{width:20px;height:20px;border-radius:5px;display:block;object-fit:cover}
+.model-mark{flex:0 0 auto;width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-family:var(--nv-font-display);font-size:11px;font-weight:700;color:#fff}
 .browser-item.active .browser-name{color:var(--nv-accent)}
 .browser-owner{font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);color:var(--nv-text-2);flex-shrink:0}
 .browser-acts{display:flex;align-items:center;flex-shrink:0;gap:var(--nv-s-1)}

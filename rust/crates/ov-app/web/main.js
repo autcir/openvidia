@@ -216,6 +216,24 @@ async function savePresets(next) {
   } catch (e) { toast(`Could not save favorites: ${e.message}`, 'error'); return false }
 }
 
+// Antigravity answers with the catalog or the favorites only (cloudcode_scope.json).
+async function loadCloudScope() {
+  try {
+    const r = await api('GET', '/api/cloudcode-scope')
+    $('cloudScopeToggle').checked = r.only_favorites === true
+  } catch (_) { $('cloudScopeToggle').checked = false }
+}
+$('cloudScopeToggle').addEventListener('change', async e => {
+  const only = e.target.checked === true
+  try {
+    await api('POST', '/api/cloudcode-scope', { only_favorites: only })
+    toast(only ? 'Antigravity will list your favorites only' : 'Antigravity will list the full catalog', 'ok')
+  } catch (err) {
+    e.target.checked = !only
+    toast(`Could not change the Antigravity list: ${err && err.message ? err.message : 'request failed'}`, 'error')
+  }
+})
+
 function shortLabel(id) {
   return id.split('/').pop()
 }
@@ -341,6 +359,34 @@ async function setFallback(mode) {
 
 /* ── Models browser ──────────────────────────── */
 const FILTERS = ['tested', 'recent', 'starred', 'all']
+
+// Logo of the model family, or a colored monogram when no logo is bundled yet.
+function modelMark(m) {
+  const fam = String(m.id || '').split('/')[0] || m.owned_by || ''
+  if (typeof m.logo === 'string' && /^\/logos\/[\w.-]+$/.test(m.logo)) {
+    const wrap = document.createElement('span')
+    wrap.className = 'model-logo'
+    const img = document.createElement('img')
+    img.src = m.logo
+    img.alt = ''
+    img.width = 20
+    img.height = 20
+    img.loading = 'lazy'
+    img.decoding = 'async'
+    wrap.appendChild(img)
+    wrap.title = fam
+    return wrap
+  }
+  if (!fam) return null
+  const mark = document.createElement('span')
+  mark.className = 'model-mark'
+  mark.textContent = fam.slice(0, 1).toUpperCase()
+  mark.title = fam
+  let hash = 0
+  for (const ch of fam) hash = (hash * 31 + ch.charCodeAt(0)) % 360
+  mark.style.background = `hsl(${hash} 62% 42%)`
+  return mark
+}
 
 function validationState(model) {
   const evidence = model.validation
@@ -515,6 +561,8 @@ function renderModelList() {
     // response (enriched by the proxy with ModelHealth). Remote data never
     // becomes markup.
     const info = document.createElement('div'); info.className = 'browser-info'
+    const logo = modelMark(m)
+    if (logo) info.appendChild(logo)
     const officialName = typeof m.catalog?.display_name === 'string' ? m.catalog.display_name : ''
     const nm = document.createElement('span'); nm.className = 'browser-name'; nm.textContent = officialName || m.id
     info.appendChild(nm)
@@ -1081,6 +1129,7 @@ async function pollBench() {
     if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
     await loadModel()
     await loadPresets()
+    await loadCloudScope()
     await fetchModels()
     // Enrich the key list with stats once they arrive; do not change what the
     // list shows once the catalog is loaded.

@@ -122,6 +122,9 @@
 }
 
 .sq-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   font-size: 13px;
   font-weight: 600;
@@ -172,6 +175,38 @@
 .sq-model-id {
   color: var(--text);
   word-break: break-word;
+}
+
+/* Family logo, or a monogram when the proxy has none for that family. */
+.sq-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  vertical-align: -3px;
+}
+
+.sq-model-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-transform: uppercase;
+}
+
+.sq-model-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .sq-model-sub {

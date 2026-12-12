@@ -103,6 +103,10 @@
             <div class="bento-body-inner">
               <p class="model-guidance">Choose a model here, then select <code>openvidia/openvidia</code> in OpenCode. Check tools verifies streaming and tool results. ▶ checks availability only; neither is a coding-quality benchmark.</p>
               <button class="btn btn-xs" id="refreshModelsBtn" type="button">Refresh catalog</button>
+              <label class="scope-toggle" title="Answers the Antigravity model picker with the favorites only. Off means the full catalog, plus a real Google list when an account is signed in.">
+                <input type="checkbox" id="cloudScopeToggle" />
+                <span>Antigravity list: favorites only</span>
+              </label>
               <div class="catalog-status" id="catalogStatus" role="status" aria-live="polite">Catalog not loaded</div>
               <div class="catalog-status" id="catalogInfo">Tested tools requires fresh streaming and tool-result checks.</div>
               <div class="browser-filters" id="modelFilters"></div>

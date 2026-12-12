@@ -21,6 +21,68 @@
     return el;
   }
 
+  // Provider logos come from the local proxy (port 1919). The catalog is read
+  // once, before the rows are drawn: unknown families keep the monogram and no
+  // row triggers its own request.
+  const LOGO_BASE = 'http://127.0.0.1:1919';
+  let logoCatalog = null;
+  let logoCatalogPending = null;
+
+  async function loadLogoCatalog() {
+    if (logoCatalog) return logoCatalog;
+    if (logoCatalogPending) return logoCatalogPending;
+    logoCatalogPending = fetch(LOGO_BASE + '/api/logos')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        logoCatalog = body && body.logos && typeof body.logos === 'object' ? body.logos : {};
+        return logoCatalog;
+      })
+      .catch(() => {
+        // The proxy is down or unreachable: monograms only, never a broken row.
+        logoCatalog = {};
+        return logoCatalog;
+      });
+    return logoCatalogPending;
+  }
+
+  function familyOf(id, provider) {
+    const head = String(id || '').split('/')[0] || '';
+    return (head || provider || '').toLowerCase();
+  }
+
+  function monogramColor(family) {
+    let hash = 0;
+    for (const ch of family) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
+    return 'hsl(' + hash + ' 62% 42%)';
+  }
+
+  function logoMark(family) {
+    if (!family) return null;
+    const url = logoCatalog && logoCatalog[family] ? logoCatalog[family] : null;
+    const wrap = make('span', 'sq-model-mark');
+    if (url) {
+      const img = document.createElement('img');
+      img.className = 'sq-logo';
+      img.src = LOGO_BASE + url;
+      img.alt = '';
+      img.width = 18;
+      img.height = 18;
+      img.loading = 'lazy';
+      img.addEventListener('error', () => {
+        wrap.className = 'sq-model-mark sq-model-mark-text';
+        wrap.style.background = monogramColor(family);
+        text(wrap, family.slice(0, 1).toUpperCase());
+      });
+      wrap.appendChild(img);
+    } else {
+      wrap.className = 'sq-model-mark sq-model-mark-text';
+      wrap.style.background = monogramColor(family);
+      text(wrap, family.slice(0, 1).toUpperCase());
+    }
+    wrap.title = family;
+    return wrap;
+  }
+
   function fmtScore(score) {
     if (typeof score !== 'number' || !Number.isFinite(score)) return '-';
     return score.toFixed(2);
@@ -247,7 +309,11 @@
     for (const row of rows) {
       const tr = document.createElement('tr');
       const tdModel = document.createElement('td');
-      text(tdModel, row.id || '-');
+      const modelCell = make('div', 'sq-model-cell');
+      const mark = logoMark(familyOf(row.id, row.provider));
+      if (mark) modelCell.appendChild(mark);
+      modelCell.appendChild(make('span', 'sq-model-id', row.id || '-'));
+      tdModel.appendChild(modelCell);
       const tdProvider = document.createElement('td');
       text(tdProvider, row.provider || '-');
 
@@ -328,7 +394,11 @@
     for (const p of providers) {
       const card = make('section', 'sq-card');
       const head = make('div', 'sq-card-head');
-      head.appendChild(make('h3', 'sq-card-title', p.name || 'provider'));
+      const title = make('h3', 'sq-card-title');
+      const brand = logoMark(String(p.name || '').toLowerCase());
+      if (brand) title.appendChild(brand);
+      title.appendChild(make('span', '', p.name || 'provider'));
+      head.appendChild(title);
       head.appendChild(make('div', 'sq-card-meta', `${p.alive || 0}/${p.models || 0} alive, ${p.exhausted || 0} exhausted`));
       card.appendChild(head);
 
@@ -339,7 +409,11 @@
         const st = providerStatus(row);
         item.appendChild(make('span', `sq-dot ${st.cls}`));
         const main = make('div', 'sq-model-main');
-        main.appendChild(make('div', 'sq-model-id', row.id || '-'));
+        const idLine = make('div', 'sq-model-id');
+        const rowMark = logoMark(familyOf(row.id, row.provider));
+        if (rowMark) idLine.appendChild(rowMark);
+        idLine.appendChild(make('span', '', row.id || '-'));
+        main.appendChild(idLine);
         const parts = [st.label];
         if (row.minutesLeft > 0) parts.push(`${row.minutesLeft} min left`);
         // The last failure is shown only while it still explains the status; next to a working model it reads as a contradiction.
@@ -403,6 +477,7 @@
     if (c.inflight) return;
     c.inflight = true;
     try {
+      await loadLogoCatalog();
       const data = await fetchJson('/team/api/bench');
       renderBench(data);
       const live = data.live && typeof data.live.models === 'number' ? data.live.models : 0;
@@ -424,6 +499,7 @@
     if (c.inflight) return;
     c.inflight = true;
     try {
+      await loadLogoCatalog();
       const data = await fetchJson('/team/api/providers');
       renderProviders(data);
       statusFor(c, data.error ? `Loaded with warnings: ${data.error}` : `Loaded ${Array.isArray(data.rows) ? data.rows.length : 0} models.`, Boolean(data.error));

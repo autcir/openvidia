@@ -94,3 +94,16 @@ test('team.js references the standalone container for empty view', () => {
   assert.match(js, /classList/);
   assert.match(js, /team-standalone-mode/);
 });
+
+test('team.js reads the logo catalog from the proxy before drawing rows', () => {
+  const js = readFileSync(join(boardDir, 'team.js'), 'utf-8');
+  // Bench and Providers both wait for the catalog: a family logo must never be
+  // guessed per row against a proxy that may be down.
+  assert.match(js, /await loadLogoCatalog\(\);/);
+  assert.match(js, /'\/api\/logos'/);
+  assert.match(js, /logoMark\(familyOf\(row\.id, row\.provider\)\)/);
+  assert.match(js, /\.catch\(\(\) =>/);
+  const css = readFileSync(join(boardDir, 'team.css'), 'utf-8');
+  assert.match(css, /\.sq-logo/);
+  assert.match(css, /\.sq-model-mark/);
+});
