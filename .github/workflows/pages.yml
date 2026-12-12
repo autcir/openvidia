@@ -20,6 +20,9 @@ jobs:
     name: Publish the site
     runs-on: [self-hosted, soliso, autcir, openvidia]
     timeout-minutes: 15
+    permissions:
+      # Only this job writes, and it writes nothing but the pages branch.
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
