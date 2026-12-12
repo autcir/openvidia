@@ -1,0 +1,25 @@
+{
+ "rows": 34,
+ "logoStats": {
+  "imgCount": 32,
+  "loaded": 18,
+  "broken": 0,
+  "srcs": [
+   "/logos/thinkingmachines.png",
+   "/logos/bigcode.png",
+   "/logos/fastino.png",
+   "/logos/google.png",
+   "/logos/google.png"
+  ],
+  "markCount": 2
+ },
+ "afterScroll": {
+  "loaded": 32,
+  "total": 32,
+  "broken": 0
+ },
+ "afterReloadOn": true,
+ "overflow": 0,
+ "consoleErrors": 0,
+ "networkProblems": []
+}

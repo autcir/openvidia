@@ -171,7 +171,7 @@ impl Sender for ChatSender<'_> {
                         rest,
                     },
                 }),
-                _ => SendResult::Other("upstream stream interrupted before output".into()),
+                _ => SendResult::Interrupted("upstream stream interrupted before output".into()),
             };
         }
         SendResult::Success(Opened {

@@ -110,6 +110,24 @@ pub async fn retrieve_user_quota_summary(headers: HeaderMap, body: Bytes) -> Res
     .await
 }
 
+/// Favorites starred in the dashboard (`presets.json`).
+fn presets(st: &Arc<AppState>) -> Vec<String> {
+    std::fs::read_to_string(st.config_dir.join("presets.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .unwrap_or_default()
+}
+
+/// When true, the Cloud Code model list answers with the favorites only, and
+/// never relays a real Google account list. `cloudcode_scope.json` holds it.
+fn only_favorites(st: &Arc<AppState>) -> bool {
+    std::fs::read_to_string(st.config_dir.join("cloudcode_scope.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("only_favorites").and_then(Value::as_bool))
+        .unwrap_or(false)
+}
+
 /// Our models: the live catalog (same source as `GET /v1/models`, chat models only) and Claude when a key exists.
 /// `Err` is the answer to give when the catalog itself is unavailable.
 async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
@@ -147,6 +165,10 @@ async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
             });
         }
     }
+    if only_favorites(st) {
+        let keep = presets(st);
+        list.retain(|m| keep.iter().any(|id| id == &m.id));
+    }
     Ok(list)
 }
 
@@ -157,6 +179,14 @@ pub async fn fetch_available_models(
     body: Bytes,
 ) -> Response {
     let path = "/v1internal:fetchAvailableModels";
+    // Favorites-only mode is a plain answer of ours: no Google account is needed and
+    // no real list is relayed, so the picker shows exactly the starred models.
+    if only_favorites(&st) {
+        return match our_models(&st).await {
+            Ok(list) => Json(cloudcode::fetch_available_models(&list)).into_response(),
+            Err(response) => response,
+        };
+    }
     if pass::has_auth(&headers)
         && let Ok(reply) = pass::send(&Method::POST, path, &headers, body).await
     {

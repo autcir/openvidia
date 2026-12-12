@@ -168,7 +168,7 @@ async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
                 "cooldown": if v.cooldown_remaining_s > 0.0 { (v.cooldown_remaining_s * 10.0).round() / 10.0 } else { 0.0 },
                 "cooldown_reason": if v.cooldown_remaining_s > 0.0 { v.cooldown_reason.clone() } else { String::new() },
                 "rpm": v.rpm, "rpm_ceiling": v.rpm_ceiling.unwrap_or(28),
-                "is_valid": true, "in_flight": v.in_flight, "consecutive_failures": v.failures,
+                "is_valid": !v.invalid, "in_flight": v.in_flight, "consecutive_failures": v.failures,
             }),
         );
     }
@@ -238,6 +238,57 @@ async fn presets_set(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -
 async fn model_health(State(st): State<Arc<AppState>>) -> Response {
     let map: serde_json::Map<String, Value> = st.pool.model_health().into_iter().collect();
     json_response(200, Value::Object(map))
+}
+
+/// Bundled provider logos, family to URL, for clients that list models
+/// outside the `/v1/models` payload.
+async fn logos_index() -> Response {
+    let map: serde_json::Map<String, Value> = crate::logos::catalog()
+        .into_iter()
+        .map(|(family, url)| (family.to_string(), Value::String(url)))
+        .collect();
+    let mut out = serde_json::Map::new();
+    out.insert("logos".to_string(), Value::Object(map));
+    json_response(200, Value::Object(out))
+}
+
+/// Same catalog as `/api/logos`, served from the public logo path so that
+/// other origin sidecars (the Team board runs on another port) can read it.
+/// Only file names are exposed: the images themselves are public on loopback.
+async fn logos_catalog_json() -> Response {
+    let map: serde_json::Map<String, Value> = crate::logos::catalog()
+        .into_iter()
+        .map(|(family, url)| (family.to_string(), Value::String(url)))
+        .collect();
+    let body = serde_json::to_string(&Value::Object(map)).unwrap_or_else(|_| "{}".into());
+    Response::builder()
+        .status(200)
+        .header("content-type", "application/json")
+        .header("access-control-allow-origin", "*")
+        .body(body.into())
+        .unwrap_or_else(|_| Response::new("{}".into()))
+}
+
+/// Antigravity model list scope: favorites only, or the full catalog.
+async fn cloudcode_scope_get(State(st): State<Arc<AppState>>) -> Response {
+    let only = std::fs::read_to_string(st.config_dir.join("cloudcode_scope.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("only_favorites").and_then(Value::as_bool))
+        .unwrap_or(false);
+    json_response(200, json!({"only_favorites": only}))
+}
+
+async fn cloudcode_scope_set(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
+    let only = body
+        .get("only_favorites")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    config::ensure_private_dir(&st.config_dir);
+    let text = serde_json::to_string_pretty(&json!({"only_favorites": only}))
+        .unwrap_or_else(|_| "{}".into());
+    let _ = config::write_private(&st.config_dir.join("cloudcode_scope.json"), &text);
+    json_response(200, json!({"ok": true, "only_favorites": only}))
 }
 
 async fn stop(State(st): State<Arc<AppState>>) -> Response {
@@ -418,6 +469,8 @@ pub fn routes() -> Router<Arc<AppState>> {
             get(|| async { asset(MAIN_JS, "text/javascript") }),
         )
         .route("/logo.png", get(|| async { asset(LOGO, "image/png") }))
+        .route("/logos/{file}", get(crate::logos::serve))
+        .route("/logos/catalog.json", get(logos_catalog_json))
         .route(
             "/favicon.ico",
             get(|| async { asset(FAVICON, "image/x-icon") }),
@@ -431,6 +484,11 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/keys/stats", get(keys_stats))
         .route("/api/model", get(model_get).post(model_set))
         .route("/api/presets", get(presets_get).post(presets_set))
+        .route(
+            "/api/cloudcode-scope",
+            get(cloudcode_scope_get).post(cloudcode_scope_set),
+        )
+        .route("/api/logos", get(logos_index))
         .route("/api/model-health", get(model_health))
         .route("/api/stop", post(stop))
         .route("/api/start", post(start))

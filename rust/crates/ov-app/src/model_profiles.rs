@@ -57,7 +57,7 @@ const NAMESPACES: [(&str, ModelProfile); 7] = [
     ("nvidia/*", profile("nvidia/*", 45, 1, true)),
     ("google/*", profile("google/*", 60, 1, false)),
     ("stepfun-ai/*", profile("stepfun-ai/*", 60, 1, false)),
-    ("z-ai/*", profile("z-ai/*", 60, 1, false)),
+    ("z-ai/*", profile("z-ai/*", 120, 1, false)),
 ];
 
 /// `WILDCARD_RULES`, in insertion order.
@@ -193,6 +193,15 @@ mod tests {
         assert_eq!(DEFAULT_PROFILE.max_529_retries, 1);
         assert_eq!(DEFAULT_PROFILE.backoff_529, Duration::from_millis(1500));
         assert_eq!(DEFAULT_PROFILE.keepalive_interval, Duration::from_secs(15));
+    }
+
+    #[test]
+    fn glm_gets_a_timeout_that_covers_its_measured_ttft() {
+        // A one-token call was measured at 55 s, well past the old 60 s edge.
+        assert_eq!(
+            get(Some("z-ai/glm-5.3-flash")).read_timeout,
+            Duration::from_secs(120)
+        );
     }
 
     #[test]

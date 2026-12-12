@@ -206,9 +206,32 @@ async fn read_timeout_stops_the_phase_without_cooling_keys() {
     .await;
     assert!(r.resp.is_none());
     assert_eq!(r.outcome.status, Some(504));
-    assert!(p.model_results.lock().unwrap()[0].too_slow);
+    assert!(
+        p.model_results.lock().unwrap().is_empty(),
+        "forward records the timeout once, at the end of the phase"
+    );
     assert!(p.failed.lock().unwrap().is_empty());
     assert_eq!(*p.in_flight.lock().unwrap(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_stream_is_a_provider_fault_not_a_key_fault() {
+    let p = pool(2);
+    let r = run(
+        &p,
+        vec![
+            SendResult::Interrupted("stream broke".into()),
+            SendResult::Success("ok"),
+        ],
+    )
+    .await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k1".to_string()));
+    assert!(p.failed.lock().unwrap().is_empty());
+    let results = p.model_results.lock().unwrap();
+    assert_eq!(results.len(), 2, "one failure, then the retry succeeds");
+    assert!(!results[0].ok);
+    assert_eq!(results[0].status, 502);
+    assert!(results[1].ok);
 }
 
 #[tokio::test(start_paused = true)]

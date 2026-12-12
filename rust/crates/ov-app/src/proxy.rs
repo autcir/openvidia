@@ -314,6 +314,19 @@ pub(crate) async fn models(State(st): State<Arc<AppState>>) -> Response {
                 continue;
             };
             obj.remove("validation");
+            let id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_default();
+            let owned = obj
+                .get("owned_by")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if let Some(url) = crate::logos::logo_url(&id, &owned) {
+                obj.insert("logo".into(), Value::String(url));
+            }
             let row = obj
                 .get("id")
                 .and_then(Value::as_str)

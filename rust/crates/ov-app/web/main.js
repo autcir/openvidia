@@ -97,7 +97,9 @@ function toast(msg, level = 'info') {
 function applyTheme(t) {
   theme = t
   document.documentElement.setAttribute('data-theme', t)
-  $('themeToggle').textContent = t === 'dark' ? '🌙' : '☀️'
+  $('themeIcon').textContent = t === 'dark' ? '🌙' : '☀️'
+  $('themeLabel').textContent = t === 'dark' ? 'Dark' : 'Light'
+  $('themeToggle').setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')
   localStorage.setItem('openvidia-theme', t)
 }
 $('themeToggle').addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'))
@@ -213,6 +215,24 @@ async function savePresets(next) {
     return true
   } catch (e) { toast(`Could not save favorites: ${e.message}`, 'error'); return false }
 }
+
+// Antigravity answers with the catalog or the favorites only (cloudcode_scope.json).
+async function loadCloudScope() {
+  try {
+    const r = await api('GET', '/api/cloudcode-scope')
+    $('cloudScopeToggle').checked = r.only_favorites === true
+  } catch (_) { $('cloudScopeToggle').checked = false }
+}
+$('cloudScopeToggle').addEventListener('change', async e => {
+  const only = e.target.checked === true
+  try {
+    await api('POST', '/api/cloudcode-scope', { only_favorites: only })
+    toast(only ? 'Antigravity will list your favorites only' : 'Antigravity will list the full catalog', 'ok')
+  } catch (err) {
+    e.target.checked = !only
+    toast(`Could not change the Antigravity list: ${err && err.message ? err.message : 'request failed'}`, 'error')
+  }
+})
 
 function shortLabel(id) {
   return id.split('/').pop()
@@ -339,6 +359,34 @@ async function setFallback(mode) {
 
 /* ── Models browser ──────────────────────────── */
 const FILTERS = ['tested', 'recent', 'starred', 'all']
+
+// Logo of the model family, or a colored monogram when no logo is bundled yet.
+function modelMark(m) {
+  const fam = String(m.id || '').split('/')[0] || m.owned_by || ''
+  if (typeof m.logo === 'string' && /^\/logos\/[\w.-]+$/.test(m.logo)) {
+    const wrap = document.createElement('span')
+    wrap.className = 'model-logo'
+    const img = document.createElement('img')
+    img.src = m.logo
+    img.alt = ''
+    img.width = 20
+    img.height = 20
+    img.loading = 'lazy'
+    img.decoding = 'async'
+    wrap.appendChild(img)
+    wrap.title = fam
+    return wrap
+  }
+  if (!fam) return null
+  const mark = document.createElement('span')
+  mark.className = 'model-mark'
+  mark.textContent = fam.slice(0, 1).toUpperCase()
+  mark.title = fam
+  let hash = 0
+  for (const ch of fam) hash = (hash * 31 + ch.charCodeAt(0)) % 360
+  mark.style.background = `hsl(${hash} 62% 42%)`
+  return mark
+}
 
 function validationState(model) {
   const evidence = model.validation
@@ -513,6 +561,8 @@ function renderModelList() {
     // response (enriched by the proxy with ModelHealth). Remote data never
     // becomes markup.
     const info = document.createElement('div'); info.className = 'browser-info'
+    const logo = modelMark(m)
+    if (logo) info.appendChild(logo)
     const officialName = typeof m.catalog?.display_name === 'string' ? m.catalog.display_name : ''
     const nm = document.createElement('span'); nm.className = 'browser-name'; nm.textContent = officialName || m.id
     info.appendChild(nm)
@@ -532,6 +582,12 @@ function renderModelList() {
       tags.textContent = m.catalog.use_cases.slice(0, 3).join(' · ')
       tags.title = m.catalog.use_cases.join(' · ')
       info.appendChild(tags)
+    }
+    // The vendor sits in the metadata line, third column of .browser-info,
+    // before the validation badges: the row keeps one meta line.
+    if (m.owned_by) {
+      const ow = document.createElement('span'); ow.className = 'browser-owner'; ow.textContent = m.owned_by
+      info.appendChild(ow)
     }
     const evidence = validationState(m)
     const result = document.createElement('span'); result.className = `validation-badge ${evidence.kind}`
@@ -572,10 +628,6 @@ function renderModelList() {
       fb.className = 'health-badge health-slow'; fb.textContent = `${m.failovers_24h} failover${m.failovers_24h === 1 ? '' : 's'} 24h`
       fb.title = 'Requests for this model answered by another model (queue, open circuit or failed rotation). See failover.jsonl.'
       item.appendChild(fb)
-    }
-    if (m.owned_by) {
-      const ow = document.createElement('span'); ow.className = 'browser-owner'; ow.textContent = m.owned_by
-      item.appendChild(ow)
     }
     const acts = document.createElement('div'); acts.className = 'browser-acts'
     const test = document.createElement('button'); test.className = 'browser-test'; test.textContent = '▶'; test.title = 'Check availability only — this does not certify tools or OpenCode compatibility'
@@ -1077,6 +1129,7 @@ async function pollBench() {
     if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
     await loadModel()
     await loadPresets()
+    await loadCloudScope()
     await fetchModels()
     // Enrich the key list with stats once they arrive; do not change what the
     // list shows once the catalog is loaded.

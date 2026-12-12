@@ -210,11 +210,11 @@ fn exec_child(executable: &Path, argv: &[String], env: &BTreeMap<String, String>
     let mut command = Command::new(executable);
     command.env_clear();
     command.envs(env);
-    if let Some(first) = argv.first() {
+    if !argv.is_empty() {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
-            command.arg0(first);
+            command.arg0(&argv[0]);
         }
         command.args(&argv[1..]);
     }

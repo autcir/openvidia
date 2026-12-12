@@ -16,6 +16,7 @@ pub mod forward;
 pub mod guard;
 pub mod keycheck;
 pub mod logbuf;
+pub mod logos;
 pub mod model_options;
 pub mod model_profiles;
 pub mod pool;
