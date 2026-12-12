@@ -58,14 +58,27 @@ absence of storage all resolve the same way.
 ## Publish
 
 `main` publishes the site through `.github/workflows/pages.yml`: it installs
-from `site/package-lock.json`, runs `npm run build` and deploys `site/out`. The
-workflow runs when `site/**` or the workflow itself changes, and
-`workflow_dispatch` starts it by hand. The CI `site` job builds the same
-tree on every pull request, so a branch cannot reach `main` without a build.
+from `site/package-lock.json`, runs `npm run build` and pushes `site/out` to the
+`pages` branch, which GitHub Pages serves. The workflow runs when `site/**` or
+the workflow itself changes, and `workflow_dispatch` starts it by hand. The CI
+`site` job builds the same tree on every pull request, so a branch cannot reach
+`main` without a build.
+
+The export is published as a branch rather than an Actions artifact on purpose:
+the artifact storage of this account is capped, and a deployment that needs a
+quota nobody controls is a deployment that stops without notice. Publishing the
+branch keeps the pipeline inside what the account already pays for, and the
+`pages` branch carries `.nojekyll`, because a Jekyll build would drop every
+directory whose name starts with an underscore and `_next` is one of them.
+
+Pages is configured in the repository settings, not in the workflow: the source
+is the `pages` branch at the root, the custom domain is
+`openvidia.studiocentos.com`, and the build type is the plain page build rather
+than the Actions deployment.
 
 The published address is `https://openvidia.studiocentos.com`: a CNAME on the
 `studiocentos.com` Cloudflare zone pointing at `autcir.github.io`, as the other
 AutCir sites do. The custom domain is set in the repository Pages settings,
-never in a `CNAME` file, because an Actions deployment ignores a committed one.
+never in a `CNAME` file, because a branch-based build ignores a committed one.
 The site is a single route, so the root of that domain is the whole page and no
 `basePath` is needed.
