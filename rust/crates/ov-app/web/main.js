@@ -1007,6 +1007,12 @@ function benchWhen(epochSeconds) {
   return new Date(epochSeconds * 1000).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
+function benchDate(value) {
+  const t = Date.parse(value)
+  if (!Number.isFinite(t)) return value || ''
+  return new Date(t).toLocaleDateString([], { day: '2-digit', month: 'short' })
+}
+
 function renderBench(data) {
   const box = $('benchList')
   if (!box) return
@@ -1035,11 +1041,16 @@ function renderBench(data) {
     const detail = document.createElement('span'); detail.className = 'browser-date'
     const quality = Number.isFinite(row.quality) ? `quality ${row.quality.toFixed(2)}` : 'quality not measured'
     const seconds = Number.isFinite(row.seconds) ? ` · ${row.seconds}s` : ''
-    const when = row.quality_when ? ` · ${row.quality_when}` : ''
+    const when = row.quality_when ? ` · ${benchDate(row.quality_when)}` : ''
     detail.textContent = `${quality}${seconds}${when}`
     info.appendChild(detail)
     if (row.quality_source) {
       const badge = document.createElement('span'); badge.className = 'health-badge'; badge.textContent = row.quality_source
+      info.appendChild(badge)
+    }
+    const measured = Date.parse(row.quality_when)
+    if (Number.isFinite(measured) && Date.now() - measured > 24 * 3600 * 1000) {
+      const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'stale'
       info.appendChild(badge)
     }
     item.appendChild(info)
