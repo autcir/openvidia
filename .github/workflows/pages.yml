@@ -45,6 +45,9 @@ jobs:
       - name: Publish the export
         working-directory: site/out
         run: |
+          # A Pages build on a branch reads the custom domain from the CNAME
+          # file it finds in that branch, so the export carries it.
+          echo openvidia.studiocentos.com > CNAME
           touch .nojekyll
           git init --quiet --initial-branch=pages
           git config user.name "github-actions[bot]"
