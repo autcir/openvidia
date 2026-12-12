@@ -72,13 +72,15 @@ branch keeps the pipeline inside what the account already pays for, and the
 directory whose name starts with an underscore and `_next` is one of them.
 
 Pages is configured in the repository settings, not in the workflow: the source
-is the `pages` branch at the root, the custom domain is
-`openvidia.studiocentos.com`, and the build type is the plain page build rather
-than the Actions deployment.
+is the `pages` branch at the root, the build type is the plain page build rather
+than the Actions deployment, and the custom domain comes from the `CNAME` file
+the export carries. That file is how a build served from a branch learns the
+domain: an Actions deployment takes it from the settings, a branch build takes
+it from the branch, and a missing one drops the domain at the first build.
 
 The published address is `https://openvidia.studiocentos.com`: a CNAME on the
 `studiocentos.com` Cloudflare zone pointing at `autcir.github.io`, as the other
-AutCir sites do. The custom domain is set in the repository Pages settings,
-never in a `CNAME` file, because a branch-based build ignores a committed one.
-The site is a single route, so the root of that domain is the whole page and no
+AutCir sites do, and the export publishes the `CNAME` file at the root instead
+of configuring the domain by hand. The site is a single route, so the root of
+that domain is the whole page and no
 `basePath` is needed.
