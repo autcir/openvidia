@@ -2,8 +2,8 @@ export type NavItem = {
   /** anchor id in the page */
   id: string
   label: string
-  /** right-aligned index count, like the paper index */
-  count: string
+  /** position in the reference, shared with the section heading */
+  num: string
 }
 
 export type NavGroup = {
@@ -13,50 +13,41 @@ export type NavGroup = {
 
 export const nav: NavGroup[] = [
   {
-    title: 'start',
+    title: 'How it runs',
     items: [
-      { id: 'install', label: 'install', count: '03' },
-      { id: 'plugins', label: 'plugins', count: '03' },
+      { id: 'how', label: 'How it works', num: '01' },
+      { id: 'rotation', label: 'Rotation and timeouts', num: '02' },
+      { id: 'thinking', label: 'Thinking and effort', num: '03' },
+      { id: 'fallback', label: 'Provider fallback', num: '04' },
     ],
   },
   {
-    title: 'run',
+    title: 'Use it',
     items: [
-      { id: 'commands', label: 'commands', count: '06' },
-      { id: 'how', label: 'how it works', count: '05' },
-      { id: 'rotation', label: 'rotation', count: '05' },
-      { id: 'thinking', label: 'thinking', count: '04' },
-      { id: 'fallback', label: 'fallback', count: '04' },
+      { id: 'dashboard', label: 'Dashboard', num: '05' },
+      { id: 'api', label: 'API', num: '06' },
+      { id: 'plugins', label: 'Plugins', num: '07' },
     ],
   },
   {
-    title: 'see',
+    title: 'Build and run',
     items: [
-      { id: 'dashboard', label: 'dashboard', count: '06' },
-      { id: 'api', label: 'api', count: '04' },
+      { id: 'workspace', label: 'Workspace', num: '08' },
+      { id: 'rollback', label: 'Rollback', num: '09' },
+      { id: 'security', label: 'Security and license', num: '10' },
     ],
-  },
-  {
-    title: 'build',
-    items: [
-      { id: 'workspace', label: 'workspace', count: '05' },
-      { id: 'rollback', label: 'rollback', count: '03' },
-    ],
-  },
-  {
-    title: 'small print',
-    items: [{ id: 'security', label: 'security & license', count: '02' }],
   },
 ]
 
 export type NavLink = { label: string; href: string }
 
 export const links: NavLink[] = [
-  { label: 'repository', href: 'https://github.com/autcir/openvidia' },
-  { label: 'releases', href: 'https://github.com/autcir/openvidia/releases' },
-  { label: 'plugins', href: 'https://github.com/autcir/openvidia/tree/main/plugins' },
-  { label: 'docs', href: 'https://github.com/autcir/openvidia/tree/main/docs' },
-  { label: 'security policy', href: 'https://github.com/autcir/openvidia/blob/main/SECURITY.md' },
+  { label: 'Repository', href: 'https://github.com/autcir/openvidia' },
+  { label: 'Releases', href: 'https://github.com/autcir/openvidia/releases' },
+  { label: 'Plugins', href: 'https://github.com/autcir/openvidia/tree/main/plugins' },
+  { label: 'Documentation', href: 'https://github.com/autcir/openvidia/tree/main/docs' },
+  { label: 'Security policy', href: 'https://github.com/autcir/openvidia/blob/main/SECURITY.md' },
 ]
 
 export const REPO = 'https://github.com/autcir/openvidia'
+export const DOCS = `${REPO}/tree/main/docs`
