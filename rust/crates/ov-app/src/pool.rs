@@ -25,6 +25,9 @@ pub const POOL_429_DISTINCT_KEYS: usize = 3;
 pub const POOL_THROTTLE_PAUSE: Duration = Duration::from_secs(15);
 pub const CIRCUIT_OPEN_AFTER: u32 = 3;
 pub const CIRCUIT_RESET_AFTER: Duration = Duration::from_secs(120);
+/// Outcomes kept for the failure-rate rule, and the minimum sample count.
+pub const RATE_WINDOW: usize = 20;
+pub const RATE_MIN_SAMPLES: usize = 5;
 const COOLDOWNS: [(u16, f64); 5] = [
     (400, 60.0),
     (401, 3600.0),
@@ -45,6 +48,8 @@ struct KeyState {
     requests: u64,
     success: u64,
     failed: u64,
+    /// A 401/403 from the provider; the key stays out until a success revives it.
+    invalid: bool,
     last_served_model: Option<String>,
 }
 
@@ -58,12 +63,33 @@ struct Pair {
 struct ModelState {
     failures: u32,
     opened_at: Option<Instant>,
+    /// Last outcomes, oldest first: `true` when the request succeeded.
+    recent: VecDeque<bool>,
     requests: u64,
     success: u64,
     gateway_timeouts: u64,
     rate_limited: u64,
     too_slow: u64,
     ttfts: VecDeque<f64>,
+}
+
+impl ModelState {
+    /// At least half of the recent window failed, over enough samples.
+    fn rate_tripped(&self) -> bool {
+        let failures = self.recent.iter().filter(|ok| !**ok).count();
+        self.recent.len() >= RATE_MIN_SAMPLES && failures * 2 >= self.recent.len()
+    }
+
+    fn tripped(&self) -> bool {
+        self.failures >= CIRCUIT_OPEN_AFTER || self.rate_tripped()
+    }
+
+    /// A clean slate, so the next request is an honest probe.
+    fn reset_circuit(&mut self) {
+        self.failures = 0;
+        self.opened_at = None;
+        self.recent.clear();
+    }
 }
 
 struct Inner {
@@ -96,6 +122,7 @@ pub struct KeyView {
     pub requests: u64,
     pub success: u64,
     pub failed: u64,
+    pub invalid: bool,
     pub last_served_model: Option<String>,
 }
 
@@ -116,6 +143,7 @@ impl NativePool {
                         requests: 0,
                         success: 0,
                         failed: 0,
+                        invalid: false,
                         last_served_model: None,
                     },
                 )
@@ -156,6 +184,7 @@ impl NativePool {
                 requests: 0,
                 success: 0,
                 failed: 0,
+                invalid: false,
                 last_served_model: None,
             });
             g.states.insert(k.clone(), st);
@@ -176,14 +205,13 @@ impl NativePool {
         let Some(m) = g.models.get_mut(model) else {
             return false;
         };
-        if m.failures < CIRCUIT_OPEN_AFTER {
+        if !m.tripped() {
             return false;
         }
         match m.opened_at {
             Some(t) if t.elapsed() <= CIRCUIT_RESET_AFTER => true,
             _ => {
-                m.failures = 0;
-                m.opened_at = None;
+                m.reset_circuit();
                 false
             }
         }
@@ -194,26 +222,33 @@ impl NativePool {
         let g = self.g();
         g.models
             .get(model)
-            .filter(|m| m.failures >= CIRCUIT_OPEN_AFTER)
+            .filter(|m| m.tripped())
             .and_then(|m| m.opened_at)
+            .filter(|t| t.elapsed() <= CIRCUIT_RESET_AFTER)
             .map(|t| CIRCUIT_RESET_AFTER.saturating_sub(t.elapsed()).as_secs() + 1)
             .unwrap_or(0)
     }
 
-    /// `(live, total)`: keys with no cooldown and RPM headroom, and all keys.
+    /// `(live, valid)`: keys with no cooldown and RPM headroom, and keys that are
+    /// not invalidated. A key the provider called dead is in neither count.
     pub fn count_live(&self) -> (usize, usize) {
         let g = self.g();
         let now = Instant::now();
-        let live = g
-            .keys
-            .iter()
-            .filter(|k| {
-                g.states
-                    .get(*k)
-                    .is_some_and(|s| s.cooldown_until.is_none_or(|u| u <= now) && rpm_ok(s, now))
-            })
-            .count();
-        (live, g.keys.len())
+        let mut live = 0;
+        let mut valid = 0;
+        for key in &g.keys {
+            let Some(s) = g.states.get(key) else {
+                continue;
+            };
+            if s.invalid {
+                continue;
+            }
+            valid += 1;
+            if s.cooldown_until.is_none_or(|u| u <= now) && rpm_ok(s, now) {
+                live += 1;
+            }
+        }
+        (live, valid)
     }
 
     pub fn key_views(&self) -> Vec<KeyView> {
@@ -241,6 +276,7 @@ impl NativePool {
                     requests: s.requests,
                     success: s.success,
                     failed: s.failed,
+                    invalid: s.invalid,
                     last_served_model: s.last_served_model.clone(),
                 })
             })
@@ -255,12 +291,6 @@ impl NativePool {
     /// Index of the key used by the latest attempt, `None` before the first one.
     pub fn active_index(&self) -> Option<usize> {
         self.g().last_used
-    }
-
-    pub fn record_success_stat(&self, key: &str) {
-        if let Some(s) = self.g().states.get_mut(key) {
-            s.success += 1;
-        }
     }
 
     pub fn model_ttft_p50(&self, model: &str) -> Option<f64> {
@@ -291,16 +321,15 @@ impl NativePool {
         let mut g = self.g();
         let mut out = Vec::with_capacity(g.models.len());
         for (model, s) in g.models.iter_mut() {
-            if s.failures >= CIRCUIT_OPEN_AFTER {
+            if s.tripped() {
                 let expired = s
                     .opened_at
                     .is_none_or(|t| t.elapsed() > CIRCUIT_RESET_AFTER);
                 if expired {
-                    s.failures = 0;
-                    s.opened_at = None;
+                    s.reset_circuit();
                 }
             }
-            let circuit_open = s.failures >= CIRCUIT_OPEN_AFTER;
+            let circuit_open = s.tripped();
             let mut sorted: Vec<f64> = s.ttfts.iter().copied().collect();
             sorted.sort_by(|a, b| a.total_cmp(b));
             let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
@@ -368,6 +397,9 @@ impl KeyPool for NativePool {
         let mut cooling: Vec<(f64, usize, String)> = Vec::new();
         for (i, k) in g.keys.iter().enumerate() {
             let Some(s) = g.states.get(k) else { continue };
+            if s.invalid {
+                continue;
+            }
             if let Some(u) = s.cooldown_until.filter(|u| *u > now) {
                 cooling.push((u.saturating_duration_since(now).as_secs_f64(), i, k.clone()));
                 continue;
@@ -459,10 +491,16 @@ impl KeyPool for NativePool {
         let mut g = self.g();
         let m = g.models.entry(model.to_string()).or_default();
         m.requests += 1;
+        if m.recent.len() == RATE_WINDOW {
+            m.recent.pop_front();
+        }
+        m.recent.push_back(r.ok);
         if r.ok {
             m.success += 1;
             m.failures = 0;
-            m.opened_at = None;
+            if !m.tripped() {
+                m.opened_at = None;
+            }
             if let Some(t) = r.ttft {
                 if m.ttfts.len() == 20 {
                     m.ttfts.pop_front();
@@ -472,7 +510,7 @@ impl KeyPool for NativePool {
             return;
         }
         m.failures += 1;
-        if m.failures == CIRCUIT_OPEN_AFTER {
+        if m.opened_at.is_none() && m.tripped() {
             m.opened_at = Some(Instant::now());
         }
         if r.too_slow {
@@ -497,7 +535,13 @@ impl KeyPool for NativePool {
         if ok {
             p.success += 1;
             if let Some(s) = g.states.get_mut(key) {
+                s.success += 1;
                 s.failures = 0;
+                if s.invalid {
+                    s.invalid = false;
+                    s.cooldown_until = None;
+                    s.cooldown_reason.clear();
+                }
                 s.last_served_model = Some(model.to_string());
                 if s.max_rpm > 0 {
                     s.max_rpm = (s.max_rpm + ADAPTIVE_REHAB_STEP).min(MAX_RPM);
@@ -528,6 +572,9 @@ impl KeyPool for NativePool {
         s.failures += 1;
         s.failed += 1;
         let status = status.unwrap_or(0);
+        if matches!(status, 401 | 403) {
+            s.invalid = true;
+        }
         let explicit = retry_after.and_then(|r| r.trim().parse::<f64>().ok());
         let table = COOLDOWNS
             .iter()
@@ -620,7 +667,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn failure_cools_a_key_down_and_it_returns_after() {
         let p = pool(2);
-        p.mark_key_failed("k0", Some(401), None, None);
+        p.mark_key_failed("k0", Some(500), None, None);
         assert!(p.is_key_on_cooldown("k0"));
         assert_eq!(p.candidates("m")[0].1, "k1");
         tokio::time::advance(Duration::from_secs(3601)).await;
@@ -676,6 +723,65 @@ mod tests {
         assert!(!p.is_model_circuit_open("m"));
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn failure_rate_opens_the_circuit_and_a_reset_gives_a_clean_probe() {
+        let p = pool(1);
+        for ok in [false, true, false, true, false] {
+            p.record_model_result(
+                "m",
+                ModelResult {
+                    ok,
+                    status: if ok { 200 } else { 503 },
+                    ..ModelResult::default()
+                },
+            );
+        }
+        assert!(
+            p.is_model_circuit_open("m"),
+            "3 failures in 5 outcomes, no run of 3"
+        );
+        assert!(p.circuit_retry_after_s("m") > 0);
+        tokio::time::advance(Duration::from_secs(121)).await;
+        assert!(!p.is_model_circuit_open("m"));
+        p.record_model_result(
+            "m",
+            ModelResult {
+                status: 503,
+                ..ModelResult::default()
+            },
+        );
+        assert!(
+            !p.is_model_circuit_open("m"),
+            "the reset must clear the window, not reopen on the next failure"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_success_counts_on_the_key() {
+        let p = pool(2);
+        p.record_request("k0");
+        p.record_key_model_result("k0", "vendor/m", true, Some(0.2));
+        let v = p.key_views().into_iter().find(|v| v.index == 0).unwrap();
+        assert_eq!((v.requests, v.success), (1, 1));
+        assert!(!v.invalid);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_403_key_leaves_the_pool_until_a_success_revives_it() {
+        let p = pool(2);
+        p.mark_key_failed("k0", Some(403), None, None);
+        let invalid = p.key_views().into_iter().find(|v| v.index == 0).unwrap();
+        assert!(invalid.invalid);
+        assert!(p.candidates("m").iter().all(|(_, k)| k != "k0"));
+        assert_eq!(p.count_live(), (1, 1));
+
+        p.record_key_model_result("k0", "vendor/m", true, None);
+        assert!(p.candidates("m").iter().any(|(_, k)| k == "k0"));
+        let revived = p.key_views().into_iter().find(|v| v.index == 0).unwrap();
+        assert!(!revived.invalid);
+        assert_eq!(p.count_live(), (2, 2));
+    }
+
     #[test]
     fn rotations_and_active_key_come_from_live_traffic() {
         let p = pool(2);
@@ -696,7 +802,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn all_cooling_keys_are_reused_soonest_first() {
         let p = pool(2);
-        p.mark_key_failed("k0", Some(401), None, None);
+        p.mark_key_failed("k0", Some(400), None, None);
         p.mark_key_failed("k1", Some(429), None, Some("5"));
         assert_eq!(p.candidates("m")[0].1, "k1");
     }
