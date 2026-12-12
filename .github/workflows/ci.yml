@@ -76,6 +76,26 @@ jobs:
 
       - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
 
+  site:
+    # The site is built here like the dashboard job: the persistent runner
+    # already has the Node and npm this page needs, and a GitHub-hosted runner
+    # is not available on this account.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: Site build
+    timeout-minutes: 15
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: node --version && npm --version
+
+      - run: npm ci
+        working-directory: site
+
+      - run: npm run build
+        working-directory: site
+
   shell:
     # Every tracked shell script, not a hand-written list.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

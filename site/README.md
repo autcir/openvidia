@@ -54,3 +54,18 @@ Both schemes are checked with the theme the page would pick on its own: the
 bootstrap writes `data-theme` on `<html>`, which is the only attribute the
 stylesheet keys off, so a stored preference, the system setting and the
 absence of storage all resolve the same way.
+
+## Publish
+
+`main` publishes the site through `.github/workflows/pages.yml`: it installs
+from `site/package-lock.json`, runs `npm run build` and deploys `site/out`. The
+workflow runs when `site/**` or the workflow itself changes, and
+`workflow_dispatch` starts it by hand. The CI `site` job builds the same
+tree on every pull request, so a branch cannot reach `main` without a build.
+
+The published address is `https://openvidia.studiocentos.com`: a CNAME on the
+`studiocentos.com` Cloudflare zone pointing at `autcir.github.io`, as the other
+AutCir sites do. The custom domain is set in the repository Pages settings,
+never in a `CNAME` file, because an Actions deployment ignores a committed one.
+The site is a single route, so the root of that domain is the whole page and no
+`basePath` is needed.

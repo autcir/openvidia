@@ -13,7 +13,7 @@ import './globals.css'
 const themeBootstrap = `(function(){try{var r=document.documentElement;var v=window.localStorage.getItem('theme');if(v!=='light'&&v!=='dark'){v=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}r.setAttribute('data-theme',v);var s=document.querySelector('meta[name="color-scheme"]');if(s){s.setAttribute('content',v);}var t=document.querySelector('meta[name="theme-color"]');if(t){t.setAttribute('content',v==='dark'?'#131518':'#f4f5f6');}}catch(e){}})();`
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://github.com/autcir/openvidia'),
+  metadataBase: new URL('https://openvidia.studiocentos.com'),
   title: 'OpenVidia: one local endpoint, every free NVIDIA key',
   description:
     'OpenVidia is a small local proxy that pools the free NVIDIA NIM keys behind one OpenAI-compatible endpoint, with key rotation, an endpoint breaker and per-model timeouts. Open source, MIT, written in Rust.',
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
   openGraph: {
     type: 'website',
-    url: 'https://github.com/autcir/openvidia',
+    url: 'https://openvidia.studiocentos.com',
     siteName: 'OpenVidia',
     title: 'OpenVidia: one local endpoint, every free NVIDIA key',
     description:
