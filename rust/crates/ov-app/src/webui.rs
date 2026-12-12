@@ -168,7 +168,7 @@ async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
                 "cooldown": if v.cooldown_remaining_s > 0.0 { (v.cooldown_remaining_s * 10.0).round() / 10.0 } else { 0.0 },
                 "cooldown_reason": if v.cooldown_remaining_s > 0.0 { v.cooldown_reason.clone() } else { String::new() },
                 "rpm": v.rpm, "rpm_ceiling": v.rpm_ceiling.unwrap_or(28),
-                "is_valid": true, "in_flight": v.in_flight, "consecutive_failures": v.failures,
+                "is_valid": !v.invalid, "in_flight": v.in_flight, "consecutive_failures": v.failures,
             }),
         );
     }

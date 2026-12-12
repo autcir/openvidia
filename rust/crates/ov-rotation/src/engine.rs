@@ -36,6 +36,8 @@ pub enum SendResult<R> {
     ReadTimeout,
     /// Connect timeout or connect error.
     Connect(String),
+    /// The provider opened the stream and then broke it before any output.
+    Interrupted(String),
     Other(String),
 }
 
@@ -230,16 +232,9 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 SendResult::ReadTimeout => {
                     pool.log(&format!(
-                        "  {log_tag}: key[{idx}] no first byte in {:.0}s — model too slow, not a key fault",
+                        "  {log_tag}: {model} key[{idx}] no first byte in {:.0}s — model too slow, not a key fault",
                         timeout.as_secs_f64()
                     ));
-                    pool.record_model_result(
-                        model,
-                        ModelResult {
-                            too_slow: true,
-                            ..ModelResult::default()
-                        },
-                    );
                     pool.record_key_model_result(&key, model, false, None);
                     outcome = Outcome {
                         status: Some(504),
@@ -251,11 +246,11 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 SendResult::Connect(msg) => {
                     network_errors += 1;
                     pool.log(&format!(
-                        "  {log_tag}: key[{idx}] {msg} (network — not a key fault)"
+                        "  {log_tag}: {model} key[{idx}] {msg} (network — not a key fault)"
                     ));
                     if network_errors >= MAX_NETWORK_ERRORS {
                         pool.log(&format!(
-                            "  {log_tag}: {network_errors} consecutive network errors — network appears down, stopping rotation"
+                            "  {log_tag}: {model} {network_errors} consecutive network errors — network appears down, stopping rotation"
                         ));
                         outcome = Outcome {
                             status: Some(503),
@@ -272,8 +267,27 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     };
                     continue;
                 }
+                SendResult::Interrupted(msg) => {
+                    pool.log(&format!(
+                        "  {log_tag}: {model} key[{idx}] {msg} (provider stream fault — not a key fault)"
+                    ));
+                    pool.record_model_result(
+                        model,
+                        ModelResult {
+                            status: 502,
+                            ..ModelResult::default()
+                        },
+                    );
+                    pool.record_key_model_result(&key, model, false, None);
+                    outcome = Outcome {
+                        status: None,
+                        body: msg,
+                        class: None,
+                    };
+                    continue;
+                }
                 SendResult::Other(msg) => {
-                    pool.log(&format!("  {log_tag}: key[{idx}] {msg} (rotating)"));
+                    pool.log(&format!("  {log_tag}: {model} key[{idx}] {msg} (rotating)"));
                     pool.mark_key_failed(&key, None, None, None);
                     outcome = Outcome {
                         status: None,
@@ -288,7 +302,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     retry_after,
                 } => (status, body, retry_after),
             };
-            pool.log(&format!("  {log_tag}: key[{idx}] HTTP {status}"));
+            pool.log(&format!("  {log_tag}: {model} key[{idx}] HTTP {status}"));
             let mut class = classify(status, Some(&body_bytes));
             if class == FailureClass::QueueTimeout {
                 pool.record_model_result(
@@ -326,7 +340,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 let mut left_529 = false;
                 for retry in 1..=cfg.max_529_retries {
                     pool.log(&format!(
-                        "  {log_tag}: key[{idx}] HTTP 529 overload — pausing {:.1}s (retry {retry}/{})",
+                        "  {log_tag}: {model} key[{idx}] HTTP 529 overload — pausing {:.1}s (retry {retry}/{})",
                         cfg.backoff_529.as_secs_f64(),
                         cfg.max_529_retries
                     ));
@@ -367,7 +381,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 if !left_529 && status == 529 {
                     pool.log(&format!(
-                        "  {log_tag}: key[{idx}] HTTP 529 overload retries exhausted"
+                        "  {log_tag}: {model} key[{idx}] HTTP 529 overload retries exhausted"
                     ));
                     continue;
                 }
@@ -378,7 +392,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
 
             if class.is_deterministic() {
                 pool.log(&format!(
-                    "  {log_tag}: HTTP {status} is a request error — not rotating"
+                    "  {log_tag}: {model} HTTP {status} is a request error — not rotating"
                 ));
                 outcome = Outcome {
                     status: Some(status),
@@ -399,19 +413,23 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             if exhausted {
                 exhausted_waits += 1;
                 if exhausted_waits > MAX_EXHAUSTED_WAITS {
-                    pool.log(&format!("  {log_tag}: upstream workers full — giving up"));
+                    pool.log(&format!(
+                        "  {log_tag}: {model} upstream workers full — giving up"
+                    ));
                     stop!();
                 }
                 attempts -= 1;
                 pool.log(&format!(
-                    "  {log_tag}: key[{idx}] ResourceExhausted (worker full) — pausing 0.8s"
+                    "  {log_tag}: {model} key[{idx}] ResourceExhausted (worker full) — pausing 0.8s"
                 ));
                 pool.record_key_exhausted(&key);
                 sleep(EXHAUSTED_PAUSE).await;
                 continue;
             }
             if GATEWAY_TIMEOUTS.contains(&status) || status == 410 {
-                pool.log(&format!("  {log_tag}: HTTP {status} gateway failure"));
+                pool.log(&format!(
+                    "  {log_tag}: {model} HTTP {status} gateway failure"
+                ));
                 continue;
             }
             let text = lossy(&body_bytes);

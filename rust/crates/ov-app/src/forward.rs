@@ -343,8 +343,7 @@ async fn forward_inner(
         }
     }
 
-    let total = st.pool.key_count();
-    let (live, _) = st.pool.count_live();
+    let (live, total) = st.pool.count_live();
     let saturated =
         total > 0 && (live as f64) < (1.0f64).max((total as f64 * MIN_LIVE_FRACTION).floor());
     let mut last_status: u16 = if saturated { 429 } else { 503 };
@@ -458,14 +457,8 @@ async fn forward_inner(
         outcome.class,
         Some(FailureClassTag::Exhausted) | Some(FailureClassTag::QueueTimeout)
     );
-    if !model.is_empty() && !exempt {
-        st.pool.record_model_result(
-            &model,
-            ov_rotation::engine::ModelResult {
-                status: last_status,
-                ..Default::default()
-            },
-        );
+    if !exempt {
+        record_final_model_failure(&st.pool, &model, &outcome);
     }
     if outcome.class == Some(FailureClassTag::Deterministic) {
         // The rejection states the real window ("maximum context length is N"): keep it.
@@ -516,6 +509,30 @@ async fn forward_inner(
 
 fn strict_header(req: &Request<'_>) -> Option<&'static str> {
     req.strict_model.then_some("1")
+}
+
+/// The single model failure for a whole phase. A 504 is our own read timeout,
+/// so it counts as `too_slow`; the engine leaves this registration to us.
+/// A request rejection (400/404/...) and an attempt that never reached the
+/// provider say nothing about the model, so they never score it.
+fn record_final_model_failure(pool: &NativePool, model: &str, outcome: &Outcome) {
+    if model.is_empty() {
+        return;
+    }
+    let Some(status) = outcome.status else {
+        return;
+    };
+    if ov_rotation::taxonomy::classify(status, Some(outcome.body.as_bytes())).is_deterministic() {
+        return;
+    }
+    pool.record_model_result(
+        model,
+        ov_rotation::engine::ModelResult {
+            status,
+            too_slow: status == 504,
+            ..Default::default()
+        },
+    );
 }
 
 /// Point the request at `target`, re-apply the thinking options for that model
@@ -651,11 +668,47 @@ mod tests {
         for (model, seconds) in [
             ("moonshotai/kimi-k3.1-pro", 180),
             ("minimaxai/minimax-m3.1-flash", 60),
-            ("z-ai/glm-5.3-flash", 60),
+            ("z-ai/glm-5.3-flash", 120),
         ] {
             let cfg = phase_config(model, false);
             assert_eq!(cfg.probe_timeout, None);
             assert_eq!(cfg.read_timeout, Duration::from_secs(seconds));
         }
+    }
+
+    #[test]
+    fn a_read_timeout_is_registered_once_as_too_slow() {
+        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
+        let outcome = Outcome {
+            status: Some(504),
+            body: String::new(),
+            class: None,
+        };
+        record_final_model_failure(&pool, "vendor/m", &outcome);
+        let health = pool.model_health();
+        let (_, h) = &health[0];
+        assert_eq!(h["consecutive_failures"], json!(1));
+        assert_eq!(h["too_slow"], json!(1));
+        assert_eq!(h["gateway_timeouts"], json!(0));
+    }
+
+    #[test]
+    fn a_rejected_request_never_scores_the_model() {
+        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
+        let rejected = Outcome {
+            status: Some(400),
+            body: r#"{"message":"maximum context length exceeded"}"#.into(),
+            class: Some(FailureClassTag::Deterministic),
+        };
+        record_final_model_failure(&pool, "vendor/m", &rejected);
+        assert!(pool.model_health().is_empty());
+
+        let overloaded = Outcome {
+            status: Some(503),
+            body: r#"{"message":"Service temporarily overloaded"}"#.into(),
+            class: None,
+        };
+        record_final_model_failure(&pool, "vendor/m", &overloaded);
+        assert_eq!(pool.model_health()[0].1["consecutive_failures"], json!(1));
     }
 }
