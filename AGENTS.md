@@ -69,8 +69,9 @@ for upstream requests. Treat live API checks and long operational probes as
 separate validation with explicit limits and reports.
 
 The static site under `site/` is a single route with `output: 'export'`,
-published by the Pages workflow on every push to `main` that touches it. Build
-it with `cd site && npm run build`; its checks run in a real browser and are
+published by the Pages workflow on every push to `main` that touches it: the
+export is pushed to the `pages` branch, which GitHub Pages serves. Build it
+with `cd site && npm run build`; its checks run in a real browser and are
 described in `site/README.md`.
 
 The dashboard defaults to **Tested tools**: local evidence of successful
