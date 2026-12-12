@@ -123,28 +123,51 @@
 
 /* Alto contrasto: superfici nere, testo bianco, bordi chiari, accenti invariati. */
 [data-theme="light"] {
-  --nv-bg: #000000;
-  --nv-bg-deep: #000000;
-  --nv-panel-1: #000000;
-  --nv-panel-2: #000000;
-  --nv-panel-3: #000000;
-  --nv-shell-1: #000000;
-  --nv-shell-2: #000000;
-  --nv-slot-1: #0a0a0a;
-  --nv-slot-2: #000000;
-  --nv-amber-panel: #1a1200;
-  --nv-danger-panel: #2a0008;
-  --nv-line: #f8fafc;
-  --nv-line-soft: rgba(248, 250, 252, 0.78);
-  --nv-line-slot: #f8fafc;
-  --nv-line-amber: #ffc44d;
-  --nv-line-rose: #ff8a8a;
-  --nv-text: #ffffff;
-  --nv-text-2: #e2e8f0;
-  --nv-text-3: #cbd5e1;
-  --hover: rgba(248, 250, 252, 0.16);
-  --border: #f8fafc;
-  --border-strong: #f8fafc;
+  /* chiaro vero: carta verde-grigia, pannelli bianchi, inchiostro scuro */
+  --nv-bg: #f5f7f2;
+  --nv-bg-deep: #eceee8;
+  --nv-panel-1: #ffffff;
+  --nv-panel-2: #fafbf8;
+  --nv-panel-3: #f1f3ee;
+  --nv-shell-1: #ffffff;
+  --nv-shell-2: #f6f8f3;
+  --nv-slot-1: #ffffff;
+  --nv-slot-2: #f0f2ec;
+  --nv-amber-panel: #fdf3e0;
+  --nv-danger-panel: #fdecec;
+  --nv-line: rgba(16, 24, 10, 0.2);
+  --nv-line-soft: rgba(16, 24, 10, 0.13);
+  --nv-line-slot: rgba(16, 24, 10, 0.1);
+  --nv-line-amber: rgba(161, 102, 11, 0.45);
+  --nv-line-rose: rgba(192, 38, 38, 0.4);
+  --nv-text: #12180d;
+  --nv-text-2: #4a5143;
+  --nv-text-3: #666e5f;
+  --nv-accent: #456b00;
+  --nv-accent-deep: #345200;
+  --nv-accent-line: #5c8f0a;
+  --nv-accent-ink: #ffffff;
+  --nv-amber: #9a6209;
+  --nv-amber-1: #b8811a;
+  --nv-amber-2: #7e5107;
+  --nv-amber-line: #c9a24d;
+  --nv-amber-base: #f3e3c2;
+  --nv-amber-ink: #4a3300;
+  --nv-success: #3c6400;
+  --nv-success-deep: #2d4d00;
+  --nv-success-ink: #ffffff;
+  --nv-danger: #b91f1f;
+  --nv-danger-soft: rgba(185, 31, 31, 0.1);
+  --nv-danger-ink: #7c1414;
+  --hover: rgba(16, 24, 10, 0.06);
+  --border: rgba(16, 24, 10, 0.2);
+  --border-strong: rgba(16, 24, 10, 0.38);
+  /* le ombre nere del dark diventano macchie: su chiaro sono veli grigi */
+  --nv-shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px rgba(16, 24, 10, 0.08);
+  --nv-shadow-shell: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 28px rgba(16, 24, 10, 0.1);
+  --nv-shadow-btn-amber: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 3px 0 #7e5107, 0 6px 14px rgba(161, 102, 11, 0.2);
+  --nv-shadow-btn-accent: 0 3px 0 #2d4d00, 0 6px 14px rgba(60, 100, 0, 0.2);
+  --nv-shadow-btn-slate: 0 3px 0 rgba(16, 24, 10, 0.24);
 }
 
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
@@ -153,10 +176,10 @@ html, body {
   background-color: var(--nv-bg);
   color: var(--nv-text);
   font-family: var(--nv-font);
-  font-size: var(--nv-fs-3);
 }
 body{
   min-height:100vh;display:flex;justify-content:center;padding:var(--nv-s-4);
+  font-size:var(--nv-fs-3);
   transition:background var(--nv-t-hover) ease
 }
 #bg-canvas{
@@ -170,11 +193,11 @@ body{
   transition:background var(--nv-t-hover) ease
 }
 [data-theme="light"] #bg-canvas{
-  background-color:#000000;
+  background-color:#f5f7f2;
   background-image:
-    radial-gradient(ellipse 70% 50% at 50% -10%,rgba(248,250,252,0.06) 0,transparent 60%),
-    linear-gradient(rgba(248,250,252,0.06) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(248,250,252,0.06) 1px,transparent 1px);
+    radial-gradient(ellipse 70% 50% at 50% -10%,rgba(69,107,0,0.08) 0,transparent 60%),
+    linear-gradient(rgba(69,107,0,0.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(69,107,0,0.05) 1px,transparent 1px);
 }
 #app{position:relative;z-index:1;width:100%;max-width:1120px;display:flex;flex-direction:column;gap:var(--nv-s-3);animation:fadeIn .5s var(--nv-ease)}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
@@ -225,12 +248,11 @@ header{
   flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;gap:var(--nv-s-1);
   min-height:44px;padding:0 var(--nv-s-3);
   background:linear-gradient(180deg,var(--nv-slot-1) 0%,var(--nv-slot-2) 100%);
-  color:var(--nv-text);border:1px solid rgba(255,255,255,0.18);border-radius:var(--nv-r-plate);
+  color:var(--nv-text);border:1px solid var(--nv-line);border-radius:var(--nv-r-plate);
   box-shadow:var(--nv-shadow-btn-slate);
   font-family:var(--nv-font);font-size:var(--nv-fs-1);font-weight:600;
   cursor:pointer;transition:transform var(--nv-t-press) ease,border-color var(--nv-t-hover) ease
 }
-.theme-btn::after{content:"High contrast";letter-spacing:.02em}
 .theme-btn:hover{border-color:var(--nv-line)}
 .theme-btn:active{transform:translateY(2px);box-shadow:none}
 
@@ -447,10 +469,14 @@ header{
   outline:none;margin-bottom:var(--nv-s-2);transition:border-color var(--nv-t-hover) ease
 }
 .browser-input:focus{border-color:var(--nv-accent)}
-.browser-list{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+/* The list is the scrolling container: the rows keep their content height
+   (flex:0 0 auto below) instead of being squeezed by the box height. Rows
+   that shrink overflow onto their neighbours, which is the overlap defect. */
+.browser-list{max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .browser-empty{text-align:center;padding:var(--nv-s-4);color:var(--nv-text-2);font-size:var(--nv-fs-2)}
 .browser-item{
-  display:flex;align-items:center;justify-content:space-between;gap:var(--nv-s-2);
+  display:flex;flex:0 0 auto;align-items:center;flex-wrap:wrap;
+  justify-content:space-between;gap:6px var(--nv-s-2);
   min-height:44px;padding:var(--nv-s-2) var(--nv-s-3);
   border:1px solid transparent;border-radius:var(--nv-r-plate);
   cursor:pointer;transition:background var(--nv-t-hover) ease,border-color var(--nv-t-hover) ease
@@ -514,7 +540,7 @@ header{
 /* ── Pulsanti ────────────────────────────────── */
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  padding:7px 14px;border:1px solid rgba(255,255,255,0.18);border-radius:var(--nv-r-plate);
+  padding:7px 14px;border:1px solid var(--nv-line);border-radius:var(--nv-r-plate);
   font-family:var(--nv-font);font-size:var(--nv-fs-2);font-weight:600;cursor:pointer;white-space:nowrap;
   color:var(--nv-text);background:linear-gradient(180deg,var(--nv-slot-1) 0%,var(--nv-slot-2) 100%);
   box-shadow:var(--nv-shadow-btn-slate);
@@ -575,8 +601,8 @@ header{
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:rgba(118,185,0,0.28);border-radius:var(--nv-r-chip)}
 ::-webkit-scrollbar-thumb:hover{background:rgba(118,185,0,0.45)}
-[data-theme="light"] ::-webkit-scrollbar-thumb{background:rgba(248,250,252,0.45)}
-[data-theme="light"] ::-webkit-scrollbar-thumb:hover{background:rgba(248,250,252,0.7)}
+[data-theme="light"] ::-webkit-scrollbar-thumb{background:rgba(16,24,10,0.28)}
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover{background:rgba(16,24,10,0.45)}
 ::selection{background:rgba(118,185,0,0.35);color:var(--nv-text)}
 
 /* ── Movimento ridotto ───────────────────────── */
@@ -622,10 +648,17 @@ header{
 .browser-item.unavailable{cursor:default}
 .browser-test:disabled{opacity:.35;cursor:not-allowed}
 
-.browser-info{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
-.browser-info .browser-name{display:block;flex:initial;white-space:normal;overflow-wrap:anywhere}
-.browser-id{font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);color:var(--nv-text-2);overflow-wrap:anywhere}
-.browser-date,.browser-use-cases{font-size:var(--nv-fs-1);color:var(--nv-text-2);line-height:1.35;overflow-wrap:anywhere}
+/* One dense row per model: name first, then id, date, use cases, owner and
+   the validation badge, all on one line, ellipsis instead of tall stacking. */
+.browser-info{display:flex;flex-wrap:wrap;align-items:center;gap:var(--nv-s-1);flex:1;min-width:0;min-height:22px;align-content:center}
+.browser-info .browser-name{flex:1 1 100%;min-width:0;max-width:100%}
+.browser-id{font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);color:var(--nv-text-2);max-width:26%}
+.browser-date{max-width:16%}
+.browser-use-cases{max-width:22%}
+.browser-owner{max-width:15%}
+.browser-id,.browser-date,.browser-use-cases,.browser-owner{flex:1 1 auto;min-width:0;font-size:var(--nv-fs-1);color:var(--nv-text-2);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.browser-date{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25;max-width:100%}
+.browser-info .validation-badge{flex:0 0 auto;white-space:nowrap;margin-top:0}
 .browser-item.unavailable .browser-info{opacity:.55}
 
 .model-guidance{font-size:var(--nv-fs-2);color:var(--nv-text-2);line-height:1.55;margin:0 0 var(--nv-s-2)}
@@ -655,6 +688,10 @@ header{
   header{flex-wrap:wrap}
   .hud-plates{order:3;width:100%;justify-content:flex-start}
   .theme-btn{order:2}
+  .browser-info{flex-wrap:wrap}
+  .browser-info .browser-name{max-width:100%;flex-basis:100%}
+  .browser-id,.browser-date,.browser-use-cases,.browser-owner{flex:1 1 auto;max-width:100%;min-width:0;line-height:1.25}
+  .browser-date{white-space:normal;overflow:visible;text-overflow:clip}
 }
 
 /* ── Responsive: telefono ────────────────────── */
@@ -667,14 +704,18 @@ header{
   .keys-list{max-height:240px}
   .log-box{height:200px}
   .keys-toolbar{flex-direction:column;align-items:stretch}
-  header{flex-direction:column;align-items:stretch}
-  .hud-brand{border-right:0;border-bottom:1px solid var(--nv-line-soft)}
-  .hud-plates{display:grid;grid-template-columns:1fr;width:100%}
-  .theme-btn{order:0;width:100%}
+  header{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .hud-brand{flex:1 1 auto;border-right:0;border-bottom:1px solid var(--nv-line-soft)}
+  .hud-plates{flex:0 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;order:3;justify-content:stretch;gap:var(--nv-s-1)}
+  .hud-plate{padding:5px var(--nv-s-2);min-height:34px}
+  header{row-gap:var(--nv-s-1)}
+  .theme-btn{order:2;width:auto}
   .status-meta{white-space:normal;overflow:visible;text-overflow:clip}
   .btn,.key-filter,.browser-filter,.browser-add,.browser-star,.browser-test,.browser-validate,.preset-grid button,.cli-tab,.theme-btn,.key-act{min-height:44px;min-width:44px}
   .bento-hd{min-height:44px}
   .key-row,.browser-item{min-height:44px}
+  .browser-acts{gap:var(--nv-s-1)}
+  .browser-test,.browser-star,.browser-validate{padding:6px 9px;font-size:var(--nv-fs-1)}
   .cli-tab{padding:6px 11px}
   .cli-step-code{padding:8px 10px}
 }

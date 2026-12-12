@@ -97,7 +97,9 @@ function toast(msg, level = 'info') {
 function applyTheme(t) {
   theme = t
   document.documentElement.setAttribute('data-theme', t)
-  $('themeToggle').textContent = t === 'dark' ? '🌙' : '☀️'
+  $('themeIcon').textContent = t === 'dark' ? '🌙' : '☀️'
+  $('themeLabel').textContent = t === 'dark' ? 'Dark' : 'Light'
+  $('themeToggle').setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')
   localStorage.setItem('openvidia-theme', t)
 }
 $('themeToggle').addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'))
@@ -533,6 +535,12 @@ function renderModelList() {
       tags.title = m.catalog.use_cases.join(' · ')
       info.appendChild(tags)
     }
+    // The vendor sits in the metadata line, third column of .browser-info,
+    // before the validation badges: the row keeps one meta line.
+    if (m.owned_by) {
+      const ow = document.createElement('span'); ow.className = 'browser-owner'; ow.textContent = m.owned_by
+      info.appendChild(ow)
+    }
     const evidence = validationState(m)
     const result = document.createElement('span'); result.className = `validation-badge ${evidence.kind}`
     const checkedAt = Date.parse(m.validation?.tested_at)
@@ -572,10 +580,6 @@ function renderModelList() {
       fb.className = 'health-badge health-slow'; fb.textContent = `${m.failovers_24h} failover${m.failovers_24h === 1 ? '' : 's'} 24h`
       fb.title = 'Requests for this model answered by another model (queue, open circuit or failed rotation). See failover.jsonl.'
       item.appendChild(fb)
-    }
-    if (m.owned_by) {
-      const ow = document.createElement('span'); ow.className = 'browser-owner'; ow.textContent = m.owned_by
-      item.appendChild(ow)
     }
     const acts = document.createElement('div'); acts.className = 'browser-acts'
     const test = document.createElement('button'); test.className = 'browser-test'; test.textContent = '▶'; test.title = 'Check availability only — this does not certify tools or OpenCode compatibility'
