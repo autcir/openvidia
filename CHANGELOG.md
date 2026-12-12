@@ -17,10 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Team Bench tab and the dashboard show a fresh quality score instead of a
   months-old file.
 
+### Fixed
+- The Daily bench cell and `GET /ops/bench`, like the Team Bench tab, list only
+  the models OpenVidia serves. The shared teamswarm cache also holds models from
+  other providers, and their scores appeared as if OpenVidia had benchmarked
+  them. Each row also shows a short date and a `stale` badge after 24 hours.
+
 ### Changed
 - Team Bench: a Quality column from the daily bench or ranking, one row per
   served model (`openvidia/` prefix removed to meet live traffic), and the cache
   is read from `~/.cache/teamswarm` when `~/.cache/squadra` does not exist.
+  Models from other providers in the shared cache are not shown.
 - `/ops/traffic` rows now carry a `recent` window with the last 20 samples. The
   Team Bench tab prefers it once the routing minimum is met, and no longer
   reports a missing bench cache as an error, so a model change shows up within a

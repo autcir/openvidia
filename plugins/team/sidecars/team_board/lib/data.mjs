@@ -83,9 +83,15 @@ export function readBench(bancoPath, rankingPath, traffic = null, nowMs = Date.n
   const bancoModels = asObject(asObject(banco.data).modelli);
   const rankingItems = Array.isArray(asObject(ranking.data).ranking) ? ranking.data.ranking : [];
   const trafficModels = Array.isArray(traffic?.models) ? traffic.models : [];
+  // The Team cache also holds models from other providers (OpenCode free,
+  // OpenRouter, ...). OpenVidia only shows the models it serves: a cache row is
+  // kept when it carries the openvidia/ prefix or appears in live traffic.
+  const trafficIds = new Set(trafficModels.map((row) => servedId(asObject(row).model)).filter(Boolean));
+  const isOpenvidiaModel = (rawId) => String(rawId).startsWith('openvidia/') || trafficIds.has(servedId(rawId));
   const rowsById = new Map();
 
   for (const [model, infoRaw] of Object.entries(bancoModels)) {
+    if (!isOpenvidiaModel(model)) continue;
     const info = asObject(infoRaw);
     const id = servedId(model);
     const when = typeof info.quando === 'string' ? info.quando : '';
@@ -110,7 +116,7 @@ export function readBench(bancoPath, rankingPath, traffic = null, nowMs = Date.n
   for (const itemRaw of rankingItems) {
     const item = asObject(itemRaw);
     const rawId = typeof item.opencode === 'string' ? item.opencode : '';
-    if (!rawId) continue;
+    if (!rawId || !isOpenvidiaModel(rawId)) continue;
     const id = servedId(rawId);
     const existing = rowsById.get(id) || {
       id,

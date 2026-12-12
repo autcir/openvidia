@@ -96,12 +96,15 @@ the file.
 `GET /ops/bench` (control token required) returns the daily quality bench from
 the Team plugin cache: `~/.cache/teamswarm/banco.json` (or
 `~/.cache/squadra/banco.json` when it exists) and
-`~/.cache/modelli-migliori-oggi.json`. Each model appears once, with the
-`openvidia/` prefix removed so it matches the traffic rows, plus `quality`,
-`quality_source`, `quality_when`, `seconds` and `ranking_score`. The `bench` and
-`ranking` objects carry `updated_epoch_s`, `fresh` (24 hours) and an `error`
-only for a file that exists but cannot be parsed: a missing file is normal and
-leaves the live traffic as the only evidence.
+`~/.cache/modelli-migliori-oggi.json`. Only entries for models OpenVidia serves
+(the `openvidia/` prefix) are included: the teamswarm cache also holds other
+providers, and their scores must not appear as OpenVidia models. Each model
+appears once, with the `openvidia/` prefix removed so it matches the traffic
+rows, plus `quality`, `quality_source`, `quality_when`, `seconds` and
+`ranking_score`. The `bench` and `ranking` objects carry `updated_epoch_s`,
+`fresh` (24 hours) and an `error` only for a file that exists but cannot be
+parsed: a missing file is normal and leaves the live traffic as the only
+evidence.
 
 TTFT is measured from the proxy receiving the request to the first non-comment
 SSE frame. For non-streaming responses it is not recorded. Chat streams ask the
