@@ -1,0 +1,40 @@
+name: Windows build probe
+
+# Probe only: can this Rust tree build a Windows binary on a hosted runner?
+# Triggered by hand; it uploads the exe as an artifact and publishes nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the MinGW-w64 toolchain
+        shell: pwsh
+        run: choco install mingw --no-progress -y
+
+      - name: Add the Windows target
+        shell: bash
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - name: Build the release binary
+        shell: bash
+        working-directory: rust
+        run: cargo build --release --locked -p ov-app --target x86_64-pc-windows-gnu
+
+      - name: Show the binary
+        shell: bash
+        run: ls -l rust/target/x86_64-pc-windows-gnu/release/openvidia-rs.exe && file rust/target/x86_64-pc-windows-gnu/release/openvidia-rs.exe
+
+      - name: Upload the binary as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openvidia-rs-windows-probe
+          path: rust/target/x86_64-pc-windows-gnu/release/openvidia-rs.exe
+          if-no-files-found: error
