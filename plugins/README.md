@@ -54,11 +54,11 @@ The tabs read local files and the loopback proxy, and never write:
 
 | Tab | Source |
 |---|---|
-| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s) merged over `~/.cache/squadra/banco.json` and `~/.cache/modelli-migliori-oggi.json` |
+| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over `~/.cache/squadra/banco.json` and `~/.cache/modelli-migliori-oggi.json` |
 | Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` and `GET /v1/models` of the local OpenVidia |
 | Brain | the markdown files listed in `~/.config/openvidia/team.json` as `{"brainPaths": ["/abs/file.md", "/abs/dir"]}` |
 
-The cache files are written by the Team plugin for Herdr. Bench still works without them because the live traffic comes from the proxy; Providers say so in a sentence instead of staying blank.
+The cache files are written by the Team plugin for Herdr. Bench and Providers work without them: the live traffic and `/v1/models` fill the tabs, and a missing cache file is not reported as an error.
 
 ## Tests
 
