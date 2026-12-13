@@ -219,10 +219,61 @@ function checkMarketplace(root) {
     }
     if (!found || !(found.isDirectory() || found.isFile())) {
       problems.push(`${label} source ${plugin.source} does not exist`);
+      return;
     }
+    problems.push(...checkManifestsAgree(target));
   });
 
   return problems;
+}
+
+/**
+ * Every host reads a different manifest: Antigravity reads `plugin.json` at the
+ * plugin root, Claude Code and Codex read `.claude-plugin/plugin.json`. A plugin
+ * with only the second one is fine (both of those hosts find it). A plugin with
+ * a root manifest, as the one Antigravity installs, must keep both and say the
+ * same thing: otherwise a field added to one is silently lost on the other host,
+ * which is exactly how the OpenVidia Team manifest drifted.
+ */
+function checkManifestsAgree(pluginRoot) {
+  const root_ = join(pluginRoot, 'plugin.json');
+  const dot = join(pluginRoot, '.claude-plugin/plugin.json');
+  const exists = (file) => {
+    try {
+      statSync(file);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!exists(root_)) return [];
+  if (!exists(dot)) {
+    return [`${pluginRoot}: plugin.json exists, .claude-plugin/plugin.json is missing`];
+  }
+  const read = (file, label) => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'));
+    } catch (error) {
+      return `${label}: invalid JSON (${error.message})`;
+    }
+  };
+  const a = read(root_, 'plugin.json');
+  const b = read(dot, '.claude-plugin/plugin.json');
+  if (typeof a === 'string') return [a];
+  if (typeof b === 'string') return [b];
+  const key = (value) => JSON.stringify(value, Object.keys(value).sort());
+  if (key(a) === key(b)) return [];
+  const onlyA = Object.keys(a).filter((k) => !(k in b));
+  const onlyB = Object.keys(b).filter((k) => !(k in a));
+  const differs = Object.keys(a).filter((k) => k in b && key(a[k]) !== key(b[k]));
+  const detail = [
+    onlyA.length ? `only in plugin.json: ${onlyA.join(', ')}` : '',
+    onlyB.length ? `only in .claude-plugin/plugin.json: ${onlyB.join(', ')}` : '',
+    differs.length ? `different values: ${differs.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+  return [`${pluginRoot}: the two plugin manifests disagree (${detail})`];
 }
 
 /**

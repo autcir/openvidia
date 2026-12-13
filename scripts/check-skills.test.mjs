@@ -101,3 +101,56 @@ test('a long description, a name that differs from the folder and a missing sour
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// Antigravity reads `plugin.json` at the root, Claude Code and Codex read
+// `.claude-plugin/plugin.json`. A field that only reaches one of them is lost on the
+// other host, which is how the OpenVidia Team manifest drifted apart.
+test('a plugin whose two manifests disagree is reported', () => {
+  const manifest = JSON.stringify({ name: 'good-plugin', skills: ['./skills/'] }, null, 2);
+  const drifted = JSON.stringify({ name: 'good-plugin' }, null, 2);
+  const root = fixture({
+    '.claude-plugin/marketplace.json': marketplace('./plugins/good'),
+    'plugins/good/plugin.json': manifest,
+    'plugins/good/.claude-plugin/plugin.json': drifted,
+    'plugins/good/skills/good-skill/SKILL.md': GOOD_SKILL,
+  });
+  try {
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.err, /the two plugin manifests disagree/);
+    assert.match(result.err, /only in plugin\.json: skills/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a plugin with only the Claude Code manifest is not reported', () => {
+  const manifest = JSON.stringify({ name: 'good-plugin', skills: ['./skills/'] }, null, 2);
+  const root = fixture({
+    '.claude-plugin/marketplace.json': marketplace('./plugins/good'),
+    'plugins/good/.claude-plugin/plugin.json': manifest,
+    'plugins/good/skills/good-skill/SKILL.md': GOOD_SKILL,
+  });
+  try {
+    const result = run(root);
+    assert.equal(result.status, 0, result.err);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a root manifest without the Claude Code one is reported', () => {
+  const manifest = JSON.stringify({ name: 'good-plugin', skills: ['./skills/'] }, null, 2);
+  const root = fixture({
+    '.claude-plugin/marketplace.json': marketplace('./plugins/good'),
+    'plugins/good/plugin.json': manifest,
+    'plugins/good/skills/good-skill/SKILL.md': GOOD_SKILL,
+  });
+  try {
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.err, /plugin\.json exists, \.claude-plugin\/plugin\.json is missing/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
