@@ -9,6 +9,21 @@ Plugins for tools that use OpenVidia. Each folder is a self-contained plugin wit
 
 The repo root holds the marketplace index, [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json), with both plugins. NVIDIA's own catalog of official skills is described in [NVIDIA-SKILLS.md](NVIDIA-SKILLS.md).
 
+### Why `team` carries two `plugin.json` files
+
+The three hosts do not read the same file:
+
+| Host | Reads |
+|---|---|
+| Antigravity | `plugins/team/plugin.json` (root only; it has no fallback) |
+| Claude Code | `plugins/team/.claude-plugin/plugin.json` |
+| Codex | `plugin.json` at the root only with the Agent Plugins v1 `$schema`, otherwise `.claude-plugin/plugin.json` |
+
+So `team` keeps both, byte for byte identical, and Antigravity's `suggestedPrompts` lives in the one every host ends up reading. `scripts/check-skills.mjs` fails when a plugin has a root manifest and the two disagree, naming the fields, so a field added to one host cannot be lost on another without a red check. `openvidia-usage` ships only the Claude Code manifest: the two hosts that use it find that one, and Antigravity never installs it.
+
+`suggestedPrompts` is not in the Claude Code manifest reference, so `claude plugin validate` prints one warning for it. Claude Code ignores it at load time and Antigravity uses it.
+
+
 ## Marketplace
 
 Claude Code:
