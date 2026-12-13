@@ -110,7 +110,16 @@ fn eligible(p: &Pool) -> HashSet<String> {
 
 async fn run(p: &Pool, steps: Vec<SendResult<&'static str>>) -> PhaseResult<&'static str> {
     let s = Script(Mutex::new(steps.into()));
-    rotation_phase(p, &s, "vendor/m", &eligible(p), &cfg(), "t").await
+    rotation_phase(
+        p,
+        &s,
+        "vendor/m",
+        &eligible(p),
+        &cfg(),
+        "t",
+        "opencode/2.5.1",
+    )
+    .await
 }
 
 #[tokio::test(start_paused = true)]
@@ -139,6 +148,50 @@ async fn overload_retry_on_the_same_key_is_not_a_rotation() {
     let r = run(&p, vec![fail(529, "busy"), SendResult::Success("ok")]).await;
     assert_eq!(r.resp.map(|x| x.1), Some("k0".to_string()));
     assert_eq!(*p.rotations.lock().unwrap(), 0);
+}
+
+/// Until 13 December 2026 the lines of the rotation named the model and the key and
+/// never the client: 34 thousand rejections in an hour could not be attributed to a
+/// program. Every line of an attempt now carries who asked, and a label that is
+/// missing stays out of the text instead of printing an empty marker.
+#[tokio::test(start_paused = true)]
+async fn every_line_of_an_attempt_names_the_client() {
+    let p = pool(3);
+    let r = run(&p, vec![fail(429, "slow down"), SendResult::Success("hi")]).await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k1".to_string()));
+    let logs = p.logs.lock().unwrap().clone();
+    let with_caller = logs
+        .iter()
+        .filter(|l| l.contains("← opencode/2.5.1"))
+        .count();
+    assert!(
+        logs.len() >= 3,
+        "expected the tag and the rejection, got {logs:?}"
+    );
+    assert_eq!(
+        with_caller,
+        logs.len(),
+        "every line carries the caller: {logs:?}"
+    );
+
+    let anonymous = pool(1);
+    let s = Script(Mutex::new(vec![fail(429, "slow down")].into()));
+    rotation_phase(
+        &anonymous,
+        &s,
+        "vendor/m",
+        &eligible(&anonymous),
+        &cfg(),
+        "t",
+        "",
+    )
+    .await;
+    let logs = anonymous.logs.lock().unwrap();
+    assert!(!logs.is_empty());
+    assert!(
+        logs.iter().all(|l| !l.contains("←")),
+        "no marker when the caller is unknown: {logs:?}"
+    );
 }
 
 /// Bench classes: 404 and 400 stop the phase and never score the model circuit.
@@ -279,6 +332,7 @@ async fn probe_timeout_applies_only_to_the_first_attempt() {
                 ..cfg()
             },
             "timeouts",
+            "opencode/2.5.1",
         )
         .await;
         assert!(r.resp.is_some());
@@ -371,6 +425,7 @@ async fn cancellation_releases_the_in_flight_claim() {
                 backoff_529: Duration::from_secs(1),
             },
             "cancel",
+            "opencode/2.5.1",
         )
         .await
     });
@@ -410,7 +465,8 @@ async fn an_empty_error_body_keeps_the_plain_status_line() {
     let logs = p.logs.lock().unwrap().clone();
     assert!(
         logs.iter()
-            .any(|l| l.trim_end().ends_with("vendor/m key[0] HTTP 400")),
+            .any(|l| l.trim_end().ends_with("vendor/m key[0] HTTP 400")
+                || l.trim_end().ends_with("← opencode/2.5.1 key[0] HTTP 400")),
         "logs were {logs:?}"
     );
 }

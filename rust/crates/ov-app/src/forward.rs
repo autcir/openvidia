@@ -190,6 +190,9 @@ pub struct Request<'a> {
     /// protocol shims set it for non-streaming requests; a streaming shim
     /// already wrote protocol events, so it must not replay.
     pub provider_fallback: bool,
+    /// Who is asking, already as a log label. The lines of rotation carry it:
+    /// a cancellation without a name is unattributable days later.
+    pub caller: Option<String>,
 }
 
 /// Port of `_upstream_error_message` / `_failure_message`.
@@ -653,6 +656,7 @@ async fn rotate_once(
         eligible,
         &phase_config_for(&st.pool, model, initial_probe),
         "catch-all",
+        req.caller.as_deref().unwrap_or_default(),
     )
     .await
 }

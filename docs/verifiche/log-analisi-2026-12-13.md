@@ -120,6 +120,21 @@ Tutti chiusi sul ramo `lavoro/log-fix`, con prove sul binario vero.
    recenti; dopo un successo vale il timeout del profilo (kimi 180 s), dopo un guasto
    torna il tetto corto.
 
+8. `caller.rs` (nuovo) e `engine.rs`: ogni riga della rotazione nomina anche il client
+   (`User-Agent` e indirizzo della connessione), e le righe in `traffic.jsonl` portano
+   `client` e `client_addr`. Prova: secondo esemplare isolato su porta 1920, `stderr` in
+   `OPENVIDIA_LOG_FORMAT=json`; una richiesta a `vendor/modello-che-non-esiste-xyz` con
+   `-A prova-caller/1.0` produce tre righe con `← prova-caller/1.0 @ 127.0.0.1:40700`
+   (i numeri dopo il tag del modello, i rifiuti singoli, la frase finale) e una riga
+   di traffico con `"client": "prova-caller/1.0", "client_addr": "127.0.0.1:40700"`.
+   Senza `User-Agent` la riga tiene il peer e nient'altro; senza né l'uno né l'altro la
+   riga resta pulita (nessun `←` vuoto). I chiamanti interni hanno il proprio nome:
+   `openvidia compaction` e `openvidia prober`. Prove dei test: `engine.rs`
+   (`every_line_of_an_attempt_names_the_client`) e `traffic.rs`
+   (`the_jsonl_row_names_the_client_that_asked`).
+   `server.rs` passa a `axum::serve` l'indirizzo della connessione: senza quello il peer
+   non si vede e resterebbe solo lo `User-Agent`.
+
 ### Dati già riparati
 
 `traffic.jsonl` aveva 4 righe corrotte (1013, 1014, 3650, 3651) prodotte dalla corsa di

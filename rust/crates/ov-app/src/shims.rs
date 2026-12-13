@@ -340,6 +340,7 @@ fn anthropic_error(status: u16, kind: &str, message: &str) -> Response {
 pub async fn messages_handler(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
+    axum::Extension(peer): axum::Extension<crate::caller::Peer>,
     body: Bytes,
 ) -> Response {
     if !st.running.load(Ordering::Relaxed) {
@@ -395,7 +396,10 @@ pub async fn messages_handler(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let strict = is_strict(&headers);
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
+    let caller = crate::caller::Caller::new(&headers, peer);
+    let caller_label = caller.label();
+    let mut observation =
+        crate::traffic::Observation::new(&st.traffic, &requested_model, caller.clone());
     if want_stream {
         payload["stream"] = json!(true);
         if payload.get("stream_options").is_none() {
@@ -423,6 +427,7 @@ pub async fn messages_handler(
                     headers: &headers,
                     strict_model: strict,
                     provider_fallback: false,
+                    caller: Some(caller_label.clone()),
                 },
             );
             let Some(res) = keepalive_until(fut, keepalive, &tx).await else {
@@ -470,6 +475,7 @@ pub async fn messages_handler(
             headers: &headers,
             strict_model: strict,
             provider_fallback: true,
+            caller: Some(caller.label()),
         },
     )
     .await;
@@ -512,6 +518,7 @@ pub async fn messages_handler(
 pub async fn responses_handler(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
+    axum::Extension(peer): axum::Extension<crate::caller::Peer>,
     body: Bytes,
 ) -> Response {
     if !st.running.load(Ordering::Relaxed) {
@@ -553,7 +560,10 @@ pub async fn responses_handler(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
+    let caller = crate::caller::Caller::new(&headers, peer);
+    let caller_label = caller.label();
+    let mut observation =
+        crate::traffic::Observation::new(&st.traffic, &requested_model, caller.clone());
     if want_stream {
         payload["stream"] = json!(true);
         if payload.get("stream_options").is_none() {
@@ -579,6 +589,7 @@ pub async fn responses_handler(
                     headers: &headers,
                     strict_model: strict,
                     provider_fallback: false,
+                    caller: Some(caller_label.clone()),
                 },
             );
             let Some(res) = keepalive_until(fut, keepalive, &tx).await else {
@@ -616,6 +627,7 @@ pub async fn responses_handler(
             headers: &headers,
             strict_model: strict,
             provider_fallback: true,
+            caller: Some(caller.label()),
         },
     )
     .await;

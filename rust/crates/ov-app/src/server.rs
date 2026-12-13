@@ -37,9 +37,12 @@ fn serve(listener: TcpListener, app: Router, mut rx: watch::Receiver<bool>) -> J
         let stop = async move {
             let _ = rx.wait_for(|v| *v).await;
         };
-        let _ = axum::serve(listener, app)
-            .with_graceful_shutdown(stop)
-            .await;
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(stop)
+        .await;
     })
 }
 

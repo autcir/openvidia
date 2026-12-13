@@ -12,7 +12,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Request as AxReq, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::middleware::from_fn_with_state;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use bytes::Bytes;
@@ -256,14 +256,21 @@ fn validation_evidence(config_dir: &std::path::Path) -> HashMap<String, Evidence
 /// `GET /v1/models`: the upstream list with the `openvidia` alias on top, in both
 /// the OpenAI (`data`) and the compatibility (`models`) shapes. Build-catalog
 /// enrichment and local validation evidence are not ported yet.
-pub(crate) async fn models(State(st): State<Arc<AppState>>) -> Response {
+pub(crate) async fn models(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    peer: axum::Extension<crate::caller::Peer>,
+) -> Response {
     if !st.running.load(Ordering::Relaxed) {
         return not_running();
     }
     if st.pool.key_count() == 0 {
         return json_response(503, json!({"error": "no keys"}));
     }
-    let headers = HeaderMap::new();
+    // The upstream list is fetched with an empty header set, as before: the caller's
+    // user agent is for attribution only, never forwarded.
+    let caller = crate::caller::Caller::new(&headers, peer.0);
+    let forward_headers = HeaderMap::new();
     let res = crate::forward::forward(
         &st,
         Request {
@@ -271,9 +278,10 @@ pub(crate) async fn models(State(st): State<Arc<AppState>>) -> Response {
             path: "models",
             payload: None,
             raw_body: None,
-            headers: &headers,
+            headers: &forward_headers,
             strict_model: true,
             provider_fallback: false,
+            caller: Some(caller.label()),
         },
     )
     .await;
@@ -460,6 +468,7 @@ async fn ops_health(State(st): State<Arc<AppState>>) -> Response {
 async fn catch_all(
     State(st): State<Arc<AppState>>,
     Path(path): Path<String>,
+    axum::Extension(crate::caller::Peer(peer)): axum::Extension<crate::caller::Peer>,
     req: AxReq,
 ) -> Response {
     if !st.running.load(Ordering::Relaxed) {
@@ -591,7 +600,9 @@ async fn catch_all(
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
         == Some("1");
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
+    let caller = crate::caller::Caller::new(&parts.headers, crate::caller::Peer(peer));
+    let mut observation =
+        crate::traffic::Observation::new(&st.traffic, &requested_model, caller.clone());
     let res = crate::forward::forward(
         &st,
         Request {
@@ -602,6 +613,7 @@ async fn catch_all(
             headers: &parts.headers,
             strict_model: strict,
             provider_fallback: true,
+            caller: Some(caller.label()),
         },
     )
     .await;
@@ -720,6 +732,9 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         .merge(crate::webui::routes())
         .with_state(st)
         .layer(from_fn_with_state(guard, guard_middleware))
+        // Who asked. The last layer wraps the guard, so a rejected request is attributed
+        // too, and the handlers below read `Peer` out of the extensions it fills.
+        .layer(from_fn(crate::caller::peer_info))
 }
 
 #[cfg(test)]

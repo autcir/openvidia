@@ -6,6 +6,7 @@
 pub mod activemodel;
 pub mod app;
 pub mod bench;
+pub mod caller;
 pub mod catalog;
 pub mod cloudcode_pass;
 pub mod cloudcode_shim;

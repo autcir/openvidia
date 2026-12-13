@@ -567,6 +567,7 @@ async fn summarize(
             headers: &headers,
             strict_model: true,
             provider_fallback: false,
+            caller: Some("openvidia compaction".to_string()),
         },
     )
     .await;

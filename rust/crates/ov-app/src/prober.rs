@@ -57,6 +57,7 @@ impl Transport for AppTransport {
                         headers: &headers,
                         strict_model: true,
                         provider_fallback: false,
+                        caller: Some("openvidia prober".to_string()),
                     },
                 )
                 .await;
@@ -307,6 +308,7 @@ pub async fn fetch_api_ids(st: &Arc<AppState>) -> Option<Vec<String>> {
             headers: &headers,
             strict_model: true,
             provider_fallback: false,
+            caller: Some("openvidia prober".to_string()),
         },
     )
     .await
