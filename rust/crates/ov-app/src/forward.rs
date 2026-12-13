@@ -190,6 +190,9 @@ pub struct Request<'a> {
     /// protocol shims set it for non-streaming requests; a streaming shim
     /// already wrote protocol events, so it must not replay.
     pub provider_fallback: bool,
+    /// Who is asking, already as a log label. The lines of rotation carry it:
+    /// a cancellation without a name is unattributable days later.
+    pub caller: Option<String>,
 }
 
 /// Port of `_upstream_error_message` / `_failure_message`.
@@ -235,6 +238,17 @@ fn phase_config(model: &str, probe: bool) -> PhaseConfig {
         max_529_retries: profile.max_529_retries,
         backoff_529: profile.backoff_529,
     }
+}
+
+/// The probe deadline exists to detect a dead model quickly, not to cut a model that
+/// already answered. A model with a clean recent record uses its own profile timeout
+/// (13 Dec: kimi was cut at 90 s on every first attempt, while its profile allows 180 s).
+fn phase_config_for(pool: &NativePool, model: &str, probe: bool) -> PhaseConfig {
+    let mut cfg = phase_config(model, probe);
+    if cfg.probe_timeout.is_some() && pool.answered_recently(model) {
+        cfg.probe_timeout = None;
+    }
+    cfg
 }
 
 /// Run one catch-all request through endpoints, rotation and provider fallback.
@@ -359,8 +373,10 @@ async fn forward_inner(
     let mut found: Option<(Opened, String, String)> = None; // opened, key, endpoint url
 
     let endpoints = st.breaker.candidates_or_all();
+    let mut last_url = String::new();
     for endpoint in endpoints {
         let url = format!("{endpoint}{}", req.path);
+        last_url = url.clone();
         let mut res = rotate_once(
             st,
             &req,
@@ -468,6 +484,65 @@ async fn forward_inner(
             body: json!({"error": error_message(&outcome, "request rejected"), "last_upstream_status": last_status}),
             retry_after: None,
         });
+    }
+    // A 404 leaves the request valid and only says this provider does not serve the
+    // model: the configured fallback is exactly the answer to that, so swap to it and
+    // try once more before returning the 404 to the client (13 Dec: 15.9k 404 in one
+    // hour while `stepfun-ai/step-5-preview`, the configured target, was healthy).
+    if outcome.class == Some(FailureClassTag::NotServed) && req.provider_fallback && !streaming_chat
+    {
+        let opts = model_options::load(&st.config_dir);
+        let target = if swap::fallback_allowed(&opts, &model, strict_header(&req)) {
+            let pool = st.pool.clone();
+            swap::pick_fallback(&st.config_dir, &|m| pool.is_model_circuit_open(m), &model)
+        } else {
+            None
+        };
+        if let Some(t) = target {
+            let fresh = st.pool.candidates(&t);
+            if !fresh.is_empty() && req.payload.as_ref().is_some_and(Value::is_object) {
+                st.log(&format!("⇄ {model} not served (404) → failover to {t}"));
+                let sw = Failover {
+                    requested: model.clone(),
+                    served: t.clone(),
+                    reason: "not-served",
+                };
+                body = switch_model(st, &mut req, &t);
+                model = t;
+                eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
+                let retried = rotate_once(
+                    st,
+                    &req,
+                    &last_url,
+                    &model,
+                    &eligible,
+                    body.clone(),
+                    &forward_headers,
+                    streaming_chat,
+                    initial_probe,
+                )
+                .await;
+                if let Some((opened, key, _idx)) = retried.resp {
+                    st.breaker.mark_success(&last_url);
+                    st.success.fetch_add(1, Ordering::Relaxed);
+                    if is_chat {
+                        swap::record(&st.data_dir, &sw);
+                    }
+                    return Ok(Forwarded {
+                        opened,
+                        claim: Claim {
+                            pool: st.pool.clone(),
+                            key,
+                        },
+                        model,
+                        provider: None,
+                        swap: Some(sw),
+                        permit,
+                    });
+                }
+                outcome = retried.outcome;
+            }
+        }
     }
     if req.provider_fallback
         && !streaming_chat
@@ -579,8 +654,9 @@ async fn rotate_once(
         &sender,
         model,
         eligible,
-        &phase_config(model, initial_probe),
+        &phase_config_for(&st.pool, model, initial_probe),
         "catch-all",
+        req.caller.as_deref().unwrap_or_default(),
     )
     .await
 }
@@ -710,5 +786,63 @@ mod tests {
         };
         record_final_model_failure(&pool, "vendor/m", &overloaded);
         assert_eq!(pool.model_health()[0].1["consecutive_failures"], json!(1));
+    }
+
+    /// A model that already answered keeps its profile timeout: the 90 s probe deadline
+    /// exists to find a dead model, not to cut a working one (kimi lost 20 calls to it).
+    #[test]
+    fn a_model_that_answered_keeps_its_profile_timeout() {
+        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
+        let unknown = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true);
+        assert_eq!(unknown.probe_timeout, Some(MODEL_PROBE_TIMEOUT));
+        pool.record_model_result(
+            "moonshotai/kimi-k3.1-pro",
+            ov_rotation::engine::ModelResult {
+                ok: true,
+                ttft: Some(1.0),
+                ..Default::default()
+            },
+        );
+        let known = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true);
+        assert_eq!(known.probe_timeout, None);
+        assert_eq!(known.read_timeout, Duration::from_secs(180));
+    }
+
+    /// A failure puts the short probe deadline back: the model has to prove itself again.
+    #[test]
+    fn a_model_that_just_failed_probes_again() {
+        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
+        pool.record_model_result(
+            "vendor/m",
+            ov_rotation::engine::ModelResult {
+                ok: true,
+                ttft: Some(1.0),
+                ..Default::default()
+            },
+        );
+        pool.record_model_result(
+            "vendor/m",
+            ov_rotation::engine::ModelResult {
+                status: 503,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            phase_config_for(&pool, "vendor/m", true).probe_timeout,
+            Some(MODEL_PROBE_TIMEOUT)
+        );
+    }
+
+    /// Protocol shims never had a probe deadline, and still do not get one.
+    #[test]
+    fn protocol_shims_never_probe() {
+        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
+        for model in ["moonshotai/kimi-k3.1-pro", "vendor/m"] {
+            assert_eq!(
+                phase_config_for(&pool, model, false).probe_timeout,
+                None,
+                "{model}"
+            );
+        }
     }
 }

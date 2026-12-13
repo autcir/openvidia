@@ -12,6 +12,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::caller::Caller;
+
 const WINDOW: usize = 256;
 const ORDER_WINDOW: usize = 20;
 const MIN_ORDER_SAMPLES: usize = 5;
@@ -40,11 +42,20 @@ pub struct TrafficSample {
     pub completion_tokens: Option<u64>,
     pub outcome: Outcome,
     pub status: Option<u16>,
+    /// The user agent the client sent, when it sent one: who is asking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    /// The peer address the router saw for that request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_addr: Option<String>,
 }
 
 #[derive(Debug)]
 pub struct TrafficStore {
     samples: Mutex<HashMap<String, VecDeque<TrafficSample>>>,
+    /// Serialises the whole append (buffer, rotation, write). Two concurrent requests
+    /// sharing the file used to interleave and corrupt a line of the JSONL log.
+    write: Mutex<()>,
     path: PathBuf,
 }
 
@@ -65,6 +76,7 @@ impl TrafficStore {
         }
         Self {
             samples: Mutex::new(samples),
+            write: Mutex::new(()),
             path,
         }
     }
@@ -80,7 +92,16 @@ impl TrafficStore {
         self.append(&sample);
     }
 
+    /// Append one line to the JSONL log. The line is built in memory and written with a
+    /// single `write_all`, inside a lock that also covers the rotation, so concurrent
+    /// requests cannot interleave two lines or rename the file at the same time.
+    /// A measurement must never fail a client request: every error is dropped.
     fn append(&self, sample: &TrafficSample) {
+        let Ok(mut line) = serde_json::to_vec(sample) else {
+            return;
+        };
+        line.push(b'\n');
+        let _guard = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         if std::fs::metadata(&self.path).is_ok_and(|m| m.len() >= MAX_LOG_BYTES) {
             let previous = self.path.with_file_name("traffic.previous.jsonl");
             let _ = std::fs::rename(&self.path, previous);
@@ -92,20 +113,27 @@ impl TrafficStore {
         else {
             return;
         };
-        if serde_json::to_writer(&mut file, sample).is_ok() {
-            let _ = file.write_all(b"\n");
-        }
+        let _ = file.write_all(&line);
     }
 
     /// Reorder only the candidates admitted by the route. Transport reliability comes
     /// first, then median TTFT. Unknown models keep their relative order after measured ones.
+    ///
+    /// Only samples that say something about the model count: a client closing its
+    /// connection is not a model failure, so `ClientDisconnected` leaves both the
+    /// numerator and the denominator of the reliability. A model left without enough
+    /// usable recent samples is unmeasured, not unreliable.
     pub fn order(&self, mut models: Vec<String>) -> Vec<String> {
         let all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
         let metric = |model: &String| {
             all.get(model).and_then(|series| {
-                (series.len() >= MIN_ORDER_SAMPLES).then(|| {
-                    let recent: Vec<&TrafficSample> =
-                        series.iter().rev().take(ORDER_WINDOW).collect();
+                let recent: Vec<&TrafficSample> = series
+                    .iter()
+                    .rev()
+                    .take(ORDER_WINDOW)
+                    .filter(|sample| sample.outcome != Outcome::ClientDisconnected)
+                    .collect();
+                (recent.len() >= MIN_ORDER_SAMPLES).then(|| {
                     let complete = recent
                         .iter()
                         .filter(|sample| sample.outcome == Outcome::Complete)
@@ -225,6 +253,7 @@ fn percentile(values: &mut [f64], quantile: f64) -> Option<f64> {
 #[derive(Debug)]
 pub struct Observation {
     store: Arc<TrafficStore>,
+    caller: Caller,
     requested_model: String,
     served_model: Option<String>,
     provider: Option<String>,
@@ -235,9 +264,10 @@ pub struct Observation {
 }
 
 impl Observation {
-    pub fn new(store: &Arc<TrafficStore>, requested_model: &str) -> Self {
+    pub fn new(store: &Arc<TrafficStore>, requested_model: &str, caller: Caller) -> Self {
         Self {
             store: store.clone(),
+            caller,
             requested_model: requested_model.to_string(),
             served_model: None,
             provider: None,
@@ -315,6 +345,8 @@ impl Observation {
             completion_tokens: self.completion_tokens,
             outcome,
             status,
+            client: self.caller.user_agent.clone(),
+            client_addr: self.caller.peer.map(|peer| peer.to_string()),
         });
     }
 }
@@ -330,6 +362,8 @@ impl Drop for Observation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::caller::Peer;
+    use axum::http::HeaderMap;
 
     fn sample(model: &str, ttft: f64, outcome: Outcome) -> TrafficSample {
         TrafficSample {
@@ -342,6 +376,8 @@ mod tests {
             completion_tokens: Some(10),
             outcome,
             status: None,
+            client: None,
+            client_addr: None,
         }
     }
 
@@ -407,7 +443,7 @@ mod tests {
     fn dropped_observation_is_not_a_success() {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(TrafficStore::load(dir.path()));
-        let mut observation = Observation::new(&store, "alias");
+        let mut observation = Observation::new(&store, "alias", Caller::default());
         observation.served("vendor/model", None, false);
         drop(observation);
         assert_eq!(store.snapshot()["models"][0]["client_disconnected"], 1);
@@ -418,13 +454,46 @@ mod tests {
     fn requested_and_served_models_are_separate_in_the_log() {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(TrafficStore::load(dir.path()));
-        let mut observation = Observation::new(&store, "openvidia");
+        let mut observation = Observation::new(&store, "openvidia", Caller::default());
         observation.served("vendor/model", None, false);
         observation.complete();
         let text = std::fs::read_to_string(dir.path().join("traffic.jsonl")).unwrap();
         let sample: Value = serde_json::from_str(text.trim()).unwrap();
         assert_eq!(sample["requested_model"], "openvidia");
         assert_eq!(sample["served_model"], "vendor/model");
+    }
+
+    #[test]
+    fn the_jsonl_row_names_the_client_that_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(TrafficStore::load(dir.path()));
+        let caller = Caller::new(
+            &HeaderMap::from_iter([(
+                axum::http::header::USER_AGENT,
+                "opencode/2.5.1".parse().unwrap(),
+            )]),
+            Peer(Some("127.0.0.1:51234".parse().unwrap())),
+        );
+        let mut observation = Observation::new(&store, "openvidia", caller);
+        observation.served("vendor/model", None, false);
+        observation.complete();
+        let text = std::fs::read_to_string(dir.path().join("traffic.jsonl")).unwrap();
+        let sample: Value = serde_json::from_str(text.trim()).unwrap();
+        assert_eq!(sample["client"], "opencode/2.5.1");
+        assert_eq!(sample["client_addr"], "127.0.0.1:51234");
+    }
+
+    #[test]
+    fn an_unidentified_request_leaves_the_client_fields_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(TrafficStore::load(dir.path()));
+        let mut observation = Observation::new(&store, "openvidia", Caller::default());
+        observation.served("vendor/model", None, false);
+        observation.complete();
+        let text = std::fs::read_to_string(dir.path().join("traffic.jsonl")).unwrap();
+        let sample: Value = serde_json::from_str(text.trim()).unwrap();
+        assert!(sample.get("client").is_none());
+        assert!(sample.get("client_addr").is_none());
     }
 
     #[test]
@@ -435,5 +504,78 @@ mod tests {
         store.record(sample("vendor/model", 1.0, Outcome::Complete));
         let lines = std::fs::read_to_string(nested.join("traffic.jsonl")).unwrap();
         assert_eq!(lines.lines().count(), 1);
+    }
+
+    #[test]
+    fn concurrent_records_leave_every_line_of_the_log_parseable() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(TrafficStore::load(dir.path()));
+        let writers: Vec<_> = (0..2)
+            .map(|_| {
+                let store = store.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..200 {
+                        store.record(sample("vendor/model", 1.0, Outcome::Complete));
+                    }
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        let text = std::fs::read_to_string(dir.path().join("traffic.jsonl")).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 400);
+        for line in lines {
+            serde_json::from_str::<TrafficSample>(line).unwrap();
+        }
+    }
+
+    #[test]
+    fn client_disconnects_do_not_demote_a_healthy_model_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TrafficStore::load(dir.path());
+        for _ in 0..5 {
+            store.record(sample("healthy/model", 1.0, Outcome::Complete));
+        }
+        for _ in 0..20 {
+            store.record(sample("dropped/model", 0.1, Outcome::ClientDisconnected));
+        }
+        let ranked = store.order(vec![
+            "dropped/model".into(),
+            "never/seen".into(),
+            "healthy/model".into(),
+        ]);
+        assert_eq!(ranked, ["healthy/model", "dropped/model", "never/seen"]);
+        // A series of only client disconnects carries no measurement, exactly like a model
+        // never seen: neither one is pushed above the other.
+        assert_eq!(
+            store.order(vec!["dropped/model".into(), "never/seen".into()]),
+            ["dropped/model", "never/seen"]
+        );
+        assert_eq!(
+            store.order(vec!["never/seen".into(), "dropped/model".into()]),
+            ["never/seen", "dropped/model"]
+        );
+    }
+
+    #[test]
+    fn client_disconnects_are_not_counted_against_reliability_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TrafficStore::load(dir.path());
+        // 6 complete answers against 12 dropped clients: the model is reliable and fast.
+        for _ in 0..6 {
+            store.record(sample("vendor/fast", 0.2, Outcome::Complete));
+        }
+        for _ in 0..12 {
+            store.record(sample("vendor/fast", 0.1, Outcome::ClientDisconnected));
+        }
+        for _ in 0..5 {
+            store.record(sample("vendor/slow", 1.0, Outcome::Complete));
+        }
+        assert_eq!(
+            store.order(vec!["vendor/slow".into(), "vendor/fast".into()]),
+            ["vendor/fast", "vendor/slow"]
+        );
     }
 }

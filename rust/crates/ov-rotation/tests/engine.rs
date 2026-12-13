@@ -110,7 +110,16 @@ fn eligible(p: &Pool) -> HashSet<String> {
 
 async fn run(p: &Pool, steps: Vec<SendResult<&'static str>>) -> PhaseResult<&'static str> {
     let s = Script(Mutex::new(steps.into()));
-    rotation_phase(p, &s, "vendor/m", &eligible(p), &cfg(), "t").await
+    rotation_phase(
+        p,
+        &s,
+        "vendor/m",
+        &eligible(p),
+        &cfg(),
+        "t",
+        "opencode/2.5.1",
+    )
+    .await
 }
 
 #[tokio::test(start_paused = true)]
@@ -141,15 +150,65 @@ async fn overload_retry_on_the_same_key_is_not_a_rotation() {
     assert_eq!(*p.rotations.lock().unwrap(), 0);
 }
 
+/// Until 13 December 2026 the lines of the rotation named the model and the key and
+/// never the client: 34 thousand rejections in an hour could not be attributed to a
+/// program. Every line of an attempt now carries who asked, and a label that is
+/// missing stays out of the text instead of printing an empty marker.
+#[tokio::test(start_paused = true)]
+async fn every_line_of_an_attempt_names_the_client() {
+    let p = pool(3);
+    let r = run(&p, vec![fail(429, "slow down"), SendResult::Success("hi")]).await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k1".to_string()));
+    let logs = p.logs.lock().unwrap().clone();
+    let with_caller = logs
+        .iter()
+        .filter(|l| l.contains("← opencode/2.5.1"))
+        .count();
+    assert!(
+        logs.len() >= 3,
+        "expected the tag and the rejection, got {logs:?}"
+    );
+    assert_eq!(
+        with_caller,
+        logs.len(),
+        "every line carries the caller: {logs:?}"
+    );
+
+    let anonymous = pool(1);
+    let s = Script(Mutex::new(vec![fail(429, "slow down")].into()));
+    rotation_phase(
+        &anonymous,
+        &s,
+        "vendor/m",
+        &eligible(&anonymous),
+        &cfg(),
+        "t",
+        "",
+    )
+    .await;
+    let logs = anonymous.logs.lock().unwrap();
+    assert!(!logs.is_empty());
+    assert!(
+        logs.iter().all(|l| !l.contains("←")),
+        "no marker when the caller is unknown: {logs:?}"
+    );
+}
+
 /// Bench classes: 404 and 400 stop the phase and never score the model circuit.
+/// A 404 is marked apart: the request is valid, only the model is unrouted, so the
+/// caller may still reach a configured fallback.
 #[tokio::test(start_paused = true)]
 async fn not_served_and_rejected_do_not_open_the_circuit() {
-    for status in [404u16, 400, 422] {
+    for (status, expected) in [
+        (404u16, FailureClassTag::NotServed),
+        (400, FailureClassTag::Deterministic),
+        (422, FailureClassTag::Deterministic),
+    ] {
         let p = pool(3);
         let r = run(&p, vec![fail(status, r#"{"detail":"nope"}"#)]).await;
         assert!(r.resp.is_none());
         assert_eq!(r.outcome.status, Some(status));
-        assert_eq!(r.outcome.class, Some(FailureClassTag::Deterministic));
+        assert_eq!(r.outcome.class, Some(expected), "status {status}");
         assert!(
             p.model_results.lock().unwrap().is_empty(),
             "status {status}"
@@ -273,6 +332,7 @@ async fn probe_timeout_applies_only_to_the_first_attempt() {
                 ..cfg()
             },
             "timeouts",
+            "opencode/2.5.1",
         )
         .await;
         assert!(r.resp.is_some());
@@ -365,6 +425,7 @@ async fn cancellation_releases_the_in_flight_claim() {
                 backoff_529: Duration::from_secs(1),
             },
             "cancel",
+            "opencode/2.5.1",
         )
         .await
     });
@@ -378,4 +439,34 @@ async fn cancellation_releases_the_in_flight_claim() {
 #[test]
 fn taxonomy_agrees_with_the_engine() {
     assert_eq!(classify(529, None), FailureClass::Overloaded);
+}
+
+/// The provider's own sentence has to reach the log: on 13 Dec 34k rejections were
+/// logged as "HTTP 400" with no reason, and the cause could not be found afterwards.
+#[tokio::test(start_paused = true)]
+async fn a_rejection_is_logged_with_the_provider_detail() {
+    let p = pool(1);
+    let body = r#"{"error":{"message":"Validation: tools array cannot be empty; omit the field entirely"}}"#;
+    run(&p, vec![fail(400, body)]).await;
+    let logs = p.logs.lock().unwrap().clone();
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("HTTP 400") && l.contains("tools array cannot be empty")),
+        "logs were {logs:?}"
+    );
+    // One line, cut short: a multi-line body must not split the log entry.
+    assert!(logs.iter().all(|l| !l.contains('\n')), "logs were {logs:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_error_body_keeps_the_plain_status_line() {
+    let p = pool(1);
+    run(&p, vec![fail(400, "")]).await;
+    let logs = p.logs.lock().unwrap().clone();
+    assert!(
+        logs.iter()
+            .any(|l| l.trim_end().ends_with("vendor/m key[0] HTTP 400")
+                || l.trim_end().ends_with("← opencode/2.5.1 key[0] HTTP 400")),
+        "logs were {logs:?}"
+    );
 }

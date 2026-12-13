@@ -132,7 +132,12 @@ fn only_favorites(st: &Arc<AppState>) -> bool {
 /// `Err` is the answer to give when the catalog itself is unavailable.
 async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
     let config_dir = st.config_dir.clone();
-    let resp = crate::proxy::models(State(st.clone())).await;
+    let resp = crate::proxy::models(
+        State(st.clone()),
+        HeaderMap::new(),
+        axum::Extension(crate::caller::Peer::default()),
+    )
+    .await;
     let mut list: Vec<CloudModel> = Vec::new();
     if resp.status().is_success() {
         let bytes = to_bytes(resp.into_body(), 4 << 20)
@@ -1137,6 +1142,7 @@ pub async fn generate_content(
     State(st): State<Arc<AppState>>,
     uri: Uri,
     headers: HeaderMap,
+    axum::Extension(peer): axum::Extension<crate::caller::Peer>,
     body: Bytes,
 ) -> Response {
     if !st.running.load(Ordering::Relaxed) {
@@ -1207,7 +1213,9 @@ pub async fn generate_content(
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
         == Some("1");
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
+    let caller = crate::caller::Caller::new(&headers, peer);
+    let mut observation =
+        crate::traffic::Observation::new(&st.traffic, &requested_model, caller.clone());
     let res = crate::forward::forward_protocol(
         &st,
         Request {
@@ -1218,6 +1226,7 @@ pub async fn generate_content(
             headers: &headers,
             strict_model: strict,
             provider_fallback: true,
+            caller: Some(caller.label()),
         },
     )
     .await;
@@ -1254,6 +1263,7 @@ pub async fn stream_generate_content(
     State(st): State<Arc<AppState>>,
     uri: Uri,
     headers: HeaderMap,
+    axum::Extension(peer): axum::Extension<crate::caller::Peer>,
     body: Bytes,
 ) -> Response {
     if !st.running.load(Ordering::Relaxed) {
@@ -1327,7 +1337,9 @@ pub async fn stream_generate_content(
     let (tx, rx) = mpsc::channel::<Bytes>(32);
     let st2 = st.clone();
     let keepalive = crate::model_profiles::get(Some(&model)).keepalive_interval;
-    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model);
+    let caller = crate::caller::Caller::new(&headers, peer);
+    let caller_label = caller.label();
+    let mut observation = crate::traffic::Observation::new(&st.traffic, &requested_model, caller);
     tokio::spawn(async move {
         let fut = crate::forward::forward_protocol(
             &st2,
@@ -1339,6 +1351,7 @@ pub async fn stream_generate_content(
                 headers: &headers,
                 strict_model: strict,
                 provider_fallback: false,
+                caller: Some(caller_label.clone()),
             },
         );
         let Some(res) = keepalive_until(fut, keepalive, &tx).await else {

@@ -107,6 +107,9 @@ pub struct Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureClassTag {
     Deterministic,
+    /// 404: the provider does not serve this model right now. The request is fine, so
+    /// the caller may still reach a configured fallback instead of returning an error.
+    NotServed,
     Exhausted,
     QueueTimeout,
 }
@@ -120,6 +123,17 @@ pub struct PhaseResult<R> {
 
 fn lossy(body: &[u8]) -> String {
     String::from_utf8_lossy(body).chars().take(500).collect()
+}
+
+/// One log line per attempt: the provider's sentence on a single line, cut short.
+/// The dashboard ring redacts credentials; this only keeps the line readable.
+fn one_line(text: &str, max: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let cut: String = flat.chars().take(max).collect();
+    format!("{cut}…")
 }
 
 /// Releases a send's in-flight claim on every exit, including cancellation of the
@@ -160,7 +174,17 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
     eligible: &HashSet<String>,
     cfg: &PhaseConfig,
     log_tag: &str,
+    // `caller` names who asked: until 13 December 2026 these lines named the model
+    // and the key but never the client, so a storm was unattributable.
+    caller: &str,
 ) -> PhaseResult<S::Resp> {
+    // Every line of this phase carries it: a rejection without the client is not
+    // evidence of anything days later.
+    let who = if caller.is_empty() {
+        String::new()
+    } else {
+        format!(" ← {caller}")
+    };
     let mut attempts = 0usize;
     let mut exhausted_waits = 0u32;
     let mut network_errors = 0u32;
@@ -212,6 +236,10 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 _ => cfg.read_timeout,
             };
             let res = sender.send(&key, idx, timeout).await;
+            // Every line about this attempt says who asked: a rejection without the
+            // client is not evidence of anything days later. `pool.log` keeps one
+            // line per call, so the tag and the reason stay two lines, same second.
+            pool.log(&format!("  {log_tag}: {model}{who}"));
             let (mut status, mut body_bytes, mut retry_after) = match res {
                 SendResult::Success(resp) => {
                     let ttft = t0.elapsed().as_secs_f64();
@@ -232,7 +260,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 SendResult::ReadTimeout => {
                     pool.log(&format!(
-                        "  {log_tag}: {model} key[{idx}] no first byte in {:.0}s — model too slow, not a key fault",
+                        "  {log_tag}: {model}{who} key[{idx}] no first byte in {:.0}s — model too slow, not a key fault",
                         timeout.as_secs_f64()
                     ));
                     pool.record_key_model_result(&key, model, false, None);
@@ -246,11 +274,11 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 SendResult::Connect(msg) => {
                     network_errors += 1;
                     pool.log(&format!(
-                        "  {log_tag}: {model} key[{idx}] {msg} (network — not a key fault)"
+                        "  {log_tag}: {model}{who} key[{idx}] {msg} (network — not a key fault)"
                     ));
                     if network_errors >= MAX_NETWORK_ERRORS {
                         pool.log(&format!(
-                            "  {log_tag}: {model} {network_errors} consecutive network errors — network appears down, stopping rotation"
+                            "  {log_tag}: {model}{who} {network_errors} consecutive network errors — network appears down, stopping rotation"
                         ));
                         outcome = Outcome {
                             status: Some(503),
@@ -269,7 +297,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 SendResult::Interrupted(msg) => {
                     pool.log(&format!(
-                        "  {log_tag}: {model} key[{idx}] {msg} (provider stream fault — not a key fault)"
+                        "  {log_tag}: {model}{who} key[{idx}] {msg} (provider stream fault — not a key fault)"
                     ));
                     pool.record_model_result(
                         model,
@@ -287,7 +315,9 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     continue;
                 }
                 SendResult::Other(msg) => {
-                    pool.log(&format!("  {log_tag}: {model} key[{idx}] {msg} (rotating)"));
+                    pool.log(&format!(
+                        "  {log_tag}: {model}{who} key[{idx}] {msg} (rotating)"
+                    ));
                     pool.mark_key_failed(&key, None, None, None);
                     outcome = Outcome {
                         status: None,
@@ -302,7 +332,17 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     retry_after,
                 } => (status, body, retry_after),
             };
-            pool.log(&format!("  {log_tag}: {model} key[{idx}] HTTP {status}"));
+            let detail = crate::taxonomy::detail_from_body(&lossy(&body_bytes));
+            if detail.is_empty() {
+                pool.log(&format!(
+                    "  {log_tag}: {model}{who} key[{idx}] HTTP {status}"
+                ));
+            } else {
+                pool.log(&format!(
+                    "  {log_tag}: {model}{who} key[{idx}] HTTP {status}: {}",
+                    one_line(&detail, 160)
+                ));
+            }
             let mut class = classify(status, Some(&body_bytes));
             if class == FailureClass::QueueTimeout {
                 pool.record_model_result(
@@ -340,7 +380,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 let mut left_529 = false;
                 for retry in 1..=cfg.max_529_retries {
                     pool.log(&format!(
-                        "  {log_tag}: {model} key[{idx}] HTTP 529 overload — pausing {:.1}s (retry {retry}/{})",
+                        "  {log_tag}: {model}{who} key[{idx}] HTTP 529 overload — pausing {:.1}s (retry {retry}/{})",
                         cfg.backoff_529.as_secs_f64(),
                         cfg.max_529_retries
                     ));
@@ -381,7 +421,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 }
                 if !left_529 && status == 529 {
                     pool.log(&format!(
-                        "  {log_tag}: {model} key[{idx}] HTTP 529 overload retries exhausted"
+                        "  {log_tag}: {model}{who} key[{idx}] HTTP 529 overload retries exhausted"
                     ));
                     continue;
                 }
@@ -391,13 +431,28 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             }
 
             if class.is_deterministic() {
-                pool.log(&format!(
-                    "  {log_tag}: {model} HTTP {status} is a request error — not rotating"
-                ));
+                // A 404 says the provider does not serve the model now: the request itself
+                // is fine, so `forward` may still reach the configured fallback. Any other
+                // rejection is about the request and ends here.
+                let not_served = class == FailureClass::NotServed;
+                let line = if not_served {
+                    format!(
+                        "  {log_tag}: {model}{who} HTTP {status} not served — no key to rotate to"
+                    )
+                } else {
+                    format!(
+                        "  {log_tag}: {model}{who} HTTP {status} is a request error — not rotating"
+                    )
+                };
+                pool.log(&line);
                 outcome = Outcome {
                     status: Some(status),
                     body: lossy(&body_bytes),
-                    class: Some(FailureClassTag::Deterministic),
+                    class: Some(if not_served {
+                        FailureClassTag::NotServed
+                    } else {
+                        FailureClassTag::Deterministic
+                    }),
                 };
                 if !outcome.body.is_empty()
                     && let Some(n) = pool.note_deterministic(model, &outcome.body)
@@ -414,13 +469,13 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                 exhausted_waits += 1;
                 if exhausted_waits > MAX_EXHAUSTED_WAITS {
                     pool.log(&format!(
-                        "  {log_tag}: {model} upstream workers full — giving up"
+                        "  {log_tag}: {model}{who} upstream workers full — giving up"
                     ));
                     stop!();
                 }
                 attempts -= 1;
                 pool.log(&format!(
-                    "  {log_tag}: {model} key[{idx}] ResourceExhausted (worker full) — pausing 0.8s"
+                    "  {log_tag}: {model}{who} key[{idx}] ResourceExhausted (worker full) — pausing 0.8s"
                 ));
                 pool.record_key_exhausted(&key);
                 sleep(EXHAUSTED_PAUSE).await;
@@ -428,7 +483,7 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             }
             if GATEWAY_TIMEOUTS.contains(&status) || status == 410 {
                 pool.log(&format!(
-                    "  {log_tag}: {model} HTTP {status} gateway failure"
+                    "  {log_tag}: {model}{who} HTTP {status} gateway failure"
                 ));
                 continue;
             }
