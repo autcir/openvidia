@@ -41,7 +41,7 @@ fn openai_env(port: u16) -> BTreeMap<String, String> {
 pub fn defaults(port: u16) -> BTreeMap<String, Target> {
     let base_url = format!("{}/v1", root_url(port));
     let codex_note = format!(
-        "Codex may also need a provider block in ~/.codex/config.toml.\n  If it does not pick up the proxy, add once:\n\n    model = \"openvidia\"\n    model_provider = \"openvidia\"\n\n    [model_providers.openvidia]\n    name = \"OpenVidia\"\n    base_url = \"{base_url}\"\n    env_key = \"{ENV_VAR}\"\n    wire_api = \"responses\""
+        "Codex may also need a provider block in ~/.codex/config.toml, and it starts in a read-only sandbox.\n  If it does not pick up the proxy, add once:\n\n    model = \"openvidia\"\n    model_provider = \"openvidia\"\n\n    [model_providers.openvidia]\n    name = \"OpenVidia\"\n    base_url = \"{base_url}\"\n    env_key = \"{ENV_VAR}\"\n    wire_api = \"responses\"\n\n  To let it write files, pass --sandbox workspace-write (13 Dec: without it the answer arrives and the file never appears)."
     );
     let mut targets = BTreeMap::new();
     targets.insert(
@@ -73,7 +73,10 @@ pub fn defaults(port: u16) -> BTreeMap<String, Target> {
                 ("ANTHROPIC_BASE_URL".to_string(), root_url(port).to_string()),
                 ("ANTHROPIC_API_KEY".to_string(), ENV_VAL.to_string()),
             ]),
-            note: None,
+            note: Some(
+                "In -p (print) mode Claude Code cannot write files unless you allow it:\n  pass --permission-mode acceptEdits (13 Dec: the answer arrived and the file did not)."
+                    .to_string(),
+            ),
         },
     );
     targets.insert(
@@ -347,6 +350,18 @@ mod tests {
         assert_eq!(targets["mytool"].argv, vec!["mytool", "--flag"]);
         // `{**existing, **spec}`: an unknown name gets exactly what the user set.
         assert!(targets["mytool"].env.is_empty());
+    }
+
+    /// 13 Dec: both clients answered and wrote nothing, because the default sandbox is
+    /// read-only. The note has to name the flag, or the next person hits it again.
+    #[test]
+    fn the_notes_name_the_flags_that_let_a_client_write() {
+        let targets = defaults(1919);
+        let codex = targets["codex"].note.as_deref().unwrap();
+        assert!(codex.contains("--sandbox workspace-write"), "{codex}");
+        assert!(codex.contains("model_provider"), "{codex}");
+        let claude = targets["claude"].note.as_deref().unwrap();
+        assert!(claude.contains("--permission-mode acceptEdits"), "{claude}");
     }
 
     #[test]

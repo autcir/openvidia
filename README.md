@@ -132,6 +132,12 @@ codex --model openvidia
 The child process gets `OPENVIDIA_API_KEY`, `OPENAI_BASE_URL` and
 `OPENAI_API_KEY`. No configuration file is edited.
 
+Codex starts in a read-only sandbox, so an answer that has to write a file needs
+`--sandbox workspace-write`. It also needs a provider block in
+`~/.codex/config.toml` before it starts at all; `openvidia-rs run codex` prints
+the exact block. Measured on 13 December: without the flag the answer arrives and
+the file never appears.
+
 Claude Code:
 
 ```bash
@@ -139,6 +145,9 @@ export ANTHROPIC_BASE_URL=http://localhost:1919
 export ANTHROPIC_API_KEY=ignored
 claude --model openvidia
 ```
+
+In `-p` (print) mode Claude Code cannot write files unless the call allows it:
+pass `--permission-mode acceptEdits`. Measured on 13 December, same shape as Codex.
 
 Antigravity desktop:
 
