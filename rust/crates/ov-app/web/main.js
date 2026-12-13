@@ -77,7 +77,7 @@ function toast(msg, level = 'info') {
   }
   const el = document.createElement('div')
   el.className = 'toast'
-  // msg carries server text verbatim — including upstream error bodies — so
+  // msg carries server text verbatim, including upstream error bodies, so
   // it is set as text, never parsed as markup.
   const ic = document.createElement('span')
   ic.className = `toast-icon ${level}`; ic.textContent = icons[level] || icons.info
@@ -97,7 +97,6 @@ function toast(msg, level = 'info') {
 function applyTheme(t) {
   theme = t
   document.documentElement.setAttribute('data-theme', t)
-  $('themeIcon').textContent = t === 'dark' ? '🌙' : '☀️'
   $('themeLabel').textContent = t === 'dark' ? 'Dark' : 'Light'
   $('themeToggle').setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')
   localStorage.setItem('openvidia-theme', t)
@@ -289,7 +288,7 @@ async function setThinking(mode) {
     const result = await api('POST', '/api/thinking', { mode })
     thinkingMode = result.mode ?? mode
     renderThinking()
-    toast(`Thinking: ${thinkingMode}${activeModel ? ' — ' + activeModel : ''}`, 'ok')
+    toast(`Thinking: ${thinkingMode}${activeModel ? ' (' + activeModel + ')' : ''}`, 'ok')
   } catch (e) { toast(`Thinking change failed: ${e.message}`, 'error') }
 }
 
@@ -321,7 +320,7 @@ async function setEffort(effort) {
     const result = await api('POST', '/api/reasoning-effort', { effort })
     reasoningEffort = result.effort ?? effort
     renderEffort()
-    toast(`Effort: ${reasoningEffort}${activeModel ? ' — ' + activeModel : ''}`, 'ok')
+    toast(`Effort: ${reasoningEffort}${activeModel ? ' (' + activeModel + ')' : ''}`, 'ok')
   } catch (e) { toast(`Effort change failed: ${e.message}`, 'error') }
 }
 
@@ -353,7 +352,7 @@ async function setFallback(mode) {
     await api('POST', '/api/fallback', { fallback: mode })
     fallbackMode = mode
     renderFallback()
-    toast(`Fallback: ${mode}${activeModel ? ' — ' + activeModel : ''}`, 'ok')
+    toast(`Fallback: ${mode}${activeModel ? ' (' + activeModel + ')' : ''}`, 'ok')
   } catch (e) { toast(`Fallback change failed: ${e.message}`, 'error') }
 }
 
@@ -399,7 +398,7 @@ function validationState(model) {
   const unhealthy = model.health?.circuit_open || model.health?.consecutive_failures > 0
   const recorded = Number.isFinite(tested) ? `Checked ${new Date(tested).toLocaleString()}` : 'Check time unavailable'
   const reason = typeof evidence.reason === 'string' ? evidence.reason.replaceAll('_', ' ') : ''
-  if (evidence.status === 'failed') return { eligible: false, kind: 'failed', label: 'Latest tool check failed', detail: `${recorded}${reason ? ' — ' + reason : ''}. Run Check tools again.` }
+  if (evidence.status === 'failed') return { eligible: false, kind: 'failed', label: 'Latest tool check failed', detail: `${recorded}${reason ? ': ' + reason : ''}. Run Check tools again.` }
   if (evidence.status !== 'passed' || !checksPassed) return { eligible: false, kind: 'warn', label: 'Tool check incomplete', detail: `${recorded}. Streaming, tool call and tool result must all pass.` }
   if (!fresh) return { eligible: false, kind: 'warn', label: 'Tool check expired', detail: `${recorded}. Run Check tools to refresh the evidence.` }
   if (unhealthy) return { eligible: false, kind: 'failed', label: 'Currently failing', detail: `${recorded}; recent traffic reports failures. Run Check tools before relying on this model.` }
@@ -446,13 +445,13 @@ function renderFilters() {
 
 function renderCatalogStatus() {
   const absent = catalogLoaded && activeModel && !allModels.some(m => m.id === activeModel)
-  $('activeModelDisplay').textContent = (activeModel || 'none') + (absent ? ' — unavailable in catalog' : '')
+  $('activeModelDisplay').textContent = (activeModel || 'none') + (absent ? ' : unavailable in catalog' : '')
   const status = $('catalogStatus')
   status.className = `catalog-status${catalogError || absent ? ' warn' : ''}`
   const freshness = catalogRefreshedAt ? `Catalog refreshed ${catalogRefreshedAt.toLocaleTimeString()}` : 'Catalog not loaded'
   status.textContent = catalogError
-    ? `${freshness} — refresh failed; showing the last successful catalog. ${catalogError}`
-    : `${freshness}${absent ? ' — choose another active model; it is no longer listed.' : ''}`
+    ? `${freshness}: refresh failed; showing the last successful catalog. ${catalogError}`
+    : `${freshness}${absent ? ' : choose another active model; it is no longer listed.' : ''}`
   const count = allModels.filter(m => m.id !== 'openvidia' && m.catalog?.endpoint_kind === 'free_chat' && Number.isFinite(Date.parse(m.catalog.updated_at))).length
   const officialTime = Date.parse(catalogMetadata.refreshed_at)
   $('catalogInfo').textContent = modelFilter === 'tested'
@@ -536,7 +535,7 @@ function renderModelList() {
       : modelFilter === 'recent'
       ? 'No recent API models with official metadata. Open All to browse the complete catalog.'
       : modelFilter === 'starred'
-      ? 'No starred models — tap ☆ on any model in All'
+      ? 'No starred models: tap ☆ on any model in All'
       : 'No models found'
     $('modelList').innerHTML = `<div class="browser-empty">${hint}</div>`
     return
@@ -618,7 +617,7 @@ function renderModelList() {
       if (cls) {
         const hb = document.createElement('span')
         hb.className = `health-badge ${cls}`; hb.textContent = label
-        hb.title = `${h.requests} req · ${Math.round(h.failure_rate * 100)}% fail · median ttft ${Math.round(h.median_ttft)}s — upstream NVIDIA, not your keys`
+        hb.title = `${h.requests} req · ${Math.round(h.failure_rate * 100)}% fail · median ttft ${Math.round(h.median_ttft)}s: upstream NVIDIA, not your keys`
         item.appendChild(hb)
       }
     }
@@ -630,7 +629,7 @@ function renderModelList() {
       item.appendChild(fb)
     }
     const acts = document.createElement('div'); acts.className = 'browser-acts'
-    const test = document.createElement('button'); test.className = 'browser-test'; test.textContent = '▶'; test.title = 'Check availability only — this does not certify tools or OpenCode compatibility'
+    const test = document.createElement('button'); test.className = 'browser-test'; test.textContent = '▶'; test.title = 'Check availability only: this does not certify tools or OpenCode compatibility'
     test.disabled = Boolean(m.unavailable)
     test.onclick = e => { e.stopPropagation(); testModel(m.id, test) }
     acts.appendChild(test)
@@ -643,7 +642,7 @@ function renderModelList() {
     const star = document.createElement('button')
     star.className = `browser-star ${starred ? 'on' : ''}`
     star.textContent = starred ? '★' : '☆'
-    star.title = starred ? 'Unstar — remove from shortlist' : 'Star — add to shortlist'
+    star.title = starred ? 'Unstar: remove from shortlist' : 'Star: add to shortlist'
     star.onclick = async e => {
       e.stopPropagation()
       const next = starred ? presets.filter(x => x !== m.id) : [...presets, m.id]
@@ -786,7 +785,7 @@ $('confirmAddKeyBtn').addEventListener('click', async () => {
   const v = $('newKeyInput').value.trim()
   if (!v) return toast('Enter a key', 'warn')
   try {
-    // The pool is server-side, so duplicate detection lives there too — the
+    // The pool is server-side, so duplicate detection lives there too, and the
     // page cannot compare a cleartext key against its masked list.
     const d = await api('POST', '/api/keys/add', { key: v })
     if (!d.ok) return toast(d.error || 'Add failed', 'warn')
@@ -840,11 +839,11 @@ new EventSource(`/api/logs/stream?token=${encodeURIComponent(controlToken)}`).on
 /* ── CLI Setup tab (opencode / Codex / Claude Code / Grok / Jcode) ──────── */
 let currentCli = 'opencode'
 const CLI_TABS = [
-  { id: 'opencode', label: 'opencode', icon: '⚡' },
-  { id: 'codex',    label: 'Codex',    icon: '⬡' },
-  { id: 'claude',   label: 'Claude',   icon: '✦' },
-  { id: 'grok',     label: 'Grok',     icon: '✸' },
-  { id: 'jcode',    label: 'Jcode',    icon: '◆' },
+  { id: 'opencode', label: 'opencode' },
+  { id: 'codex',    label: 'Codex' },
+  { id: 'claude',   label: 'Claude' },
+  { id: 'grok',     label: 'Grok' },
+  { id: 'jcode',    label: 'Jcode' },
 ]
 
 function renderCliTabs() {
@@ -854,7 +853,7 @@ function renderCliTabs() {
   CLI_TABS.forEach(t => {
     const b = document.createElement('button')
     b.className = `cli-tab ${t.id === currentCli ? 'active' : ''}`
-    b.innerHTML = `<span class="cli-tab-icon">${t.icon}</span>${t.label}`
+    b.innerHTML = t.label
     b.onclick = () => { currentCli = t.id; renderCliTabs(); renderUsage() }
     c.appendChild(b)
   })
@@ -867,7 +866,7 @@ function renderUsage() {
       title: 'opencode',
       steps: [
         { label: 'Auto-setup (opencode is the one CLI OpenVidia configures)', code: `openvidia setup` },
-        { label: 'Manual — ~/.config/opencode/opencode.json', code: `{
+        { label: 'Manual: ~/.config/opencode/opencode.json', code: `{
   "provider": {
     "openvidia": {
       "npm": "@ai-sdk/openai-compatible",
@@ -885,7 +884,7 @@ function renderUsage() {
       title: 'Codex CLI',
       steps: [
         { label: 'Run against the proxy (nothing is written)', code: `openvidia run codex` },
-        { label: 'If Codex needs its own provider block — ~/.codex/config.toml', code: `model = "${m}"
+        { label: 'If Codex needs its own provider block: ~/.codex/config.toml', code: `model = "${m}"
 model_provider = "openvidia"
 
 [model_providers.openvidia]
@@ -910,7 +909,7 @@ cost_output_tokens = 0` },
       steps: [
         { label: 'Run against the proxy (nothing is written)', code: `openvidia run claude` },
         { label: 'With arguments', code: `openvidia run claude -p "explain this file"` },
-        { label: 'Equivalent by hand — one shell, no config edits', code: `ANTHROPIC_BASE_URL=http://localhost:1919 \\
+        { label: 'Equivalent by hand: one shell, no config edits', code: `ANTHROPIC_BASE_URL=http://localhost:1919 \\
   ANTHROPIC_API_KEY=ignored \\
   claude --model ${m}` },
       ],
@@ -919,7 +918,7 @@ cost_output_tokens = 0` },
       title: 'Grok (xAI)',
       steps: [
         { label: 'Run against the proxy (nothing is written)', code: `openvidia run grok` },
-        { label: 'If Grok needs its own provider block — ~/.grok/config.toml', code: `[models]
+        { label: 'If Grok needs its own provider block: ~/.grok/config.toml', code: `[models]
 default = "${m}"
 
 [model.${m}]
@@ -934,7 +933,7 @@ context_window = 128000` },
       title: 'Jcode',
       steps: [
         { label: 'Auto-setup (configures ~/.jcode/config.toml)', code: `openvidia setup` },
-        { label: 'Manual — ~/.jcode/config.toml', code: `[provider]
+        { label: 'Manual: ~/.jcode/config.toml', code: `[provider]
 default_provider = "openvidia"
 default_model = "${m}"
 
