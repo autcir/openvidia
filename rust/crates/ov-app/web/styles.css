@@ -182,24 +182,7 @@ body{
   font-size:var(--nv-fs-3);
   transition:background var(--nv-t-hover) ease
 }
-#bg-canvas{
-  position:fixed;inset:0;z-index:0;
-  background-color:var(--nv-bg);
-  background-image:
-    radial-gradient(ellipse 70% 50% at 50% -10%,rgba(118,185,0,0.07) 0,transparent 60%),
-    linear-gradient(rgba(118,185,0,0.03) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(118,185,0,0.03) 1px,transparent 1px);
-  background-size:100% 100%,28px 28px,28px 28px;
-  transition:background var(--nv-t-hover) ease
-}
-[data-theme="light"] #bg-canvas{
-  background-color:#f5f7f2;
-  background-image:
-    radial-gradient(ellipse 70% 50% at 50% -10%,rgba(69,107,0,0.08) 0,transparent 60%),
-    linear-gradient(rgba(69,107,0,0.05) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(69,107,0,0.05) 1px,transparent 1px);
-}
-#app{position:relative;z-index:1;width:100%;max-width:1120px;display:flex;flex-direction:column;gap:var(--nv-s-3);animation:fadeIn .5s var(--nv-ease)}
+[data-theme="light"] #app{position:relative;z-index:1;width:100%;max-width:1120px;display:flex;flex-direction:column;gap:var(--nv-s-3);animation:fadeIn .5s var(--nv-ease)}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 
 /* ── Intestazione HUD ────────────────────────── */
@@ -265,8 +248,8 @@ header{
 .upstream-badge.up-slow .up-dot,.upstream-badge.up-degraded .up-dot{background:var(--nv-amber);box-shadow:0 0 6px rgba(255,176,32,0.7)}
 .upstream-badge.up-down{color:var(--nv-danger-ink);background:var(--nv-danger-panel);border:1px solid var(--nv-line-rose);padding:1px 6px;border-radius:var(--nv-r-plate)}
 .upstream-badge.up-down .up-dot{background:var(--nv-danger);box-shadow:0 0 6px rgba(255,77,77,0.7)}
-.upstream-badge.up-down .pulse{animation:pulseRed 1.6s ease-in-out infinite}
-@keyframes pulseRed{0%,100%{opacity:1}50%{opacity:.35}}
+
+
 .upstream-detail{font-size:var(--nv-fs-1);color:var(--nv-text-2);margin-left:2px}
 
 /* ── Badge salute modello ────────────────────── */
@@ -348,11 +331,6 @@ header{
 .indicator-dot{display:flex}
 .pulse-dot{width:10px;height:10px;border-radius:50%;position:relative;background:var(--nv-text-3)}
 .pulse-dot.running{background:var(--nv-success);box-shadow:0 0 10px rgba(118,185,0,0.55)}
-.pulse-dot.running::after{
-  content:'';position:absolute;inset:-4px;border-radius:50%;border:1.5px solid rgba(118,185,0,0.4);
-  animation:ring-pulse 2s ease-out infinite
-}
-@keyframes ring-pulse{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.6);opacity:0}}
 .status-info{display:flex;flex-direction:column;gap:var(--nv-s-1);flex:1;min-width:0}
 .status-label{font-family:var(--nv-font-display);font-size:var(--nv-fs-4);font-weight:700;color:var(--nv-text);letter-spacing:.02em}
 .status-meta{
@@ -368,8 +346,8 @@ header{
 .stat-mini .stat-num{font-family:var(--nv-font-mono);font-size:var(--nv-fs-5);font-weight:700;color:var(--nv-text);letter-spacing:-.01em}
 .stat-mini .stat-label{font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);color:var(--nv-text-2);text-transform:uppercase;letter-spacing:.05em}
 .stat-mini#cdMini .stat-num{color:var(--nv-text-2)}
-.stat-mini#cdMini.warn .stat-num{color:var(--nv-amber);animation:blink-warn 1.2s ease-in-out infinite}
-@keyframes blink-warn{0%,100%{opacity:1}50%{opacity:.45}}
+.stat-mini#cdMini.warn .stat-num{color:var(--nv-amber);font-weight:700}
+
 
 /* ── Barra strumenti chiavi ──────────────────── */
 .keys-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--nv-s-2);margin-bottom:var(--nv-s-2);flex-wrap:wrap}
@@ -626,7 +604,6 @@ header{
 }
 .cli-tab:hover{border-color:var(--nv-line);color:var(--nv-text)}
 .cli-tab.active{background:rgba(118,185,0,0.12);border-color:var(--nv-accent);color:var(--nv-accent);font-weight:700}
-.cli-tab-icon{font-size:var(--nv-fs-3);opacity:.85}
 
 .cli-setup{max-width:100%}
 .cli-setup-content h4{margin:0 0 var(--nv-s-2);font-family:var(--nv-font-display);font-size:var(--nv-fs-3);color:var(--nv-text-2);font-weight:700;text-transform:uppercase;letter-spacing:.05em}

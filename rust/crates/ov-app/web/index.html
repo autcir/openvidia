@@ -3,13 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="OpenVidia — local multi-key proxy control panel for NVIDIA-hosted models." />
+    <meta name="description" content="OpenVidia: local multi-key proxy control panel for NVIDIA-hosted models." />
     <title>OpenVidia</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div id="bg-canvas"></div>
     <div id="toast-container"></div>
 
     <div id="app">
@@ -25,7 +24,7 @@
           <div class="hud-plate">
             <span class="hud-label">Status</span>
             <span class="hud-line">
-              <span class="header-stat upstream-badge" id="hUpstream" title="NVIDIA metadata reachability — not an inference test; checked every 30s">
+              <span class="header-stat upstream-badge" id="hUpstream" title="NVIDIA metadata reachability: not an inference test; checked every 30s">
                 <span class="up-dot" id="upDot"></span> NVIDIA metadata <span id="upText">…</span>
               </span>
               <span class="header-stat" id="hRpm">0 RPM</span>
@@ -40,7 +39,7 @@
             <span class="hud-val" id="hKeyCount">0 keys</span>
           </div>
         </div>
-        <button class="theme-btn" id="themeToggle" type="button" title="Switch theme" aria-label="Switch theme"><span id="themeIcon" aria-hidden="true">🌙</span><span id="themeLabel">Dark</span></button>
+        <button class="theme-btn" id="themeToggle" type="button" title="Switch theme" aria-label="Switch theme"><span id="themeLabel">Dark</span></button>
       </header>
 
       <div class="bento">
@@ -57,7 +56,7 @@
               Thinking
               <button class="btn btn-xs think-btn" data-think="auto" title="Leave it to the model">auto</button>
               <button class="btn btn-xs think-btn" data-think="on" title="Force reasoning on">on</button>
-              <button class="btn btn-xs think-btn" data-think="off" title="Force reasoning off — much faster first token">off</button>
+              <button class="btn btn-xs think-btn" data-think="off" title="Force reasoning off: much faster first token">off</button>
             </span>
             <!-- Reasoning effort: finer granularity than on/off.
                  Kimi K3.1 uses native low/high/max; medium maps to high.
@@ -72,15 +71,15 @@
             </span>
             <span class="status-meta fallback-row">
               Fallback
-              <button class="btn btn-xs fallback-btn" data-fallback="off" title="Never failover — return 503 if model is down">off</button>
+              <button class="btn btn-xs fallback-btn" data-fallback="off" title="Never failover: return 503 if model is down">off</button>
               <button class="btn btn-xs fallback-btn" data-fallback="on" title="Always failover to next healthy preset">on</button>
               <button class="btn btn-xs fallback-btn" data-fallback="auto" title="Failover only when circuit is open">auto</button>
             </span>
           </div>
           <div class="status-acts">
-            <button class="btn btn-sm" id="stopBtn" title="Stop">⏹</button>
-            <button class="btn btn-sm" id="startBtn" title="Start" style="display:none">▶</button>
-            <button class="btn btn-sm" id="restartBtn" title="Restart">⟳</button>
+            <button class="btn btn-sm" id="stopBtn" title="Stop">Stop</button>
+            <button class="btn btn-sm" id="startBtn" title="Start" style="display:none">Start</button>
+            <button class="btn btn-sm" id="restartBtn" title="Restart">Restart</button>
           </div>
         </div>
 
@@ -89,7 +88,7 @@
           <div class="stat-mini"><span class="stat-num" id="statReqs">0</span><span class="stat-label">req</span></div>
           <div class="stat-mini"><span class="stat-num" id="statOk">0</span><span class="stat-label">ok</span></div>
           <div class="stat-mini"><span class="stat-num" id="statRots">0</span><span class="stat-label">rot</span></div>
-          <div class="stat-mini" id="cdMini"><span class="stat-num" id="statCooldowns">0</span><span class="stat-label">⏳</span></div>
+          <div class="stat-mini" id="cdMini" title="cooldowns"><span class="stat-num" id="statCooldowns">0</span><span class="stat-label">cd</span></div>
         </div>
 
         <!-- ── MODELS (single list; ★ Starred = quick-pick shortlist) ── -->
@@ -129,8 +128,8 @@
                 <div class="key-filters" id="keyFilters">
                   <button class="key-filter" data-filter="all">All <span class="filter-count" id="fAll">0</span></button>
                   <button class="key-filter active" data-filter="active">Active <span class="filter-count" id="fActive">0</span></button>
-                  <button class="key-filter" data-filter="cooldown">⏳ <span class="filter-count" id="fCooldown">0</span></button>
-                  <button class="key-filter" data-filter="fresh">● <span class="filter-count" id="fFresh">0</span></button>
+                  <button class="key-filter" data-filter="cooldown">Cooldown <span class="filter-count" id="fCooldown">0</span></button>
+                  <button class="key-filter" data-filter="fresh">Fresh <span class="filter-count" id="fFresh">0</span></button>
                   <button class="key-filter" data-filter="idle">Idle <span class="filter-count" id="fIdle">0</span></button>
                 </div>
                 <button class="btn btn-sm btn-primary" id="addKeyBtn">+ Add Key</button>
