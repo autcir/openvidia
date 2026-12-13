@@ -473,6 +473,18 @@ async fn catch_all(
     };
     let mut payload: Option<Value> = serde_json::from_slice(&raw).ok().filter(Value::is_object);
     let mut raw_body = (!raw.is_empty()).then(|| raw.clone());
+    // A body that is not a JSON object carries no `model` to route and no payload the
+    // providers accept: it would reach them as an anonymous request, burn an attempt
+    // and come back as an opaque 400 under an empty model name. Refuse it here. A
+    // method that carries no body (`GET`, `DELETE`, ...) still reaches the provider
+    // untouched, as it did before: the proxy has nothing to validate there.
+    let expects_body = matches!(
+        parts.method,
+        reqwest::Method::POST | reqwest::Method::PUT | reqwest::Method::PATCH
+    );
+    if expects_body && payload.is_none() {
+        return json_response(400, json!({"error": "request body must be a JSON object"}));
+    }
 
     // What the client asked for, before routing replaces it with the chosen model.
     // `/ops/traffic` keeps the alias next to the model that actually served the request.
@@ -541,6 +553,13 @@ async fn catch_all(
                 }
                 None => p["stream_options"] = json!({"include_usage": true}),
             }
+            raw_body = None;
+        }
+        // Provider rule, not a client error: NVIDIA NIM answers `tools: []` with
+        // "tools array cannot be empty; omit the field entirely". An empty list means
+        // the same as an absent field, so drop it (with the fields that only make
+        // sense next to it) instead of letting the provider refuse the request.
+        if strip_empty_tools(p) {
             raw_body = None;
         }
     }
@@ -622,6 +641,27 @@ async fn catch_all(
         extra.push(("x-openvidia-served-model", f.model.clone()));
     }
     forwarded_response(&st, f, &extra, observation)
+}
+
+/// Drop an empty `tools` list and the fields that are refused without it.
+///
+/// NVIDIA NIM rejects `tools: []` with "tools array cannot be empty; omit the field
+/// entirely", and rejects `tool_choice` / `parallel_tool_calls` when `tools` is
+/// absent. The empty list means the same as an absent field, so both go together.
+/// A non-array `tools` is left alone: rewriting it would hide the client's mistake.
+/// Returns `true` when `payload` changed.
+fn strip_empty_tools(payload: &mut Value) -> bool {
+    let Some(obj) = payload.as_object_mut() else {
+        return false;
+    };
+    match obj.get("tools") {
+        Some(Value::Array(items)) if items.is_empty() => {}
+        _ => return false,
+    }
+    obj.remove("tools");
+    obj.remove("tool_choice");
+    obj.remove("parallel_tool_calls");
+    true
 }
 
 /// Port of `LocalOnlyMiddleware` + the routes above. Dashboard and shims attach in `app`.
@@ -726,5 +766,43 @@ mod tests {
         let second = validation_evidence(dir.path());
         assert!(second.contains_key("vendor/m1"));
         assert!(!second.contains_key("vendor/m2"));
+    }
+
+    // NVIDIA NIM refuses `tools: []`; the field has to disappear before forwarding.
+    #[test]
+    fn empty_tools_is_dropped() {
+        let mut payload = json!({"model": "m", "tools": []});
+        assert!(strip_empty_tools(&mut payload));
+        assert_eq!(payload, json!({"model": "m"}));
+    }
+
+    // `tool_choice` and `parallel_tool_calls` are refused without `tools`, so they go too.
+    #[test]
+    fn empty_tools_takes_dependent_fields_with_it() {
+        let mut payload = json!({
+            "model": "m",
+            "messages": [],
+            "tools": [],
+            "tool_choice": "auto",
+            "parallel_tool_calls": true
+        });
+        assert!(strip_empty_tools(&mut payload));
+        assert_eq!(payload, json!({"model": "m", "messages": []}));
+    }
+
+    #[test]
+    fn non_empty_tools_is_left_alone() {
+        let original = json!({"model": "m", "tools": [{"type": "function"}]});
+        let mut payload = original.clone();
+        assert!(!strip_empty_tools(&mut payload));
+        assert_eq!(payload, original);
+    }
+
+    #[test]
+    fn tools_that_is_not_an_array_is_left_alone() {
+        let original = json!({"model": "m", "tools": "x"});
+        let mut payload = original.clone();
+        assert!(!strip_empty_tools(&mut payload));
+        assert_eq!(payload, original);
     }
 }

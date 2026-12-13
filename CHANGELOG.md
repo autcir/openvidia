@@ -29,6 +29,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A request body that is not a JSON object is refused locally with 400 instead of
+  being forwarded without a `model`: the provider used to answer an opaque
+  `400` under an empty model name, and the log said nothing about the cause.
+- Every failed upstream attempt now logs the provider's own sentence next to the
+  status, on one line and cut at 160 characters. On 13 December 34,000
+  rejections were logged as a bare `HTTP 400`, so the cause could not be found
+  afterwards.
+- An empty `tools: []` list is dropped before forwarding, with `tool_choice` and
+  `parallel_tool_calls`, because NVIDIA NIM refuses it with "tools array cannot
+  be empty; omit the field entirely". An empty list means what an absent field
+  means; the client no longer gets a 400 for it.
+- A `404` from the provider now reaches the configured fallback. On 13 December
+  `moonshotai/kimi-k3.1-pro` answered `404 page not found` to 15,994 requests in
+  one hour while `stepfun-ai/step-5-preview`, its `fallback_to` target, was
+  healthy, and the failover log recorded a single swap. A 404 says the provider
+  does not serve the model, not that the request is wrong, so the phase tags it
+  `NotServed` and `forward` swaps once and tries again. Without a configured
+  fallback the client still receives the 404, never a silent swap.
+- `traffic.jsonl` no longer loses a sample under concurrency. `TrafficStore`
+  wrote `serde_json::to_writer` and the newline as two separate calls after
+  releasing the lock, and two concurrent requests could interleave them: line
+  1013 of the live file is a corrupt record, dropped on the next restart. The
+  line is now built in memory and written with one `write_all`, inside a lock
+  that also covers the rotation.
+- Client disconnects no longer lower a model's reliability in route ordering.
+  `nvidia/nemotron-3.5-super-vl-120b-a12b` had 0 HTTP errors and 66 dropped
+  clients, and was demoted to 0.68 reliability. A client closing its connection
+  says nothing about the model, so `ClientDisconnected` leaves both terms of the
+  ratio, and a model left without usable samples counts as unmeasured.
+- The 90 s probe deadline no longer cuts a model that already answered. Every
+  first catch-all attempt of a known model was limited to 90 s while its profile
+  allowed 180 s (kimi: `no first byte in 180s` 20 times, glm at 90 s 33 times).
+  A model with a clean recent record now uses its profile timeout; one failure
+  puts the short deadline back.
+
 ### Added
 - `GET /ops/bench` returns the daily quality bench (real coding tasks) merged
   per served model with the daily ranking, plus the age of each file. The

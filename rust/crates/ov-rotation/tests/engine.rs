@@ -142,14 +142,20 @@ async fn overload_retry_on_the_same_key_is_not_a_rotation() {
 }
 
 /// Bench classes: 404 and 400 stop the phase and never score the model circuit.
+/// A 404 is marked apart: the request is valid, only the model is unrouted, so the
+/// caller may still reach a configured fallback.
 #[tokio::test(start_paused = true)]
 async fn not_served_and_rejected_do_not_open_the_circuit() {
-    for status in [404u16, 400, 422] {
+    for (status, expected) in [
+        (404u16, FailureClassTag::NotServed),
+        (400, FailureClassTag::Deterministic),
+        (422, FailureClassTag::Deterministic),
+    ] {
         let p = pool(3);
         let r = run(&p, vec![fail(status, r#"{"detail":"nope"}"#)]).await;
         assert!(r.resp.is_none());
         assert_eq!(r.outcome.status, Some(status));
-        assert_eq!(r.outcome.class, Some(FailureClassTag::Deterministic));
+        assert_eq!(r.outcome.class, Some(expected), "status {status}");
         assert!(
             p.model_results.lock().unwrap().is_empty(),
             "status {status}"
@@ -378,4 +384,33 @@ async fn cancellation_releases_the_in_flight_claim() {
 #[test]
 fn taxonomy_agrees_with_the_engine() {
     assert_eq!(classify(529, None), FailureClass::Overloaded);
+}
+
+/// The provider's own sentence has to reach the log: on 13 Dec 34k rejections were
+/// logged as "HTTP 400" with no reason, and the cause could not be found afterwards.
+#[tokio::test(start_paused = true)]
+async fn a_rejection_is_logged_with_the_provider_detail() {
+    let p = pool(1);
+    let body = r#"{"error":{"message":"Validation: tools array cannot be empty; omit the field entirely"}}"#;
+    run(&p, vec![fail(400, body)]).await;
+    let logs = p.logs.lock().unwrap().clone();
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("HTTP 400") && l.contains("tools array cannot be empty")),
+        "logs were {logs:?}"
+    );
+    // One line, cut short: a multi-line body must not split the log entry.
+    assert!(logs.iter().all(|l| !l.contains('\n')), "logs were {logs:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_error_body_keeps_the_plain_status_line() {
+    let p = pool(1);
+    run(&p, vec![fail(400, "")]).await;
+    let logs = p.logs.lock().unwrap().clone();
+    assert!(
+        logs.iter()
+            .any(|l| l.trim_end().ends_with("vendor/m key[0] HTTP 400")),
+        "logs were {logs:?}"
+    );
 }

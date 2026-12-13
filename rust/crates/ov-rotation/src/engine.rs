@@ -107,6 +107,9 @@ pub struct Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureClassTag {
     Deterministic,
+    /// 404: the provider does not serve this model right now. The request is fine, so
+    /// the caller may still reach a configured fallback instead of returning an error.
+    NotServed,
     Exhausted,
     QueueTimeout,
 }
@@ -120,6 +123,17 @@ pub struct PhaseResult<R> {
 
 fn lossy(body: &[u8]) -> String {
     String::from_utf8_lossy(body).chars().take(500).collect()
+}
+
+/// One log line per attempt: the provider's sentence on a single line, cut short.
+/// The dashboard ring redacts credentials; this only keeps the line readable.
+fn one_line(text: &str, max: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let cut: String = flat.chars().take(max).collect();
+    format!("{cut}…")
 }
 
 /// Releases a send's in-flight claim on every exit, including cancellation of the
@@ -302,7 +316,15 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                     retry_after,
                 } => (status, body, retry_after),
             };
-            pool.log(&format!("  {log_tag}: {model} key[{idx}] HTTP {status}"));
+            let detail = crate::taxonomy::detail_from_body(&lossy(&body_bytes));
+            if detail.is_empty() {
+                pool.log(&format!("  {log_tag}: {model} key[{idx}] HTTP {status}"));
+            } else {
+                pool.log(&format!(
+                    "  {log_tag}: {model} key[{idx}] HTTP {status}: {}",
+                    one_line(&detail, 160)
+                ));
+            }
             let mut class = classify(status, Some(&body_bytes));
             if class == FailureClass::QueueTimeout {
                 pool.record_model_result(
@@ -391,13 +413,24 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
             }
 
             if class.is_deterministic() {
-                pool.log(&format!(
-                    "  {log_tag}: {model} HTTP {status} is a request error — not rotating"
-                ));
+                // A 404 says the provider does not serve the model now: the request itself
+                // is fine, so `forward` may still reach the configured fallback. Any other
+                // rejection is about the request and ends here.
+                let not_served = class == FailureClass::NotServed;
+                let line = if not_served {
+                    format!("  {log_tag}: {model} HTTP {status} not served — no key to rotate to")
+                } else {
+                    format!("  {log_tag}: {model} HTTP {status} is a request error — not rotating")
+                };
+                pool.log(&line);
                 outcome = Outcome {
                     status: Some(status),
                     body: lossy(&body_bytes),
-                    class: Some(FailureClassTag::Deterministic),
+                    class: Some(if not_served {
+                        FailureClassTag::NotServed
+                    } else {
+                        FailureClassTag::Deterministic
+                    }),
                 };
                 if !outcome.body.is_empty()
                     && let Some(n) = pool.note_deterministic(model, &outcome.body)

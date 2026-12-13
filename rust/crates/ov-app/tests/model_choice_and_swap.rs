@@ -428,3 +428,69 @@ async fn swap_is_refused_when_off() {
             .contains("fallback disabled")
     );
 }
+
+// 13 Dec, the measured case: `moonshotai/kimi-k3.1-pro` answered 404 ("404 page not found")
+// to 15.9k requests in one hour while `stepfun-ai/step-5-preview`, the configured
+// `fallback_to` target, was healthy. A 404 is not a bad request: the provider does not
+// serve the model right now, so the configured fallback has to answer instead.
+#[tokio::test]
+async fn a_404_reaches_the_configured_fallback() {
+    const TARGET: &str = "stepfun-ai/step-5-preview";
+    let opts = json!({
+        "fallback": "on",
+        "per_model": {KIMI: {"fallback_to": [TARGET]}},
+    });
+    let e = env(KIMI, Some(opts), json!([KIMI])).await;
+    mount_model(
+        &e.server,
+        KIMI,
+        ResponseTemplate::new(404).set_body_string("404 page not found"),
+    )
+    .await;
+    mount_model(&e.server, TARGET, chat_ok(TARGET)).await;
+    let (status, headers, body) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": KIMI, "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        headers
+            .get("x-openvidia-served-model")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        TARGET
+    );
+    assert_eq!(
+        headers
+            .get("x-openvidia-failover")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        format!("{KIMI} -> {TARGET}; motivo=not-served")
+    );
+    let log = std::fs::read_to_string(e.data_path.join("failover.jsonl")).unwrap();
+    assert!(log.contains("not-served"), "{log}");
+}
+
+// Without a configured fallback the client still gets the 404, never a silent swap.
+#[tokio::test]
+async fn a_404_without_a_fallback_is_returned_as_is() {
+    let opts = json!({"fallback": "off"});
+    let e = env(KIMI, Some(opts), json!([KIMI])).await;
+    mount_model(
+        &e.server,
+        KIMI,
+        ResponseTemplate::new(404).set_body_string("404 page not found"),
+    )
+    .await;
+    let (status, _, body) = post(
+        &e.built.router,
+        "/v1/chat/completions",
+        json!({"model": KIMI, "messages": [{"role": "user", "content": "hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+}

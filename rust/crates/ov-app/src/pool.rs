@@ -229,6 +229,15 @@ impl NativePool {
             .unwrap_or(0)
     }
 
+    /// Whether this model answered a request recently, so the short probe deadline
+    /// would cut a working model. A known model gets its own profile timeout.
+    pub fn answered_recently(&self, model: &str) -> bool {
+        let g = self.g();
+        g.models
+            .get(model)
+            .is_some_and(|m| m.success > 0 && m.failures == 0)
+    }
+
     /// `(live, valid)`: keys with no cooldown and RPM headroom, and keys that are
     /// not invalidated. A key the provider called dead is in neither count.
     pub fn count_live(&self) -> (usize, usize) {
