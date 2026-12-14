@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
   `site/package.json` and the page fallback, and the Site build job runs it, so
   the published install snippet cannot drift from the binary again.
+- The Site build job runs `npm run check`, the browser checks in
+  `site/README.md`, on the export it just built.
+
+### Fixed
+
+- The shipped systemd unit no longer sets `OPENVIDIA_HTTP2=0`. That line came
+  from the Python front end and contradicted the documented default; the Rust
+  client negotiates HTTP/2 with ALPN and falls back to HTTP/1.1 when the
+  upstream or a proxy refuses, so nothing needs to disable it.
 
 ### Changed
 
