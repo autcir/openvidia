@@ -8,3 +8,26 @@ updates:
       interval: monthly
     commit-message:
       prefix: "ci"
+
+  # The workspace is locked and offline: one monthly PR per ecosystem is
+  # enough, grouped so a single CI run covers the whole bump.
+  - package-ecosystem: cargo
+    directory: "/rust"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "deps"
+    groups:
+      cargo:
+        patterns: ["*"]
+
+  # The site is a static export with three runtime packages.
+  - package-ecosystem: npm
+    directory: "/site"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm:
+        patterns: ["*"]
