@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `site/package.json` and the page fallback, and the Site build job runs it, so
   the published install snippet cannot drift from the binary again.
 
+### Changed
+
+- The public page names the Windows zip next to the Linux tarball, with the
+  download name, `install.ps1` and the `%APPDATA%\openvidia` configuration
+  directory.
+
 ## [3.0.3] - 2026-12-14
 
 ### Added

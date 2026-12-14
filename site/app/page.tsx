@@ -252,6 +252,12 @@ export default function Page() {
             Rust 1.89 or newer for a source build. Python and Node are not required to run the
             proxy; Node is used only by the dashboard tests.
           </p>
+          <p className="note">
+            Windows gets the same proxy in{' '}
+            <code>{`openvidia-rs-${RELEASE}-x86_64-pc-windows-gnu.zip`}</code>: extract it, run{' '}
+            <code>install.ps1</code>, then <code>openvidia-rs setup</code>. No service manager, and
+            configuration lives in <code>%APPDATA%\openvidia</code>.
+          </p>
         </div>
       </section>
 
