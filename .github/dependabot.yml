@@ -31,3 +31,9 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # TypeScript 7 is the native compiler rewrite. The site pins exact
+      # versions and the build's typecheck is the TypeScript 5 check; take the
+      # jump by hand once Next.js documents it.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
