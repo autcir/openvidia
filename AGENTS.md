@@ -93,8 +93,10 @@ jobs are skipped on this persistent runner; maintainers must review code and use
 an isolated environment before running untrusted changes.
 
 The release workflow is triggered by `v*` tags. It publishes the GitHub release
-and attaches the Linux x86_64 Rust tarball with its SHA-256. Publishing to PyPI
-was part of the Python release line and is not part of the Rust-only workflow.
+and attaches the Linux x86_64 tarball and the Windows x86_64 zip, each with its
+SHA-256 and a build-provenance attestation. The changelog section for the tag
+becomes the release body. Publishing to PyPI was part of the Python release line
+and is not part of the Rust-only workflow.
 Source checkouts, published releases and installed copies are separate and do
 not update together.
 
