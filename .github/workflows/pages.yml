@@ -24,7 +24,7 @@ jobs:
       # Only this job writes, and it writes nothing but the pages branch.
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The token stays for the push step only.
           persist-credentials: false
@@ -35,9 +35,15 @@ jobs:
         run: npm ci
         working-directory: site
 
+      - name: Read the binary version
+        id: binary
+        run: echo "version=$(sed -n 's/^version = \"\(.*\)\"/\1/p' rust/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+
       - name: Build
         run: npm run build
         working-directory: site
+        env:
+          NEXT_PUBLIC_RELEASE: ${{ steps.binary.outputs.version }}
 
       # The export is published as a branch, not as an Actions artifact: the
       # artifact storage of this account is capped, and a Pages deployment

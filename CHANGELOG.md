@@ -5,65 +5,7 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.2] - 2026-12-12
-
-### Added
-- Model logos: `GET /api/logos` and `GET /logos/<file>` serve the bundled model
-  family logos, the dashboard draws them for every served model with the
-  official name, the live ID, the Build date and the use cases, and the Team
-  board sidecar draws the same pictures in its Providers tab.
-- Antigravity list scope: `GET`/`POST /api/cloudcode-scope` plus a dashboard
-  checkbox **Antigravity list: favorites only**. The choice is saved in
-  `cloudcode_scope.json` and limits the Antigravity model list to the favorites
-  it already had.
-- A Windows package: `packaging/windows/` ships `install.ps1` (user install, no
-  administrator rights), `README-WINDOWS.md`, `package.sh`, and the release
-  attaches `openvidia-rs-3.0.2-x86_64-pc-windows-gnu.zip` with its checksum next
-  to the Linux tarball.
-
-### Fixed
-- The Team board reads the logo catalog from the proxy instead of bundling its
-  own copy, so a new family logo reaches the board without a plugin update.
-- Two unused-variable warnings in the Windows-only branches (`exec_child` argv,
-  `atomic_write` mode) so `x86_64-pc-windows-gnu` builds clean.
-
-## [Unreleased]
-
-### Fixed
-- A request body that is not a JSON object is refused locally with 400 instead of
-  being forwarded without a `model`: the provider used to answer an opaque
-  `400` under an empty model name, and the log said nothing about the cause.
-- Every failed upstream attempt now logs the provider's own sentence next to the
-  status, on one line and cut at 160 characters. On 13 December 34,000
-  rejections were logged as a bare `HTTP 400`, so the cause could not be found
-  afterwards.
-- An empty `tools: []` list is dropped before forwarding, with `tool_choice` and
-  `parallel_tool_calls`, because NVIDIA NIM refuses it with "tools array cannot
-  be empty; omit the field entirely". An empty list means what an absent field
-  means; the client no longer gets a 400 for it.
-- A `404` from the provider now reaches the configured fallback. On 13 December
-  `moonshotai/kimi-k3.1-pro` answered `404 page not found` to 15,994 requests in
-  one hour while `stepfun-ai/step-5-preview`, its `fallback_to` target, was
-  healthy, and the failover log recorded a single swap. A 404 says the provider
-  does not serve the model, not that the request is wrong, so the phase tags it
-  `NotServed` and `forward` swaps once and tries again. Without a configured
-  fallback the client still receives the 404, never a silent swap.
-- `traffic.jsonl` no longer loses a sample under concurrency. `TrafficStore`
-  wrote `serde_json::to_writer` and the newline as two separate calls after
-  releasing the lock, and two concurrent requests could interleave them: line
-  1013 of the live file is a corrupt record, dropped on the next restart. The
-  line is now built in memory and written with one `write_all`, inside a lock
-  that also covers the rotation.
-- Client disconnects no longer lower a model's reliability in route ordering.
-  `nvidia/nemotron-3.5-super-vl-120b-a12b` had 0 HTTP errors and 66 dropped
-  clients, and was demoted to 0.68 reliability. A client closing its connection
-  says nothing about the model, so `ClientDisconnected` leaves both terms of the
-  ratio, and a model left without usable samples counts as unmeasured.
-- The 90 s probe deadline no longer cuts a model that already answered. Every
-  first catch-all attempt of a known model was limited to 90 s while its profile
-  allowed 180 s (kimi: `no first byte in 180s` 20 times, glm at 90 s 33 times).
-  A model with a clean recent record now uses its profile timeout; one failure
-  puts the short deadline back.
+## [3.0.3] - 2026-12-14
 
 ### Added
 - `GET /ops/bench` returns the daily quality bench (real coding tasks) merged
@@ -74,12 +16,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Team bench every morning on the models the proxy actually served, so the
   Team Bench tab and the dashboard show a fresh quality score instead of a
   months-old file.
-
-### Fixed
-- The Daily bench cell and `GET /ops/bench`, like the Team Bench tab, list only
-  the models OpenVidia serves. The shared teamswarm cache also holds models from
-  other providers, and their scores appeared as if OpenVidia had benchmarked
-  them. Each row also shows a short date and a `stale` badge after 24 hours.
+- Traffic measurements on completed client requests, saved in
+  `<data_dir>/traffic.jsonl` with the requested and served model, TTFT, total
+  duration, completion tokens, outcome and status. `GET /ops/traffic` reports
+  per-model samples, reliability, TTFT p50/p95, total p50 and tokens/s; the
+  dashboard model-health panel shows p95 TTFT and tokens/s from the same store.
+  No prompts, response text, headers or keys are recorded.
+- Chat streams request the final `stream_options.include_usage` chunk when the
+  client has not chosen, so completion tokens and tokens/s are measured on real
+  streaming traffic. An explicit client value is never overwritten.
+- Claude Code and Codex plugin marketplace at the repo root
+  (`.claude-plugin/marketplace.json`): `openvidia-team` for the Team plugin and the new
+  `openvidia-usage` skill plugin, which teaches any coding agent the endpoint, model
+  choice per job, provider spread and what to do on a 429 or a quota end.
+- `scripts/check-skills.mjs` checks the Agent Skills frontmatter of every `SKILL.md` under
+  `plugins/` and every source in the marketplace index, with tests in
+  `scripts/check-skills.test.mjs`. `plugins/NVIDIA-SKILLS.md` explains how to use NVIDIA's
+  official skills next to OpenVidia.
+- `plugins/` folder. First plugin: Team for Antigravity (swarm rules, skill, four
+  agents and a side panel with Bench, Providers and Brain tabs added to the native
+  swarm panel at runtime). Install with `plugins/install-antigravity.sh`.
+- Antigravity desktop support. `openvidia-rs run antigravity` starts the app
+  against the proxy (`CLOUD_CODE_URL`). The `/v1internal` Cloud Code adapter
+  answers generation with NVIDIA models and with Claude (Anthropic API key in
+  `anthropic_key`); everything else (sign-in, plan, plugins, model list) comes
+  from Google and our models are merged in. Sub-agents asking for Google models
+  are answered by `OPENVIDIA_CLOUDCODE_FALLBACK` (default `openvidia`).
+- `cloudcode_model` file in the config directory: model used for the
+  `openvidia` alias inside Antigravity.
+- `OPENVIDIA_CLOUDCODE_DUMP` saves request bodies and error messages for
+  diagnosis (headers and tokens are never written).
+- The public site is a product page: one route, verified in a real browser,
+  with the live dashboard screenshots and the install, routing, rotation,
+  fallback, dashboard, API and rollback sections. The Pages workflow publishes
+  the export to the `pages` branch.
+- The release workflow builds the Windows zip with MinGW-w64 and attaches it
+  next to the Linux tarball, with provenance attestations for both files, so a
+  tag produces a complete release without a manual upload.
+- The Pages workflow reads the binary version from `rust/Cargo.toml` at build
+  time, so the install snippet on the public site cannot drift from the release.
+- `scripts/check-skills.mjs` reads the marketplace sources and fails when a
+  plugin ships a root manifest and the Claude Code manifest disagrees or is
+  missing, naming the fields that differ.
 
 ### Changed
 - Team Bench: a Quality column from the daily bench or ranking, one row per
@@ -130,44 +108,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of an agent reads the growing context from cache. Cache creation and read tokens are
   counted in the prompt usage and logged once per request. `OPENVIDIA_ANTHROPIC_BASE`
   overrides the API base for tests.
-
-### Added
-- Traffic measurements on completed client requests, saved in
-  `<data_dir>/traffic.jsonl` with the requested and served model, TTFT, total
-  duration, completion tokens, outcome and status. `GET /ops/traffic` reports
-  per-model samples, reliability, TTFT p50/p95, total p50 and tokens/s; the
-  dashboard model-health panel shows p95 TTFT and tokens/s from the same store.
-  No prompts, response text, headers or keys are recorded.
-- Chat streams request the final `stream_options.include_usage` chunk when the
-  client has not chosen, so completion tokens and tokens/s are measured on real
-  streaming traffic. An explicit client value is never overwritten.
-- Claude Code and Codex plugin marketplace at the repo root
-  (`.claude-plugin/marketplace.json`): `openvidia-team` for the Team plugin and the new
-  `openvidia-usage` skill plugin, which teaches any coding agent the endpoint, model
-  choice per job, provider spread and what to do on a 429 or a quota end.
-- `scripts/check-skills.mjs` checks the Agent Skills frontmatter of every `SKILL.md` under
-  `plugins/` and every source in the marketplace index, with tests in
-  `scripts/check-skills.test.mjs`. `plugins/NVIDIA-SKILLS.md` explains how to use NVIDIA's
-  official skills next to OpenVidia.
-- `plugins/` folder. First plugin: Team for Antigravity (swarm rules, skill, four
-  agents and a side panel with Bench, Providers and Brain tabs added to the native
-  swarm panel at runtime). Install with `plugins/install-antigravity.sh`.
-- Antigravity desktop support. `openvidia-rs run antigravity` starts the app
-  against the proxy (`CLOUD_CODE_URL`). The `/v1internal` Cloud Code adapter
-  answers generation with NVIDIA models and with Claude (Anthropic API key in
-  `anthropic_key`); everything else (sign-in, plan, plugins, model list) comes
-  from Google and our models are merged in. Sub-agents asking for Google models
-  are answered by `OPENVIDIA_CLOUDCODE_FALLBACK` (default `openvidia`).
-- `cloudcode_model` file in the config directory: model used for the
-  `openvidia` alias inside Antigravity.
-- `OPENVIDIA_CLOUDCODE_DUMP` saves request bodies and error messages for
-  diagnosis (headers and tokens are never written).
+- The dashboard drops emoji glyphs, endless pulses and the background grid.
+- Team ships one manifest instead of two that had drifted:
+  `plugins/team/plugin.json` and `plugins/team/.claude-plugin/plugin.json`
+  carry the same bytes, because Antigravity reads the root file and Claude Code
+  reads the dot-directory one.
 
 ### Fixed
+- A request body that is not a JSON object is refused locally with 400 instead of
+  being forwarded without a `model`: the provider used to answer an opaque
+  `400` under an empty model name, and the log said nothing about the cause.
+- Every failed upstream attempt now logs the provider's own sentence next to the
+  status, on one line and cut at 160 characters. On 13 December 34,000
+  rejections were logged as a bare `HTTP 400`, so the cause could not be found
+  afterwards.
+- An empty `tools: []` list is dropped before forwarding, with `tool_choice` and
+  `parallel_tool_calls`, because NVIDIA NIM refuses it with "tools array cannot
+  be empty; omit the field entirely". An empty list means what an absent field
+  means; the client no longer gets a 400 for it.
+- A `404` from the provider now reaches the configured fallback. On 13 December
+  `moonshotai/kimi-k3.1-pro` answered `404 page not found` to 15,994 requests in
+  one hour while `stepfun-ai/step-5-preview`, its `fallback_to` target, was
+  healthy, and the failover log recorded a single swap. A 404 says the provider
+  does not serve the model, not that the request is wrong, so the phase tags it
+  `NotServed` and `forward` swaps once and tries again. Without a configured
+  fallback the client still receives the 404, never a silent swap.
+- `traffic.jsonl` no longer loses a sample under concurrency. `TrafficStore`
+  wrote `serde_json::to_writer` and the newline as two separate calls after
+  releasing the lock, and two concurrent requests could interleave them: line
+  1013 of the live file is a corrupt record, dropped on the next restart. The
+  line is now built in memory and written with one `write_all`, inside a lock
+  that also covers the rotation.
+- Client disconnects no longer lower a model's reliability in route ordering.
+  `nvidia/nemotron-3.5-super-vl-120b-a12b` had 0 HTTP errors and 66 dropped
+  clients, and was demoted to 0.68 reliability. A client closing its connection
+  says nothing about the model, so `ClientDisconnected` leaves both terms of the
+  ratio, and a model left without usable samples counts as unmeasured.
+- The 90 s probe deadline no longer cuts a model that already answered. Every
+  first catch-all attempt of a known model was limited to 90 s while its profile
+  allowed 180 s (kimi: `no first byte in 180s` 20 times, glm at 90 s 33 times).
+  A model with a clean recent record now uses its profile timeout; one failure
+  puts the short deadline back.
+- The Daily bench cell and `GET /ops/bench`, like the Team Bench tab, list only
+  the models OpenVidia serves. The shared teamswarm cache also holds models from
+  other providers, and their scores appeared as if OpenVidia had benchmarked
+  them. Each row also shows a short date and a `stale` badge after 24 hours.
 - Tool schemas sent to providers that validate JSON Schema: upper-case types
   become lower-case and string limits become numbers.
 - Models advertised to Antigravity carry a context window above the app's
   summarisation floor, so the agent no longer stops before calling the model.
+- Every rejection line and traffic row names the client (`opencode`, `codex`,
+  `claude`, `antigravity`, or the raw user agent), so a fault can be traced to
+  the program that caused it.
+
+## [3.0.2] - 2026-12-12
+
+### Added
+- Model logos: `GET /api/logos` and `GET /logos/<file>` serve the bundled model
+  family logos, the dashboard draws them for every served model with the
+  official name, the live ID, the Build date and the use cases, and the Team
+  board sidecar draws the same pictures in its Providers tab.
+- Antigravity list scope: `GET`/`POST /api/cloudcode-scope` plus a dashboard
+  checkbox **Antigravity list: favorites only**. The choice is saved in
+  `cloudcode_scope.json` and limits the Antigravity model list to the favorites
+  it already had.
+- A Windows package: `packaging/windows/` ships `install.ps1` (user install, no
+  administrator rights), `README-WINDOWS.md`, `package.sh`, and the release
+  attaches `openvidia-rs-3.0.2-x86_64-pc-windows-gnu.zip` with its checksum next
+  to the Linux tarball.
+
+### Fixed
+- The Team board reads the logo catalog from the proxy instead of bundling its
+  own copy, so a new family logo reaches the board without a plugin update.
+- Two unused-variable warnings in the Windows-only branches (`exec_child` argv,
+  `atomic_write` mode) so `x86_64-pc-windows-gnu` builds clean.
 
 ## [3.0.1] - 2026-12-09
 

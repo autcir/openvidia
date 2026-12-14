@@ -83,6 +83,63 @@ jobs:
 
       # Provenance binds the published bytes to this repository, commit and workflow.
       - name: Attest the tarball provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: rust/target/package/${{ steps.artifact.outputs.name }}
+
+  windows-binary:
+    name: Rust binary (Windows x86_64)
+    needs: release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    timeout-minutes: 45
+    runs-on: [self-hosted, soliso, autcir, openvidia]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.ref_name }}
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: cargo-windows-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            cargo-windows-${{ runner.os }}-
+
+      - name: Windows target
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - name: Build the Windows binary
+        run: >
+          cargo build --release --locked
+          --manifest-path rust/Cargo.toml -p ov-app
+          --target x86_64-pc-windows-gnu
+
+      - name: Zip the package and its checksum
+        run: packaging/windows/package.sh "${GITHUB_REF_NAME#v}" x86_64-pc-windows-gnu
+
+      - name: Remember the artifact names
+        id: artifact
+        run: |
+          name="openvidia-rs-${GITHUB_REF_NAME#v}-x86_64-pc-windows-gnu.zip"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the zip to the release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            rust/target/package/${{ steps.artifact.outputs.name }}
+            rust/target/package/${{ steps.artifact.outputs.name }}.sha256
+
+      - name: Attest the zip provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: rust/target/package/${{ steps.artifact.outputs.name }}

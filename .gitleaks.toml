@@ -1,0 +1,21 @@
+# Known false positives, verified by hand on 14 December 2026.
+#
+# Both findings are old test fixtures, not credentials:
+#   tests/test_validation.py        fake keys ("validkey...") in the archived
+#                                   Python test tree, removed before the Rust
+#                                   cutover.
+#   rust/crates/ov-models/cases.jsonl
+#                                   the string "ns:key.path" in a JSON model
+#                                   case, matched by the generic-api-key rule.
+#
+# They are scoped to the commits that contain them, so a new secret in any
+# other commit is still reported.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Archived fake keys and a JSON key path in old test fixtures"
+commits = [
+  "01bef90f2880370b48163dd119485f37393ec7c3",
+  "c4983d5b93c6e6d495ff36c54c3bdab16e70ecee",
+]
