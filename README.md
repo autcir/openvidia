@@ -98,11 +98,11 @@ dashboard behavior tests.
 
 | Command | Description |
 |---------|-------------|
-| `openvidia-rs` | Start the proxy if needed and open the dashboard in the browser |
-| `openvidia-rs foreground` | Run the server in the foreground |
-| `openvidia-rs serve` | Alias of `foreground` |
+| `openvidia-rs [--port N]` | Start the proxy if needed and open the dashboard in the browser |
+| `openvidia-rs foreground [--port N]` | Run the server in the foreground |
+| `openvidia-rs serve [--port N]` | Alias of `foreground` |
 | `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
-| `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process |
+| `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
 | `openvidia-rs --version` | Print the installed version |
 
 The dashboard URL carries a one-time token in the query string. The page moves
