@@ -143,6 +143,13 @@ jobs:
       - run: npm run build
         working-directory: site
 
+      # The browser checks in site/README.md, on the export the build just wrote:
+      # at three widths, both schemes, the rail and the contents panel. They need
+      # chromium, which this runner has.
+      - name: Page checks in a browser
+        run: npm run check
+        working-directory: site
+
   shell:
     # Every tracked shell script, not a hand-written list.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
