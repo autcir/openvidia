@@ -5,6 +5,14 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
+  `site/package.json` and the page fallback, and the Site build job runs it, so
+  the published install snippet cannot drift from the binary again.
+
 ## [3.0.3] - 2026-12-14
 
 ### Added

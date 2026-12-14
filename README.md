@@ -53,8 +53,15 @@ never uses root. The tarball also carries `logo.png`.
 
 ### Windows
 
-Windows gets the same proxy in a zip. Download
-`openvidia-rs-$V-x86_64-pc-windows-gnu.zip` from the release, extract it and run
+Windows gets the same proxy in a zip.
+
+```bash
+V=$(curl -s https://api.github.com/repos/autcir/openvidia/releases/latest \
+  | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
+curl -LO https://github.com/autcir/openvidia/releases/download/v$V/openvidia-rs-$V-x86_64-pc-windows-gnu.zip
+```
+
+Extract the zip and run
 `powershell -ExecutionPolicy Bypass -File .\install.ps1` inside the extracted
 folder. The script copies the binary under your user profile and adds it to your
 PATH; it needs no administrator rights. Then `openvidia-rs setup` and
