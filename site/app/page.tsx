@@ -3,7 +3,9 @@ import { DocRail } from '@/components/DocRail'
 import { FlowDiagram } from '@/components/FlowDiagram'
 import { DOCS, REPO } from '@/lib/nav'
 
-const RELEASE = '3.0.1'
+// The Pages workflow reads the binary version from rust/Cargo.toml at build
+// time, so the install snippet on the public page cannot drift from the release.
+const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '3.0.3'
 const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
 const BASE = `https://github.com/autcir/openvidia/releases/download/v${RELEASE}`
 

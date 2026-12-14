@@ -10,7 +10,7 @@
 **Multi-key proxy for NVIDIA NIM with bounded failover and a browser dashboard.**
 
 <p align="center">
-  <img src="rust/crates/ov-app/web/assets/dashboard.gif" alt="OpenVidia dashboard with pooled keys, starred models and the live activity log" width="400">
+  <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
 </p>
 
 Pool multiple free-tier NVIDIA API keys behind one local endpoint. The proxy
@@ -25,7 +25,8 @@ the workspace. The last Python tree is archived on the `python` branch and the
 `python-final` tag.
 
 The public page of the project is [openvidia.studiocentos.com](https://openvidia.studiocentos.com);
-the static site lives in `site/` and is published from `main`.
+the static site lives in `site/`, and the Pages workflow publishes it to the
+`pages` branch on every change under `site/`.
 
 ---
 
@@ -34,7 +35,9 @@ the static site lives in `site/` and is published from `main`.
 ### Release tarball
 
 ```bash
-V=3.0.1
+# latest published release
+V=$(curl -s https://api.github.com/repos/autcir/openvidia/releases/latest \
+  | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
 BASE=https://github.com/autcir/openvidia/releases/download/v$V
 curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
 curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
@@ -46,7 +49,7 @@ openvidia-rs setup
 ```
 
 The installer writes `~/.local/bin/openvidia-rs` and the systemd user unit. It
-never uses root. The tarball also contains a desktop icon.
+never uses root. The tarball also carries `logo.png`.
 
 ### Windows
 
@@ -61,7 +64,9 @@ live in `%APPDATA%\openvidia`. The full guide ships inside the zip as
 
 The Windows package is produced from Linux with MinGW-w64 by
 `packaging/windows/package.sh`, which takes the exe built with
-`cargo build --release --target x86_64-pc-windows-gnu`.
+`cargo build --release --target x86_64-pc-windows-gnu`. The release workflow
+builds the zip for every tag, so the tarball and the zip sit on the same
+release.
 
 ### From source
 
@@ -268,12 +273,13 @@ window or tray in this build.
 
 | Section | Contents |
 |---------|----------|
-| Status | Proxy state, port, active model, start/stop/restart |
+| Status | Proxy state, port, active model, thinking and effort for the active model, fallback, start/stop/restart |
 | Stats | Requests, success, rotations, cooldowns, RPM |
+| Models | Tested tools, Recent, Favorites, All, search and checks, model logos, Antigravity list scope, p95 TTFT and tokens/s from live traffic |
 | Keys | Per-key health, cooldown, RPM, add and remove |
-| Models | Tested tools, Recent, Favorites, All, search and checks, p95 TTFT and tokens/s from live traffic |
-| Thinking and effort | Resolved for the active model: `auto`, `on`, `off`, and effort `auto`, `low`, `medium`, `high`, `max` |
+| Model health | Per-model reliability, p95 TTFT and tokens/s from live traffic |
 | Activity | Live SSE log stream |
+| Daily bench | Quality score from the daily coding bench, marked stale after 24 hours |
 | CLI Setup | Copy-paste snippets for the supported clients |
 
 The default **Tested tools** view requires fresh local evidence of streaming,
@@ -323,14 +329,24 @@ as the same user.
 | `GET` | `/api/keys/stats` | Live per-key counters, cooldowns and RPM, token protected |
 | `POST` | `/api/keys/add` | Add a key, token protected |
 | `POST` | `/api/keys/remove` | Remove a key, token protected |
+| `POST` | `/api/keys/reveal` | Show one stored key, token protected |
 | `GET/POST` | `/api/model` | Get or set the active model |
 | `GET/POST` | `/api/presets` | Get or save starred models |
 | `GET/POST` | `/api/thinking` | Reasoning mode |
 | `GET/POST` | `/api/reasoning-effort` | Reasoning effort |
 | `GET/POST` | `/api/fallback` | Fallback policy |
+| `GET/POST` | `/api/cloudcode-scope` | Antigravity list scope (favorites only) |
+| `POST` | `/api/start`, `/api/stop`, `/api/restart` | Proxy lifecycle, token protected |
 | `GET` | `/api/model-health` | Learned per-model health |
+| `GET` | `/api/logos` | Model family logo index |
+| `GET` | `/logos/{file}` | Bundled model family logo |
+| `GET` | `/logos/catalog.json` | Logo catalog for sidecars |
+| `POST` | `/api/test-model`, `/api/validate-model` | Bounded tool and availability probes, token protected |
+| `GET` | `/api/logs/stream` | Live SSE activity stream, token protected |
 | `GET` | `/ops/health` | Pool, endpoints and recent logs |
+| `GET` | `/ops/keys` | Per-key counters and cooldowns |
 | `GET` | `/ops/traffic` | Per-model samples, reliability, TTFT p50/p95, total p50 and tokens/s |
+| `GET` | `/ops/bench` | Daily quality bench merged with the live model list |
 
 `/v1/*` is deliberately unauthenticated, as in the Python version. Any local
 process that can reach the port can consume the configured quota. `/api/*` and
@@ -393,7 +409,8 @@ saturated key pool skips the cycle.
 Build the release tarball and checksum:
 
 ```bash
-packaging/rust/package.sh 3.0.1
+packaging/rust/package.sh <version>
+packaging/windows/package.sh <version>
 ```
 
 Tests isolate user configuration and mock upstream traffic. Live provider
