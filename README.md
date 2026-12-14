@@ -98,11 +98,11 @@ dashboard behavior tests.
 
 | Command | Description |
 |---------|-------------|
-| `openvidia-rs` | Start the proxy if needed and open the dashboard in the browser |
-| `openvidia-rs foreground` | Run the server in the foreground |
-| `openvidia-rs serve` | Alias of `foreground` |
+| `openvidia-rs [--port N]` | Start the proxy if needed and open the dashboard in the browser |
+| `openvidia-rs foreground [--port N]` | Run the server in the foreground |
+| `openvidia-rs serve [--port N]` | Alias of `foreground` |
 | `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
-| `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process |
+| `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
 | `openvidia-rs --version` | Print the installed version |
 
 The dashboard URL carries a one-time token in the query string. The page moves
@@ -313,10 +313,43 @@ installations use the same files and schemas.
 | `build-catalog.json` | NVIDIA Build metadata cache |
 | `endpoints.json` | Additional NVIDIA endpoints |
 | `providers.json` | Optional fallback providers |
+| `cloudcode_model` | Model the `openvidia` alias uses inside Antigravity |
+| `control_token` | Token the dashboard and `/api/*` use, generated on first start |
+| `cli_targets.json` | Per-client command lines used by `openvidia-rs run` |
+
+Measurements live in the data directory, not the configuration one:
+`~/.local/share/openvidia/traffic.jsonl` and `failover.jsonl` on Linux,
+`%LOCALAPPDATA%\openvidia` on Windows and `~/Library/Application Support/openvidia`
+on macOS. No prompt, response text, header or key is written there.
 
 Keys are stored in cleartext in the configuration directory. File permissions
 reduce accidental exposure; they do not protect against malicious code running
 as the same user.
+
+### Environment
+
+These variables are read at start and win over the configuration files. The
+configuration and data directories follow `XDG_CONFIG_HOME` and `XDG_DATA_HOME`
+when they are set.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OPENVIDIA_PORT` | `1919` | Port to listen on. `--port` wins over it. |
+| `OPENVIDIA_API_KEY` | unset | Key for one process. `openvidia-rs run` sets it for the child it starts and writes nothing. |
+| `OPENVIDIA_MAX_IN_FLIGHT` | off | A positive integer caps concurrent forwarded requests; when the cap is reached the proxy answers `429` with `Retry-After: 5`. |
+| `OPENVIDIA_UPSTREAM_ENDPOINTS` | from `endpoints.json` | Comma-separated upstream endpoints, and it wins over the file. |
+| `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
+| `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |
+| `OPENVIDIA_LOG_FORMAT` | text | `json` writes the log lines as JSON. |
+| `OPENVIDIA_LIVE_CATALOG` | off | `1` starts the live catalog cycle, which spends upstream requests; it never starts by itself, and a fully saturated key pool skips the cycle and logs it. |
+| `OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` | `24` | Hours between live catalog cycles. |
+| `OPENVIDIA_LIVE_CATALOG_MAX_MODELS` | every model | How many models one live cycle probes. |
+| `OPENVIDIA_CLOUDCODE_UPSTREAM` | `https://daily-cloudcode-pa.googleapis.com` | Upstream for the Antigravity Cloud Code adapter. |
+| `OPENVIDIA_CLOUDCODE_GOOGLE_MODELS` | off | `1` sends Google model names to Google; ours answer a `429` that follows. |
+| `OPENVIDIA_CLOUDCODE_FALLBACK` | `openvidia` | Alias that answers Google model names for the adapter. |
+| `OPENVIDIA_CLOUDCODE_DUMP` | off | Directory where the adapter saves request bodies and error messages for diagnosis. Headers and tokens are never written. |
+| `OPENVIDIA_ANTHROPIC_BASE` | `https://api.anthropic.com` | Base used when the adapter answers with a Claude model and an Anthropic key. |
+
 
 ---
 
@@ -327,6 +360,7 @@ as the same user.
 | `*` | `/v1/{path}` | Forward to NVIDIA NIM |
 | `POST` | `/v1/responses` | OpenAI Responses adapter |
 | `POST` | `/v1/messages` | Anthropic Messages adapter |
+| `POST` | `/v1internal:{method}` | Antigravity Cloud Code adapter: our models answer, everything else goes to Google with the account token the app sent |
 | `GET` | `/v1/models` | Live API catalog plus Build metadata |
 | `GET` | `/health` | Health and key count |
 | `GET` | `/ready` | Whether the proxy can serve requests |
@@ -394,7 +428,13 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
+```
+
+From the repository root: the plugin, version and skills checks.
+
+```bash
 node --test plugins/team/sidecars/team_board/test/
+node scripts/check-versions.mjs
 node scripts/check-skills.mjs
 ```
 
@@ -403,15 +443,7 @@ and `pool`. A positive finite number replaces only its own key; an invalid or
 malformed file leaves the defaults in place. The per-model read profile still
 wins for the first and later attempts on its route.
 
-`OPENVIDIA_MAX_IN_FLIGHT` sets an optional global cap on concurrent forwarded
-requests. It is off by default; when the cap is reached the proxy answers `429`
-with `Retry-After: 5` instead of queueing silently. One process per
-configuration directory is enforced by `proxy.lock`.
-
-The live catalog is opt-in with `OPENVIDIA_LIVE_CATALOG=1`;
-`OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` and
-`OPENVIDIA_LIVE_CATALOG_MAX_MODELS` tune its interval and size, and a fully
-saturated key pool skips the cycle.
+One process per configuration directory is enforced by `proxy.lock`.
 
 Build the release tarball and checksum:
 

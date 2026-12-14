@@ -1,5 +1,9 @@
 # Graph Engine: wayfinder map
 
+Archived: this tracker describes a Python module that lived in the Python tree.
+That tree is on the `python` branch and the `python-final` tag, not in `main`.
+Kept with the rest of the Python archive, not as an open plan.
+
 Label: `wayfinder:map` — local-markdown tracker (GitHub issues disabled on the repo).
 
 ## Destination

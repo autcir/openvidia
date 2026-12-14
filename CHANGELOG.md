@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The public page names the Windows zip next to the Linux tarball, with the
   download name, `install.ps1` and the `%APPDATA%\openvidia` configuration
   directory.
+- The README documents every environment variable the binary reads, the files
+  in the configuration and data directories, and the Antigravity adapter row in
+  the API table.
+- The `wayfinder` tracker for the Python graph engine moved from `docs/` to
+  `docs/archive/python/`, and the finished Rust improvement loop moved to
+  `docs/archive/rust/loop/`: both describe work that is not in `main`.
 
 ## [3.0.3] - 2026-12-14
 
