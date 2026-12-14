@@ -341,7 +341,7 @@ when they are set.
 | `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
 | `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |
 | `OPENVIDIA_LOG_FORMAT` | text | `json` writes the log lines as JSON. |
-| `OPENVIDIA_LIVE_CATALOG` | off | `1` starts the live catalog cycle, which spends upstream requests; it never starts by itself. |
+| `OPENVIDIA_LIVE_CATALOG` | off | `1` starts the live catalog cycle, which spends upstream requests; it never starts by itself, and a fully saturated key pool skips the cycle and logs it. |
 | `OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` | `24` | Hours between live catalog cycles. |
 | `OPENVIDIA_LIVE_CATALOG_MAX_MODELS` | every model | How many models one live cycle probes. |
 | `OPENVIDIA_CLOUDCODE_UPSTREAM` | `https://daily-cloudcode-pa.googleapis.com` | Upstream for the Antigravity Cloud Code adapter. |
@@ -428,7 +428,13 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
+```
+
+From the repository root: the plugin, version and skills checks.
+
+```bash
 node --test plugins/team/sidecars/team_board/test/
+node scripts/check-versions.mjs
 node scripts/check-skills.mjs
 ```
 
@@ -437,15 +443,7 @@ and `pool`. A positive finite number replaces only its own key; an invalid or
 malformed file leaves the defaults in place. The per-model read profile still
 wins for the first and later attempts on its route.
 
-`OPENVIDIA_MAX_IN_FLIGHT` sets an optional global cap on concurrent forwarded
-requests. It is off by default; when the cap is reached the proxy answers `429`
-with `Retry-After: 5` instead of queueing silently. One process per
-configuration directory is enforced by `proxy.lock`.
-
-The live catalog is opt-in with `OPENVIDIA_LIVE_CATALOG=1`;
-`OPENVIDIA_LIVE_CATALOG_INTERVAL_HOURS` and
-`OPENVIDIA_LIVE_CATALOG_MAX_MODELS` tune its interval and size, and a fully
-saturated key pool skips the cycle.
+One process per configuration directory is enforced by `proxy.lock`.
 
 Build the release tarball and checksum:
 
