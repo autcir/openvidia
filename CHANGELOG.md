@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README documents every environment variable the binary reads, the files
   in the configuration and data directories, and the Antigravity adapter row in
   the API table.
+- The `wayfinder` tracker for the Python graph engine moved from `docs/` to
+  `docs/archive/python/`: it describes a module that is not in `main`.
 
 ## [3.0.3] - 2026-12-14
 
