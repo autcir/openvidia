@@ -40,7 +40,7 @@ tool support and provider compatibility require evidence; catalog presence
 alone proves none of them.
 
 Providers live in `ov-app/src/providers.rs` (prefix parser, endpoint resolution,
-failover map, catalog normalization) and `ov-app/src/provider_registry.rs`
+failover map, catalog normalization and free-model filter) and `ov-app/src/provider_registry.rs`
 (per-provider `NativePool`, `EndpointBreaker`, catalog cache). Prefix parsing
 rewrites only the upstream `model` field. Explicit prefixed requests never swap
 to a different model; cross-provider failover follows only

@@ -65,3 +65,15 @@ Headless Chromium loaded the running dashboard with its control token:
   plugins/team/sidecars/team_board/test/data.test.mjs`: 19 passed.
 - `node scripts/check-versions.mjs`: `4.0.0` in Cargo.toml, site/package.json
   and the site page.
+
+## Free-only catalog filter
+
+After the owner asked to keep free models only, prefixed provider catalogs are
+filtered to free rows by default (all published prices must be zero, or the id
+must end in `:free`/`-free`). `OPENVIDIA_INCLUDE_PAID=1` keeps the full catalog.
+
+Re-run on the same setup: `GET /v1/models` returned 56 rows in 2.3 s:
+34 NIM (legacy ids plus `openvidia`), 12 OpenRouter, 4 TokenRouter and 6
+Experiential. Every prefixed row had `free: true`; `/api/providers` reported
+catalog counts 12, 4, 6 with no errors. OpenRouter's per-request priced models
+(for example `lyria`) and all paid rows were excluded.

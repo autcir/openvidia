@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provider keys) and provider model filter.
 - `/ops/providers`, `/ops/keys?provider=`, `/api/providers`,
   `/api/provider-keys/add` and `/api/provider-keys/remove`.
+- Provider catalogs list free models only by default: OpenRouter, TokenRouter
+  and Experiential rows must be marked free (`:free`/`-free`) or have every
+  published price at zero. `OPENVIDIA_INCLUDE_PAID=1` includes paid models.
 - Model ids with `:` (for example `on-exp/gpt-6-luna:free`) are valid in model
   selection, presets and validation.
 - Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,

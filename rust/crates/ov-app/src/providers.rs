@@ -284,14 +284,35 @@ fn zero_pair(obj: &Map<String, Value>, input: &str, output: &str) -> bool {
     parse_price(obj.get(input)) == Some(0.0) && parse_price(obj.get(output)) == Some(0.0)
 }
 
+/// Every published price must be zero. A model can have prompt and completion
+/// at zero while charging per request or per audio/image unit.
+fn pricing_is_zero(pricing: &Map<String, Value>) -> bool {
+    let mut seen = false;
+    for value in pricing.values() {
+        let parsed = match value {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => text.trim().parse::<f64>().ok(),
+            _ => None,
+        };
+        if let Some(price) = parsed {
+            seen = true;
+            if price != 0.0 {
+                return false;
+            }
+        }
+    }
+    seen
+}
+
 /// Whether the upstream row is free. Suffixes `:free` and `-free` are explicit;
-/// zero input and output prices also count when the catalog publishes them.
+/// published zero prices also count, but only when every price is zero.
 pub fn is_free_model(provider: ProviderId, upstream_id: &str, obj: &Map<String, Value>) -> bool {
     if upstream_id.ends_with(":free") || upstream_id.ends_with("-free") {
         return true;
     }
     if let Some(pricing) = obj.get("pricing").and_then(Value::as_object)
-        && zero_pair(pricing, "prompt", "completion")
+        && pricing_is_zero(pricing)
+        && (zero_pair(pricing, "prompt", "completion") || zero_pair(pricing, "input", "output"))
     {
         return true;
     }
@@ -304,12 +325,15 @@ pub fn is_free_model(provider: ProviderId, upstream_id: &str, obj: &Map<String, 
     {
         return true;
     }
-    if let Some(pricing) = obj.get("pricing").and_then(Value::as_object)
-        && zero_pair(pricing, "input", "output")
-    {
-        return true;
-    }
     false
+}
+
+/// Keep only rows marked free. Provider catalogs are free-tier catalogues by
+/// default: paid models are hidden from `/v1/models` and the dashboard.
+pub fn retain_free(rows: Vec<Value>) -> Vec<Value> {
+    rows.into_iter()
+        .filter(|row| row.get("free") == Some(&Value::Bool(true)))
+        .collect()
 }
 
 /// Normalize one provider's `/models` payload into prefixed OpenAI-style rows.
@@ -525,6 +549,29 @@ mod tests {
         assert_eq!(rows[1]["id"], json!("on-opr/google/gemini-helium"));
         assert_eq!(rows[1]["free"], json!(false));
         assert_eq!(rows[1]["display_name"], json!("google/gemini-helium"));
+    }
+
+    #[test]
+    fn free_rows_require_every_published_price_to_be_zero() {
+        let payload = json!({"data": [
+            {"id": "nvidia/nemotron-3.5-super-vl:free", "pricing": {"prompt": "0", "completion": "0"}},
+            {"id": "nvidia/nemotron-3.5-lightning", "pricing": {"prompt": "0", "completion": "0", "request": "0.1"}},
+            {"id": "z-ai/glm-5.3", "pricing": {"prompt": "0", "completion": "0"}},
+            {"id": "paid/model", "pricing": {"prompt": "0.0001", "completion": "0.0002"}}
+        ]});
+        let rows = normalize_catalog(ProviderId::OpenRouter, &payload);
+        let free: Vec<&str> = rows
+            .iter()
+            .filter(|row| row["free"] == json!(true))
+            .filter_map(|row| row["upstream_id"].as_str())
+            .collect();
+        assert_eq!(
+            free,
+            vec!["nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3"]
+        );
+        let kept = retain_free(rows);
+        assert_eq!(kept.len(), 2);
+        assert!(kept.iter().all(|row| row["free"] == json!(true)));
     }
 
     #[test]

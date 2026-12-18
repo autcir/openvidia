@@ -410,18 +410,27 @@ async fn merged_models_catalog_lists_legacy_nim_and_prefixed_providers() {
     Mock::given(method("GET"))
         .and(path("/v1/models"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": [{"id": "deepseek/deepseek-v4.1-flash-1214-free", "owned_by": "custom"}]
+            "data": [
+                {"id": "deepseek/deepseek-v4.1-flash-1214-free", "owned_by": "custom"},
+                {"id": "paid/model", "owned_by": "custom"}
+            ]
         })))
         .mount(&e.tkr)
         .await;
     Mock::given(method("GET"))
         .and(path("/v1/models"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": [{
-                "id": "nvidia/nemotron-3.5-super-vl:free",
-                "name": "Nemotron",
-                "pricing": {"prompt": "0", "completion": "0"}
-            }]
+            "data": [
+                {
+                    "id": "nvidia/nemotron-3.5-super-vl:free",
+                    "name": "Nemotron",
+                    "pricing": {"prompt": "0", "completion": "0"}
+                },
+                {
+                    "id": "paid/model",
+                    "pricing": {"prompt": "0.0001", "completion": "0.0002"}
+                }
+            ]
         })))
         .mount(&e.opr)
         .await;

@@ -232,9 +232,11 @@ prefix chooses the provider; only the upstream `model` field loses the prefix.
   `OPENVIDIA_OPENROUTER_BASE_URL`, `OPENVIDIA_TOKENROUTER_BASE_URL` and
   `OPENVIDIA_EXPERIENTIAL_BASE_URL`. Only HTTPS or loopback HTTP is accepted.
 - `GET /v1/models` merges the NIM list, with legacy unprefixed ids and the
-  `openvidia` alias first, and each configured provider's prefixed catalog.
-  Provider catalogs are cached for five minutes; a failure keeps the last good
-  list and waits thirty seconds before retrying.
+  `openvidia` alias first, and each configured provider's prefixed **free**
+  catalog. Paid provider models (including per-request or per-media prices) are
+  hidden by default; `OPENVIDIA_INCLUDE_PAID=1` lists them too. Provider catalogs
+  are cached for five minutes; a failure keeps the last good list and waits
+  thirty seconds before retrying.
 - An explicit prefixed model is never silently rewritten to another model. The
   payload of a non-NIM provider is not altered beyond stripping the prefix from
   `model`: NIM thinking/effort options and compaction apply only to NIM.
@@ -386,6 +388,7 @@ when they are set.
 | `OPENVIDIA_LOAD_THRESHOLD` | 16 | While the host one-minute load average is above this value, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`. Set to 0 to disable the load cap. |
 | `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. The default implements the 18 December 2026 capacity rule: at most 3 OpenVidia agents when soliso load is above 16. |
 | `OPENVIDIA_UPSTREAM_ENDPOINTS` | from `endpoints.json` | Comma-separated upstream endpoints, and it wins over the file. |
+| `OPENVIDIA_INCLUDE_PAID` | off | `1` includes paid models in prefixed provider catalogs; by default only free models are listed. |
 | `OPENVIDIA_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_TOKENROUTER_BASE_URL` | `https://api.tokenrouter.com/v1` | TokenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_EXPERIENTIAL_BASE_URL` | `https://api.experientiallabs.ai/v1` | Experiential base URL; wins over `provider-endpoints.json`. |
@@ -412,7 +415,7 @@ when they are set.
 | `POST` | `/v1/responses` | OpenAI Responses adapter |
 | `POST` | `/v1/messages` | Anthropic Messages adapter |
 | `POST` | `/v1internal:{method}` | Antigravity Cloud Code adapter: our models answer, everything else goes to Google with the account token the app sent |
-| `GET` | `/v1/models` | Merged NIM and prefixed provider catalogs plus Build metadata |
+| `GET` | `/v1/models` | Merged NIM and prefixed free provider catalogs plus Build metadata |
 | `GET` | `/health` | Health and key count |
 | `GET` | `/ready` | Whether the proxy can serve requests |
 | `GET` | `/api/status` | Dashboard state, token protected |

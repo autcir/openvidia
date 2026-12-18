@@ -54,7 +54,9 @@ Decisions agreed with the owner on 18 December 2026 during a grilling round.
   resolution (`provider-endpoints.json`, then environment), explicit failover
   map (`provider-failover.json`) and catalog normalization into prefixed
   OpenAI-style rows with `provider`, `provider_prefix`, `upstream_id`, `free`,
-  `slug` and `display_name`.
+  `slug` and `display_name`. Non-NIM catalogs keep free rows only by default
+  (`retain_free`, `OPENVIDIA_INCLUDE_PAID=1` opts into paid rows; every published
+  price must be zero, so per-request media prices count as paid).
 - `rust/crates/ov-app/src/provider_registry.rs`: one `NativePool`, one
   `EndpointBreaker`, one base URL and one catalog cache per provider. The NIM
   runtime shares `AppState.pool` and `AppState.breaker` for compatibility.

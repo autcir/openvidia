@@ -316,6 +316,13 @@ pub(crate) async fn fetch_provider_catalog(
                     Ok(payload) => {
                         runtime.breaker.mark_success(&url);
                         let models = providers::normalize_catalog(runtime.id, &payload);
+                        let include_paid =
+                            std::env::var("OPENVIDIA_INCLUDE_PAID").ok().as_deref() == Some("1");
+                        let models = if include_paid {
+                            models
+                        } else {
+                            providers::retain_free(models)
+                        };
                         let mut cache = runtime
                             .catalog
                             .lock()
