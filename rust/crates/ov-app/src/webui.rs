@@ -84,6 +84,8 @@ async fn status(State(st): State<Arc<AppState>>) -> Response {
     json_response(
         200,
         json!({"running": st.running.load(Ordering::Relaxed), "port": st.port, "keys": total,
+            "total_keys": st.providers.total_keys(),
+            "providers": st.providers.summaries(),
             "cooldowns": total - live.min(total), "upstream": upstream_payload(&st),
             "keys_file_differs": crate::keycheck::state_differs(&st),
             "capacity": st.capacity_json()}),
@@ -159,9 +161,9 @@ async fn keys_remove(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -
     }
 }
 
-async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
+fn key_stats_map(pool: &crate::pool::NativePool) -> serde_json::Map<String, Value> {
     let mut map = serde_json::Map::new();
-    for v in st.pool.key_views() {
+    for v in pool.key_views() {
         map.insert(
             v.index.to_string(),
             json!({
@@ -174,10 +176,136 @@ async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
             }),
         );
     }
+    map
+}
+
+async fn keys_stats(State(st): State<Arc<AppState>>) -> Response {
     json_response(
         200,
-        json!({"active_index": st.pool.active_index(), "key_stats": map}),
+        json!({"active_index": st.pool.active_index(), "key_stats": key_stats_map(&st.pool)}),
     )
+}
+
+async fn providers(State(st): State<Arc<AppState>>) -> Response {
+    let list: Vec<Value> = st
+        .providers
+        .all()
+        .iter()
+        .map(|runtime| {
+            let mut row = runtime.summary();
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert("keys_masked".into(), json!(masked(&runtime.pool.keys())));
+                obj.insert(
+                    "key_stats".into(),
+                    Value::Object(key_stats_map(&runtime.pool)),
+                );
+                obj.insert("active_index".into(), json!(runtime.pool.active_index()));
+            }
+            row
+        })
+        .collect();
+    let (live, total) = st.providers.total_live();
+    json_response(
+        200,
+        json!({
+            "providers": list,
+            "total_keys": st.providers.total_keys(),
+            "live_keys": live,
+            "healthy_keys": total,
+        }),
+    )
+}
+
+fn provider_target(body: &Value) -> Option<crate::providers::ProviderId> {
+    let raw = body.get("provider").and_then(Value::as_str)?.trim();
+    crate::providers::ProviderId::from_token(raw)
+}
+
+async fn provider_keys_add(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
+    let Some(provider) = provider_target(&body) else {
+        return json_response(200, json!({"ok": false, "error": "unknown provider"}));
+    };
+    if provider == crate::providers::ProviderId::Nim {
+        return json_response(
+            200,
+            json!({"ok": false, "error": "use /api/keys/add for NVIDIA NIM keys"}),
+        );
+    }
+    let Some(runtime) = st.providers.get(provider) else {
+        return json_response(200, json!({"ok": false, "error": "unknown provider"}));
+    };
+    let key = body
+        .get("key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_string();
+    if key.is_empty() {
+        return json_response(200, json!({"ok": false, "error": "key required"}));
+    }
+    let mut keys = runtime.pool.keys();
+    if keys.contains(&key) {
+        return json_response(200, json!({"ok": false, "error": "key already in pool"}));
+    }
+    keys.push(key);
+    runtime.pool.set_keys(keys.clone());
+    if ov_config_core::provider_keys::save_provider_keys(&st.config_dir, provider.id(), &keys)
+        .is_err()
+    {
+        let mut old = keys;
+        old.pop();
+        runtime.pool.set_keys(old);
+        return json_response(
+            200,
+            json!({"ok": false, "error": "could not save provider keys"}),
+        );
+    }
+    json_response(
+        200,
+        json!({"ok": true, "provider": provider.id(), "keys": masked(&keys)}),
+    )
+}
+
+async fn provider_keys_remove(
+    State(st): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let Some(provider) = provider_target(&body) else {
+        return json_response(200, json!({"ok": false, "error": "unknown provider"}));
+    };
+    if provider == crate::providers::ProviderId::Nim {
+        return json_response(
+            200,
+            json!({"ok": false, "error": "use /api/keys/remove for NVIDIA NIM keys"}),
+        );
+    }
+    let Some(runtime) = st.providers.get(provider) else {
+        return json_response(200, json!({"ok": false, "error": "unknown provider"}));
+    };
+    let mut keys = runtime.pool.keys();
+    match index_of(&body, keys.len()) {
+        Err(e) => json_response(200, json!({"ok": false, "error": e})),
+        Ok(i) => {
+            keys.remove(i);
+            runtime.pool.set_keys(keys.clone());
+            if ov_config_core::provider_keys::save_provider_keys(
+                &st.config_dir,
+                provider.id(),
+                &keys,
+            )
+            .is_err()
+            {
+                return json_response(
+                    200,
+                    json!({"ok": false, "error": "could not save provider keys"}),
+                );
+            }
+            json_response(
+                200,
+                json!({"ok": true, "provider": provider.id(), "keys": masked(&keys)}),
+            )
+        }
+    }
 }
 
 async fn model_get(State(st): State<Arc<AppState>>) -> Response {
@@ -238,7 +366,14 @@ async fn presets_set(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -
 }
 
 async fn model_health(State(st): State<Arc<AppState>>) -> Response {
-    let map: serde_json::Map<String, Value> = st.pool.model_health().into_iter().collect();
+    let mut map: serde_json::Map<String, Value> = st.pool.model_health().into_iter().collect();
+    for runtime in st.providers.all() {
+        if runtime.id != crate::providers::ProviderId::Nim {
+            for (model, row) in runtime.pool.model_health() {
+                map.insert(model, row);
+            }
+        }
+    }
     json_response(200, Value::Object(map))
 }
 
@@ -492,6 +627,9 @@ pub fn routes() -> Router<Arc<AppState>> {
         )
         .route("/api/logos", get(logos_index))
         .route("/api/model-health", get(model_health))
+        .route("/api/providers", get(providers))
+        .route("/api/provider-keys/add", post(provider_keys_add))
+        .route("/api/provider-keys/remove", post(provider_keys_remove))
         .route("/api/stop", post(stop))
         .route("/api/start", post(start))
         .route("/api/restart", post(restart))
