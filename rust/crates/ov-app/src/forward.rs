@@ -65,6 +65,95 @@ pub struct AppState {
     /// Optional cap on concurrent forwarded requests; `0` means no cap.
     pub max_in_flight: usize,
     pub in_flight: Arc<AtomicU64>,
+    /// Dynamic cap applied while the host one-minute load average is above the threshold.
+    pub load_cap: LoadCap,
+}
+
+pub const LOAD_THRESHOLD_DEFAULT: f64 = 16.0;
+pub const LOAD_MAX_IN_FLIGHT_DEFAULT: usize = 3;
+
+/// Host-load admission policy. The owner decided on 18 December 2026 that
+/// soliso must not run more than three OpenVidia agents while its load is above 16.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadCap {
+    pub threshold: f64,
+    pub max_in_flight: usize,
+}
+
+impl LoadCap {
+    pub fn from_env() -> Self {
+        Self {
+            threshold: positive_f64(
+                std::env::var("OPENVIDIA_LOAD_THRESHOLD").ok().as_deref(),
+                LOAD_THRESHOLD_DEFAULT,
+            ),
+            max_in_flight: load_max_in_flight(
+                std::env::var("OPENVIDIA_LOAD_MAX_IN_FLIGHT")
+                    .ok()
+                    .as_deref(),
+            ),
+        }
+    }
+
+    pub fn active(&self, load1: Option<f64>) -> bool {
+        self.threshold > 0.0
+            && self.max_in_flight > 0
+            && load1.is_some_and(|value| value.is_finite() && value > self.threshold)
+    }
+}
+
+fn positive_f64(value: Option<&str>, default: f64) -> f64 {
+    value
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(default)
+}
+
+/// The load cap is deliberately bounded at 3: the rule says "at most 3".
+pub fn load_max_in_flight(value: Option<&str>) -> usize {
+    value
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0 && *n <= LOAD_MAX_IN_FLIGHT_DEFAULT)
+        .unwrap_or(LOAD_MAX_IN_FLIGHT_DEFAULT)
+}
+
+/// Reads the one-minute load average from `/proc/loadavg`-style text.
+pub fn parse_load1(text: &str) -> Option<f64> {
+    text.split_whitespace()
+        .next()
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+pub fn host_load1_from(path: &str) -> Option<f64> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| parse_load1(&text))
+}
+
+pub fn host_load1() -> Option<f64> {
+    #[cfg(target_os = "linux")]
+    {
+        host_load1_from("/proc/loadavg")
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+/// The load cap can only tighten the configured limit, never loosen it.
+/// `configured == 0` means the static cap is off, which is the shipped default.
+pub fn effective_in_flight_limit(configured: usize, load1: Option<f64>, cap: &LoadCap) -> usize {
+    if cap.active(load1) {
+        if configured == 0 {
+            cap.max_in_flight
+        } else {
+            configured.min(cap.max_in_flight)
+        }
+    } else {
+        configured
+    }
 }
 
 /// Admission permit for the optional in-flight cap. Dropping it, including on
@@ -114,7 +203,24 @@ pub fn try_acquire_slot(
 }
 
 pub fn try_acquire_in_flight(st: &AppState) -> Result<Option<InFlightPermit>, Failure> {
-    try_acquire_slot(st.max_in_flight, &st.in_flight)
+    let limit = effective_in_flight_limit(st.max_in_flight, host_load1(), &st.load_cap);
+    try_acquire_slot(limit, &st.in_flight)
+}
+
+impl AppState {
+    pub fn capacity_json(&self) -> Value {
+        let load1 = host_load1();
+        let effective = effective_in_flight_limit(self.max_in_flight, load1, &self.load_cap);
+        json!({
+            "load1": load1,
+            "load_threshold": self.load_cap.threshold,
+            "load_max_in_flight": self.load_cap.max_in_flight,
+            "load_cap_active": self.load_cap.active(load1),
+            "configured_max_in_flight": self.max_in_flight,
+            "effective_max_in_flight": effective,
+            "in_flight": self.in_flight.load(Ordering::Relaxed),
+        })
+    }
 }
 
 impl AppState {
@@ -701,6 +807,55 @@ async fn provider_fallback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn load_cap_never_loosens_the_static_limit() {
+        let cap = LoadCap {
+            threshold: 16.0,
+            max_in_flight: 3,
+        };
+        assert_eq!(effective_in_flight_limit(0, None, &cap), 0);
+        assert_eq!(effective_in_flight_limit(0, Some(16.0), &cap), 0);
+        assert_eq!(effective_in_flight_limit(0, Some(16.1), &cap), 3);
+        assert_eq!(effective_in_flight_limit(2, Some(18.0), &cap), 2);
+        assert_eq!(effective_in_flight_limit(5, Some(18.0), &cap), 3);
+        assert_eq!(effective_in_flight_limit(5, Some(4.0), &cap), 5);
+        assert_eq!(
+            effective_in_flight_limit(
+                5,
+                Some(18.0),
+                &LoadCap {
+                    threshold: 16.0,
+                    max_in_flight: 0
+                }
+            ),
+            5
+        );
+        let disabled = LoadCap {
+            threshold: 0.0,
+            max_in_flight: 3,
+        };
+        assert!(!disabled.active(Some(99.0)));
+        assert_eq!(parse_load1("18.42 12.00 8.10 1/900 12345\n"), Some(18.42));
+        assert_eq!(parse_load1("nope 12.00"), None);
+        assert_eq!(parse_load1("-1 2 3"), None);
+    }
+
+    #[test]
+    fn load_cap_env_defaults_and_bounds() {
+        let cap = LoadCap {
+            threshold: positive_f64(Some("16"), 16.0),
+            max_in_flight: load_max_in_flight(Some("3")),
+        };
+        assert_eq!(cap.threshold, 16.0);
+        assert_eq!(cap.max_in_flight, 3);
+        assert_eq!(positive_f64(Some("0"), 16.0), 16.0);
+        assert_eq!(positive_f64(Some("x"), 16.0), 16.0);
+        assert_eq!(load_max_in_flight(None), 3);
+        assert_eq!(load_max_in_flight(Some("0")), 3);
+        assert_eq!(load_max_in_flight(Some("9")), 3);
+        assert_eq!(load_max_in_flight(Some("2")), 2);
+    }
 
     #[test]
     fn an_in_flight_cap_is_opt_in_and_releases_on_drop() {

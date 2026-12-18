@@ -413,6 +413,7 @@ async fn ops_keys(State(st): State<Arc<AppState>>) -> Response {
             "n_live_rpm": live,
             "aggregate_rpm": views.iter().map(|v| v.rpm).sum::<usize>(),
             "aggregate_rpm_ceiling": total * 28,
+            "capacity": st.capacity_json(),
         }),
     )
 }
@@ -456,6 +457,7 @@ async fn ops_health(State(st): State<Arc<AppState>>) -> Response {
         200,
         json!({
             "pool": {"n_keys": total, "n_live_rpm": live},
+            "capacity": st.capacity_json(),
             "endpoints": st.breaker.as_dict(),
             "embedding_cache": st.emb.lock().map(|e| json!({"entries": e.len(), "hits": e.hits, "misses": e.misses})).unwrap_or(Value::Null),
             "models": models,

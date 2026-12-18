@@ -119,6 +119,7 @@ pub fn build_with_catalog(
             std::env::var("OPENVIDIA_MAX_IN_FLIGHT").ok().as_deref(),
         ),
         in_flight: Arc::new(AtomicU64::new(0)),
+        load_cap: crate::forward::LoadCap::from_env(),
     });
     let token_path = config::control_token_path(dir);
     let guard = Guard::new(&token, port, &token_path.display().to_string());
