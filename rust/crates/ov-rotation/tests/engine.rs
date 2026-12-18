@@ -395,6 +395,56 @@ async fn overload_529_retries_the_same_key_then_succeeds() {
     );
 }
 
+/// NVIDIA sends its overload sentence with HTTP 503 as well as 529: it must get
+/// the same same-key retry, never a key cooldown or a model-circuit strike.
+#[tokio::test(start_paused = true)]
+async fn overload_503_retries_the_same_key_then_succeeds() {
+    let p = pool(2);
+    let overloaded = r#"{"message":"Service temporarily overloaded"}"#;
+    let r = run(&p, vec![fail(503, overloaded), SendResult::Success("ok")]).await;
+    assert_eq!(r.resp.map(|x| x.1), Some("k0".to_string()));
+    assert_eq!(*p.rotations.lock().unwrap(), 0);
+    assert!(p.failed.lock().unwrap().is_empty());
+    let m = p.model_results.lock().unwrap();
+    assert!(
+        m.iter().all(|x| x.ok),
+        "503 overload is not scored against the model"
+    );
+}
+
+/// A provider-side inference connection error (HTTP 500) must not cool a key.
+#[tokio::test(start_paused = true)]
+async fn provider_inference_connection_error_spares_the_key() {
+    let p = pool(2);
+    let body = r#"{"detail":"Inference connection error while making inference request"}"#;
+    let r = run(&p, vec![fail(500, body), SendResult::Success("ok")]).await;
+    assert!(r.resp.is_some());
+    assert!(p.failed.lock().unwrap().is_empty());
+    let results = p.model_results.lock().unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].status, 500);
+    assert!(results[1].ok);
+}
+
+/// A metadata call without a model names the route, not an empty subject.
+#[tokio::test(start_paused = true)]
+async fn a_metadata_route_without_a_model_logs_the_route_name() {
+    let p = pool(1);
+    let s = Script(Mutex::new(vec![SendResult::Success("ok")].into()));
+    rotation_phase(
+        &p,
+        &s,
+        "",
+        &eligible(&p),
+        &cfg(),
+        "models",
+        "opencode/2.5.1",
+    )
+    .await;
+    let logs = p.logs.lock().unwrap();
+    assert_eq!(logs.as_slice(), ["  models ← opencode/2.5.1"]);
+}
+
 /// A cancelled phase must not leave the key's in-flight claim behind: the client
 /// left, so no inference is running for it any more.
 #[tokio::test(start_paused = true)]

@@ -132,9 +132,14 @@ fn only_favorites(st: &Arc<AppState>) -> bool {
 /// `Err` is the answer to give when the catalog itself is unavailable.
 async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
     let config_dir = st.config_dir.clone();
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::USER_AGENT,
+        HeaderValue::from_static("openvidia cloudcode"),
+    );
     let resp = crate::proxy::models(
         State(st.clone()),
-        HeaderMap::new(),
+        headers,
         axum::Extension(crate::caller::Peer::default()),
     )
     .await;

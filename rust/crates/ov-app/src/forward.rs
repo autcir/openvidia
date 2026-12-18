@@ -51,6 +51,9 @@ pub struct AppState {
     pub requests: AtomicU64,
     pub success: AtomicU64,
     pub logs: Arc<crate::logbuf::LogBuffer>,
+    /// Mirror log lines to stderr, as systemd and the journal expect.
+    pub echo_logs: bool,
+    pub json_logs: bool,
     /// Models admitted by probes (`ov-probe`); empty until a cycle has run.
     pub live: Mutex<ov_probe::live::LiveCatalog>,
     /// Optional Build metadata, one shared one-hour cache (`build-catalog.json`).
@@ -225,7 +228,7 @@ impl AppState {
 
 impl AppState {
     pub fn log(&self, line: &str) {
-        self.logs.push(line);
+        crate::logbuf::emit(&self.logs, line, self.echo_logs, self.json_logs);
     }
 
     pub fn default_model(&self) -> String {
@@ -755,13 +758,18 @@ async fn rotate_once(
         prepare_chat_stream: streaming_chat,
         idle: st.up.between_chunks,
     };
+    let log_tag = if req.path == "models" {
+        "models"
+    } else {
+        "catch-all"
+    };
     rotation_phase(
         &*st.pool,
         &sender,
         model,
         eligible,
         &phase_config_for(&st.pool, model, initial_probe),
-        "catch-all",
+        log_tag,
         req.caller.as_deref().unwrap_or_default(),
     )
     .await

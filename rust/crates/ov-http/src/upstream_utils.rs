@@ -51,14 +51,31 @@ impl Default for UpstreamGate {
 }
 
 const QUEUE_NEEDLE: &[u8] = b"queue max_wait_ms limit reached";
+const OVERLOADED_NEEDLE: &[u8] = b"service temporarily overloaded";
+const INFERENCE_CONNECTION_NEEDLE: &[u8] =
+    b"inference connection error while making inference request";
 
-/// Port of `is_queue_timeout`: ASCII case-insensitive substring search.
-pub fn is_queue_timeout(body: Option<&[u8]>) -> bool {
+fn contains_ascii_case_insensitive(body: Option<&[u8]>, needle: &[u8]) -> bool {
     let Some(body) = body else {
         return false;
     };
-    body.windows(QUEUE_NEEDLE.len())
-        .any(|w| w.eq_ignore_ascii_case(QUEUE_NEEDLE))
+    body.windows(needle.len())
+        .any(|w| w.eq_ignore_ascii_case(needle))
+}
+
+/// Port of `is_queue_timeout`: ASCII case-insensitive substring search.
+pub fn is_queue_timeout(body: Option<&[u8]>) -> bool {
+    contains_ascii_case_insensitive(body, QUEUE_NEEDLE)
+}
+
+/// NVIDIA also sends its cluster-overload sentence with HTTP 503, not only 529.
+pub fn is_overloaded(body: Option<&[u8]>) -> bool {
+    contains_ascii_case_insensitive(body, OVERLOADED_NEEDLE)
+}
+
+/// A provider-side inference connection failure (HTTP 500), not a bad key.
+pub fn is_inference_connection_error(body: Option<&[u8]>) -> bool {
+    contains_ascii_case_insensitive(body, INFERENCE_CONNECTION_NEEDLE)
 }
 
 /// Python truthiness of a JSON value.
@@ -127,6 +144,18 @@ mod tests {
         assert!(is_queue_timeout(Some(b"Queue MAX_WAIT_MS limit reached")));
         assert!(!is_queue_timeout(Some(b"queue max wait")));
         assert!(!is_queue_timeout(None));
+    }
+
+    #[test]
+    fn overloaded_and_inference_connection_match_provider_sentences() {
+        assert!(is_overloaded(Some(
+            b"{\"message\":\"Service temporarily overloaded\"}"
+        )));
+        assert!(!is_overloaded(Some(b"service unavailable")));
+        assert!(is_inference_connection_error(Some(
+            b"{\"detail\":\"Inference connection error while making inference request\"}"
+        )));
+        assert!(!is_inference_connection_error(Some(b"other 500")));
     }
 
     #[test]

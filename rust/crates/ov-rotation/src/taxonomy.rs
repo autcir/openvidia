@@ -5,7 +5,9 @@
 //! catalog or the request, not signs that the model is down, so they never count
 //! toward the model circuit. 5xx, timeouts and network faults still do.
 
-use ov_http::upstream_utils::{is_queue_timeout, is_resource_exhausted};
+use ov_http::upstream_utils::{
+    is_inference_connection_error, is_overloaded, is_queue_timeout, is_resource_exhausted,
+};
 
 pub const GATEWAY_TIMEOUTS: [u16; 3] = [502, 503, 504];
 pub const DETERMINISTIC_STATUSES: [u16; 6] = [400, 404, 405, 413, 415, 422];
@@ -53,8 +55,13 @@ pub fn classify(status: u16, body: Option<&[u8]>) -> FailureClass {
     if matches!(status, 429 | 503) && is_resource_exhausted(body) {
         return FailureClass::WorkerExhausted;
     }
+    if status == 529 || (status == 503 && is_overloaded(body)) {
+        return FailureClass::Overloaded;
+    }
+    if status == 500 && is_inference_connection_error(body) {
+        return FailureClass::ProviderFault;
+    }
     match status {
-        529 => FailureClass::Overloaded,
         404 => FailureClass::NotServed,
         // 410 Gone ("end of life"): the model is retired. It counts against the model so that
         // its circuit opens and the swap can start; it is not the key's fault.
@@ -133,6 +140,20 @@ mod tests {
         );
         assert!(!FailureClass::WorkerExhausted.counts_against_model());
         assert_eq!(classify(529, None), FailureClass::Overloaded);
+        assert_eq!(
+            classify(
+                503,
+                Some(b"{\"message\":\"Service temporarily overloaded\"}")
+            ),
+            FailureClass::Overloaded
+        );
+    }
+
+    #[test]
+    fn provider_inference_connection_error_is_not_a_key_fault() {
+        let body = br#"{"detail":"Inference connection error while making inference request"}"#;
+        assert_eq!(classify(500, Some(body)), FailureClass::ProviderFault);
+        assert_eq!(classify(500, Some(b"boom")), FailureClass::KeyFault);
     }
 
     #[test]

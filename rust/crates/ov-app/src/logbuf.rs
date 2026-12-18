@@ -24,6 +24,20 @@ pub fn stderr_line(msg: &str, timestamp: f64, json: bool) -> String {
     serde_json::json!({"ts": timestamp, "msg": clean}).to_string()
 }
 
+/// Put one line in the dashboard ring and, when the server owns the terminal,
+/// on stderr as well. Every event of the proxy goes through here: before
+/// 14 December 2026 `AppState::log` only filled the ring, so fallback and
+/// circuit lines never reached the journal.
+pub fn emit(logs: &LogBuffer, line: &str, echo_stderr: bool, json: bool) {
+    logs.push(line);
+    if echo_stderr {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
+        eprintln!("{}", stderr_line(line, timestamp, json));
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogEvent {
     pub id: u64,
