@@ -111,7 +111,7 @@ pub fn build_with_catalog(
             .cloned()
             .unwrap_or_else(|| format!("{}/", id.default_base_url().trim_end_matches('/')));
         let runtime_pool = Arc::new(NativePool::new(keys, make_log()));
-        let breaker = Arc::new(EndpointBreaker::new(&[base.clone()]));
+        let breaker = Arc::new(EndpointBreaker::new(std::slice::from_ref(&base)));
         runtimes.push(Arc::new(ProviderRuntime::new(
             id,
             runtime_pool,

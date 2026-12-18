@@ -209,7 +209,7 @@ pub fn load_provider_endpoints(
     for provider in ProviderId::all() {
         let env_value = provider
             .env_base_url()
-            .and_then(|name| env(name))
+            .and_then(env)
             .and_then(|value| normalize_endpoint(&value));
         let file_value = file
             .get(provider.id())

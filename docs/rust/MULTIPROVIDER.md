@@ -46,3 +46,32 @@ Decisions agreed with the owner on 18 December 2026 during a grilling round.
 - `X-OpenVidia-Strict-Model: 1` disables every failover. Every failover is visible in response
   headers (`X-OpenVidia-Served-Model`, `X-OpenVidia-Failover`, `X-OpenVidia-Provider`) and in the
   logs.
+
+## Implementation
+
+- `rust/crates/ov-app/src/providers.rs`: provider ids and prefixes, `resolve`
+  (unknown or missing prefix stays NIM), key environment names, endpoint
+  resolution (`provider-endpoints.json`, then environment), explicit failover
+  map (`provider-failover.json`) and catalog normalization into prefixed
+  OpenAI-style rows with `provider`, `provider_prefix`, `upstream_id`, `free`,
+  `slug` and `display_name`.
+- `rust/crates/ov-app/src/provider_registry.rs`: one `NativePool`, one
+  `EndpointBreaker`, one base URL and one catalog cache per provider. The NIM
+  runtime shares `AppState.pool` and `AppState.breaker` for compatibility.
+- `rust/crates/ov-config-core/src/provider_keys.rs`: `provider-keys.json`
+  loader and atomic 0600 writer, keyed by provider id (`openrouter`,
+  `tokenrouter`, `experiential`).
+- `rust/crates/ov-app/src/forward.rs`: `forward_explicit` handles every
+  prefixed request in isolation: per-provider key rotation, no implicit model
+  swap, explicit `provider-failover.json` chain, visible headers and failover
+  log. Unprefixed requests keep the legacy NIM path unchanged.
+- `rust/crates/ov-app/src/proxy.rs`: merged `/v1/models` (NIM legacy rows plus
+  one cached prefixed catalog per configured provider, health and validation
+  annotations, `providers` summary), `/ops/providers`, `/ops/keys?provider=`
+  and all-provider readiness.
+- `rust/crates/ov-app/src/webui.rs` and `web/`: `/api/providers`,
+  `/api/provider-keys/add|remove`, combined `/api/model-health`, provider
+  panel and provider model filter in the embedded dashboard.
+- Tests: `rust/crates/ov-app/tests/multi_provider.rs`,
+  `rust/crates/ov-app/tests/multi_provider_protocol.rs` and
+  `rust/crates/ov-app/web/dashboard.test.cjs`.

@@ -5,6 +5,40 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-18
+
+### Added
+
+- Multi-provider proxy with explicit model prefixes: `on-nim/` (NVIDIA NIM,
+  also every unprefixed legacy id), `on-opr/` (OpenRouter), `on-tkr/`
+  (TokenRouter) and `on-exp/` (Experiential).
+- Per-provider key pools, endpoint breakers, base URLs, health, RPM tracking
+  and catalog caches (`providers.rs`, `provider_registry.rs`).
+- `provider-keys.json` for non-NIM keys (env names supported too) and
+  `provider-endpoints.json` for base URL overrides.
+- Merged `/v1/models` catalog: legacy NIM rows stay unprefixed, each configured
+  provider contributes prefixed rows with metadata, health, validation and
+  `free` flags.
+- Explicit cross-provider failover through `provider-failover.json`, disabled
+  by `X-OpenVidia-Strict-Model: 1`, with visible `X-OpenVidia-Provider`,
+  `X-OpenVidia-Served-Model` and `X-OpenVidia-Failover` headers.
+- Dashboard Providers panel (pools, catalogs, endpoint health, add/remove
+  provider keys) and provider model filter.
+- `/ops/providers`, `/ops/keys?provider=`, `/api/providers`,
+  `/api/provider-keys/add` and `/api/provider-keys/remove`.
+- Model ids with `:` (for example `on-exp/gpt-6-luna:free`) are valid in model
+  selection, presets and validation.
+- Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
+  ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
+  bridges.
+
+### Changed
+
+- Protocol adapters and the dashboard treat non-NIM providers as pass-through:
+  only the upstream `model` field loses its prefix; NIM thinking/effort options
+  and compaction apply only to NIM.
+- `/ready` and `/health` count keys across all configured providers.
+
 ## [Unreleased]
 
 ### Added
