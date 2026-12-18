@@ -13,7 +13,6 @@ GOAL: the pure provider namespace module: prefixes, key environment names, endpo
 1. Create `rust/crates/ov-app/src/providers.rs` with exactly this content:
 
 ```rust
-/tmp/tmp4gbdgoh9.rs:
 
 //! Provider namespaces of the multi-provider proxy: `on-nim`, `on-opr`,
 //! `on-tkr`, `on-exp`. The parser only strips the prefix from the upstream

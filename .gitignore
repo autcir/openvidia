@@ -44,3 +44,6 @@ accounts.json
 
 # Generated live catalog audit
 catalog-report.json
+
+# TeamSwarm run reports are local output, not product files.
+docs/squadra/**/RAPPORTO.md

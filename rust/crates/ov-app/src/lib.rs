@@ -22,6 +22,7 @@ pub mod model_options;
 pub mod model_profiles;
 pub mod pool;
 pub mod prober;
+pub mod providers;
 pub mod proxy;
 pub mod route;
 pub mod routing;

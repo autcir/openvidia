@@ -14,7 +14,6 @@ GOAL: per-provider key storage in `provider-keys.json` with a private atomic wri
 1. Create `rust/crates/ov-config-core/src/provider_keys.rs` with exactly this content:
 
 ```rust
-/tmp/tmpljq557gt.rs:
 
 //! Per-provider API keys stored in `provider-keys.json`.
 //!
