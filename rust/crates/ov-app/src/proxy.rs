@@ -489,6 +489,10 @@ pub(crate) async fn models(
             obj.insert("validation".into(), Value::Object(row));
         }
         let id_value = obj.get("id").cloned().unwrap_or_else(|| json!(""));
+        obj.entry("provider".to_string())
+            .or_insert_with(|| json!("nim"));
+        obj.entry("provider_prefix".to_string())
+            .or_insert_with(|| json!("on-nim"));
         obj.entry("slug".to_string())
             .or_insert_with(|| id_value.clone());
         let display = obj

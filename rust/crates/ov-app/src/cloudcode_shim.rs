@@ -1212,8 +1212,10 @@ pub async fn generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
-    crate::model_options::apply(&st.config_dir, &mut payload);
-    crate::compact::compact_payload(&st, &mut payload).await;
+    if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
+        crate::model_options::apply(&st.config_dir, &mut payload);
+        crate::compact::compact_payload(&st, &mut payload).await;
+    }
     let strict = headers
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
@@ -1333,8 +1335,10 @@ pub async fn stream_generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
-    crate::model_options::apply(&st.config_dir, &mut payload);
-    crate::compact::compact_payload(&st, &mut payload).await;
+    if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
+        crate::model_options::apply(&st.config_dir, &mut payload);
+        crate::compact::compact_payload(&st, &mut payload).await;
+    }
     let strict = headers
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
