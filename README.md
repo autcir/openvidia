@@ -337,6 +337,8 @@ when they are set.
 | `OPENVIDIA_PORT` | `1919` | Port to listen on. `--port` wins over it. |
 | `OPENVIDIA_API_KEY` | unset | Key for one process. `openvidia-rs run` sets it for the child it starts and writes nothing. |
 | `OPENVIDIA_MAX_IN_FLIGHT` | off | A positive integer caps concurrent forwarded requests; when the cap is reached the proxy answers `429` with `Retry-After: 5`. |
+| `OPENVIDIA_LOAD_THRESHOLD` | 16 | While the host one-minute load average is above this value, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`. Set to 0 to disable the load cap. |
+| `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. The default implements the 18 December 2026 capacity rule: at most 3 OpenVidia agents when soliso load is above 16. |
 | `OPENVIDIA_UPSTREAM_ENDPOINTS` | from `endpoints.json` | Comma-separated upstream endpoints, and it wins over the file. |
 | `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
 | `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |

@@ -85,7 +85,8 @@ async fn status(State(st): State<Arc<AppState>>) -> Response {
         200,
         json!({"running": st.running.load(Ordering::Relaxed), "port": st.port, "keys": total,
             "cooldowns": total - live.min(total), "upstream": upstream_payload(&st),
-            "keys_file_differs": crate::keycheck::state_differs(&st)}),
+            "keys_file_differs": crate::keycheck::state_differs(&st),
+            "capacity": st.capacity_json()}),
     )
 }
 
@@ -104,6 +105,7 @@ async fn stats(State(st): State<Arc<AppState>>) -> Response {
             "healthy": live,
             "in_flight": views.iter().map(|v| v.in_flight).sum::<u32>(),
             "aggregate_rpm_ceiling": views.iter().map(|v| v.rpm_ceiling.unwrap_or(28)).sum::<usize>(),
+            "capacity": st.capacity_json(),
         }),
     )
 }
