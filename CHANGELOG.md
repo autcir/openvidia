@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native Rust desktop harness `openvidia-harness` (crate `ov-harness`): Rune
+  desktop client with Board, Providers and Workers views, headless `--snap`
+  rendering, persistent harness state and a token-protected HTTP API.
+- Native Rust TeamSwarm port: `.teamswarm/config.json`/order parser and
+  validator, round discovery, free-only model selection, worker planning,
+  child-process supervision with logs and native gate execution.
+- Embedded OpenVidia multi-provider bridge in `openvidia-harness serve`:
+  proxy `/v1/*` and harness API run in one process, with live provider and free
+  catalog snapshots in the harness state.
+- `docs/rust/HARNESS.md` architecture, commands and API documentation.
+
 - Multi-provider proxy with explicit model prefixes: `on-nim/` (NVIDIA NIM,
   also every unprefixed legacy id), `on-opr/` (OpenRouter), `on-tkr/`
   (TokenRouter) and `on-exp/` (Experiential).

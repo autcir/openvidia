@@ -7,7 +7,7 @@
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
 [![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
 
-**Multi-provider, multi-key proxy for NVIDIA NIM, OpenRouter, TokenRouter and Experiential with bounded failover and a browser dashboard.**
+**Native Rust desktop harness with TeamSwarm built in, plus a multi-provider proxy and bridge for NVIDIA NIM, OpenRouter, TokenRouter and Experiential.**
 
 <p align="center">
   <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
@@ -105,6 +105,11 @@ dashboard behavior tests.
 | `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
 | `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
 | `openvidia-rs --version` | Print the installed version |
+| `openvidia-harness` | Open the native Rune desktop harness |
+| `openvidia-harness serve [--root DIR]` | Run the headless harness and embedded multi-provider bridge |
+| `openvidia-harness validate --root DIR` | Validate TeamSwarm orders in a project |
+| `openvidia-harness status --root DIR` | Print persisted harness state as JSON |
+| `openvidia-harness --snap FILE` | Render the native client headlessly to a PNG |
 
 The dashboard URL carries a one-time token in the query string. The page moves
 it into `sessionStorage` and removes it from the visible URL. The token is never
@@ -317,10 +322,36 @@ overflow rejection and stores it in `model_limits.json`.
 
 ---
 
+## Native harness
+
+`openvidia-harness` is the native Rust desktop harness in this workspace. It is
+like herdr in shape: a persistent headless runtime owns projects, workers,
+child processes and state, and the Rune client is a native front over that
+runtime. TeamSwarm is ported into Rust inside the binary (`.teamswarm` and
+`docs/squadra/giro-*/` formats stay compatible); it is not a Node plugin or
+sidecar. The OpenVidia multi-provider engine is embedded in the same process as
+the bridge, so `openvidia-harness serve` offers `/v1/*`, `/v1/messages`,
+`/v1/responses` and `/v1internal:*` while also exposing the harness API.
+
+```bash
+cargo build --release -p ov-harness --bin openvidia-harness
+openvidia-harness --snap harness.png          # headless proof of the Rune client
+openvidia-harness serve --root .
+```
+
+The Rune window has Board, Providers and Workers views, project and round
+navigation, order cards, a native "Plan worker" action, provider pool and free
+catalog status, and worker logs/status. The addressable state, commands and API
+are documented in [docs/rust/HARNESS.md](docs/rust/HARNESS.md). Rune is pinned
+to its `dev` revision in `rust/Cargo.toml`; the existing web dashboard remains
+as a compatibility surface on the proxy port.
+
+---
+
 ## Dashboard
 
-`openvidia-rs` opens the dashboard in the system browser. There is no native
-window or tray in this build.
+`openvidia-rs` opens the browser dashboard; the native Rune desktop window is
+`openvidia-harness`. The proxy binary itself keeps no native window or tray.
 
 | Section | Contents |
 |---------|----------|
