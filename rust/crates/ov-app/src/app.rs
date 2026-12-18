@@ -77,13 +77,7 @@ pub fn build_with_catalog(
     let pool = Arc::new(NativePool::new(
         keys,
         Box::new(move |line| {
-            sink.push(line);
-            if echo_logs {
-                let ts = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0.0, |d| d.as_secs_f64());
-                eprintln!("{}", crate::logbuf::stderr_line(line, ts, json_logs));
-            }
+            crate::logbuf::emit(&sink, line, echo_logs, json_logs);
         }),
     ));
     let routing = std::fs::read_to_string(dir.join(ROUTING_FILE))
@@ -109,6 +103,8 @@ pub fn build_with_catalog(
         requests: AtomicU64::new(0),
         success: AtomicU64::new(0),
         logs,
+        echo_logs,
+        json_logs,
         live: Mutex::new(ov_probe::live::LiveCatalog::new()),
         catalog: Arc::new(catalog),
         probe_lock: tokio::sync::Mutex::new(()),

@@ -136,9 +136,11 @@ impl Sender for ChatSender<'_> {
         }
         let resp = match tokio::time::timeout(timeout, req.send()).await {
             Err(_) => return SendResult::ReadTimeout,
-            Ok(Err(e)) if e.is_connect() => return SendResult::Connect(describe(&e)),
             Ok(Err(e)) if e.is_timeout() => return SendResult::ReadTimeout,
-            Ok(Err(e)) => return SendResult::Other(describe(&e)),
+            // Every transport failure (connect, reset, broken body) is a network
+            // fault: `Other` stays for a malformed local key header, never for
+            // cooling a healthy key.
+            Ok(Err(e)) => return SendResult::Connect(describe(&e)),
             Ok(Ok(r)) => r,
         };
         let status = resp.status().as_u16();

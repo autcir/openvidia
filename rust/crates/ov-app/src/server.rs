@@ -22,10 +22,14 @@ pub struct ProxyServer {
 
 impl ProxyServer {
     /// Stop accepting, let requests finish, cancel what is left after `grace`.
+    /// The grace is one shared deadline for both listeners, not one each: with
+    /// 12 s per listener a stop could take 24 s and systemd killed it at 15 s.
     pub async fn shutdown(self, grace: Duration) {
         let _ = self.shutdown.send(true);
+        let deadline = tokio::time::Instant::now() + grace;
         for mut task in self.tasks {
-            if tokio::time::timeout(grace, &mut task).await.is_err() {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if tokio::time::timeout(remaining, &mut task).await.is_err() {
                 task.abort();
             }
         }
@@ -99,6 +103,38 @@ mod tests {
         }
         server.shutdown(Duration::from_secs(5)).await;
         assert!(TcpStream::connect(v4).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn shutdown_owes_one_shared_grace_not_one_per_listener() {
+        use std::time::Instant;
+
+        let app = Router::new().route(
+            "/hang",
+            get(|| async { std::future::pending::<&str>().await }),
+        );
+        let server = start(0, app).await.unwrap();
+        let v4 = SocketAddr::from((Ipv4Addr::LOCALHOST, server.port));
+        let mut sockets = vec![TcpStream::connect(v4).await.unwrap()];
+        if server.ipv6 {
+            let v6 = SocketAddr::from((Ipv6Addr::LOCALHOST, server.port));
+            sockets.push(TcpStream::connect(v6).await.unwrap());
+        }
+        for socket in &mut sockets {
+            socket
+                .write_all(b"GET /hang HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .await
+                .unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let started = Instant::now();
+        server.shutdown(Duration::from_millis(150)).await;
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(260),
+            "shutdown took {elapsed:?} with {} listeners",
+            sockets.len()
+        );
     }
 
     #[tokio::test]
