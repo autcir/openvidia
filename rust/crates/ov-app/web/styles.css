@@ -716,3 +716,15 @@ header{
   .log-entry{padding:1px 6px}
   .toast{max-width:calc(100vw - 24px)}
 }
+
+/* ── Provider panel ──────────────────────────── */
+.provider-add{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--nv-s-2);margin-bottom:var(--nv-s-2)}
+.provider-add select,.provider-add input{
+  min-height:36px;padding:0 var(--nv-s-2);border:1px solid var(--nv-line-slot);
+  border-radius:var(--nv-r-plate);background:var(--nv-slot-1);color:var(--nv-text);
+  font-family:var(--nv-font-mono);font-size:var(--nv-fs-1)
+}
+.provider-keys{display:flex;flex-wrap:wrap;gap:var(--nv-s-1);margin-top:var(--nv-s-1)}
+.provider-key{display:inline-flex;align-items:center;gap:4px;font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);color:var(--nv-text-2)}
+.provider-key button{min-width:24px;min-height:24px;padding:0;border:1px solid var(--nv-line-slot);border-radius:var(--nv-r-chip);background:transparent;color:var(--nv-danger-ink);cursor:pointer}
+@media (max-width:700px){.provider-add{grid-template-columns:1fr}}

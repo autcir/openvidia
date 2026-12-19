@@ -40,7 +40,11 @@ Thumbs.db
 
 # Local secrets — keys live in ~/.config/openvidia, never in the repo
 keys.json
+provider-keys.json
 accounts.json
 
 # Generated live catalog audit
 catalog-report.json
+
+# TeamSwarm run reports are local output, not product files.
+docs/squadra/**/RAPPORTO.md

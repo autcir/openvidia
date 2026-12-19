@@ -9,6 +9,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native TeamSwarm round engine in `ov-harness` (`teamswarm` binary and
+  `openvidia-harness teamswarm`): order validation, per-worker `git archive`
+  copies, free model choice from OpenCode config plus TeamSwarm caches,
+  headless `opencode run` workers with timeout, gate execution and up to two
+  correction turns, assigned-file patch application, `RAPPORTO.md`, logs,
+  patches, resume state and shared UI state.
+- Native CLI slice: `teamswarm <giro>` (`--parallelo`, `--minuti`, `--prova`,
+  `--rifai`), `--stato`/`--stato-json`, `--voto`, `--guardia --una-volta`,
+  `--controlla`, `--avvia`, `--scrivi-a`, `--posta`, `--bacheca`, `--chiudi`,
+  `--scegli` and `--provider`.
+- Native bacheca (`messaggi.jsonl`, threads, secret filter), vote formula and
+  guard one-shot state/log files under `~/.cache/teamswarm`.
+- Rune Workers view shows report and readable log tail with Stop; Board has
+  `Avvia giro` to run a real round from the native runtime.
+
+## [4.0.0] - 2026-12-18
+
+### Added
+
+- Native Rust desktop harness `openvidia-harness` (crate `ov-harness`): Rune
+  desktop client with Board, Providers and Workers views, headless `--snap`
+  rendering, persistent harness state and a token-protected HTTP API.
+- Native Rust TeamSwarm port: `.teamswarm/config.json`/order parser and
+  validator, round discovery, free-only model selection, worker planning,
+  child-process supervision with logs and native gate execution.
+- Embedded OpenVidia multi-provider bridge in `openvidia-harness serve`:
+  proxy `/v1/*` and harness API run in one process, with live provider and free
+  catalog snapshots in the harness state.
+- `docs/rust/HARNESS.md` architecture, commands and API documentation.
+
+- Multi-provider proxy with explicit model prefixes: `on-nim/` (NVIDIA NIM,
+  also every unprefixed legacy id), `on-opr/` (OpenRouter), `on-tkr/`
+  (TokenRouter) and `on-exp/` (Experiential).
+- Per-provider key pools, endpoint breakers, base URLs, health, RPM tracking
+  and catalog caches (`providers.rs`, `provider_registry.rs`).
+- `provider-keys.json` for non-NIM keys (env names supported too) and
+  `provider-endpoints.json` for base URL overrides.
+- Merged `/v1/models` catalog: legacy NIM rows stay unprefixed, each configured
+  provider contributes prefixed rows with metadata, health, validation and
+  `free` flags.
+- Explicit cross-provider failover through `provider-failover.json`, disabled
+  by `X-OpenVidia-Strict-Model: 1`, with visible `X-OpenVidia-Provider`,
+  `X-OpenVidia-Served-Model` and `X-OpenVidia-Failover` headers.
+- Dashboard Providers panel (pools, catalogs, endpoint health, add/remove
+  provider keys) and provider model filter.
+- `/ops/providers`, `/ops/keys?provider=`, `/api/providers`,
+  `/api/provider-keys/add` and `/api/provider-keys/remove`.
+- Provider catalogs list free models only by default: OpenRouter, TokenRouter
+  and Experiential rows must be marked free (`:free`/`-free`) or have every
+  published price at zero. `OPENVIDIA_INCLUDE_PAID=1` includes paid models.
+- Model ids with `:` (for example `on-exp/gpt-6-luna:free`) are valid in model
+  selection, presets and validation.
+- Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
+  ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
+  bridges.
+
+### Changed
+
+- Protocol adapters and the dashboard treat non-NIM providers as pass-through:
+  only the upstream `model` field loses its prefix; NIM thinking/effort options
+  and compaction apply only to NIM.
+- `/ready` and `/health` count keys across all configured providers.
+
+## [Unreleased]
+
+### Added
+
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
   `site/package.json` and the page fallback, and the Site build job runs it, so
   the published install snippet cannot drift from the binary again.
