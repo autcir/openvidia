@@ -28,6 +28,13 @@ teamswarm --avvia <nome> --cwd <dir> --ordine <file> [--modello <testo>]
 teamswarm --scrivi-a <agente|tutti> "testo" [--rispondi-a <id>] [--come <nome>]
 teamswarm --posta [<agente>] | --bacheca | --chiudi [<nome>|--tutti-finiti]
 teamswarm --scegli [tipo] [file...] | --provider
+teamswarm --bozza <giro> <ruolo> <file...> [--leggi a,b] [--scopo "..."]
+teamswarm --lezione "<riga>" --prova "<comando o file>" [--ruolo X] [--squadra]
+teamswarm --sincronizza | --verifica | --installa-timer
+teamswarm --roadmap | --spunta <ID> "<prova>" | --grafo [file]
+teamswarm --sonda [modelli...] | --limiti [modelli...] [--massimo=N]
+teamswarm --benchmark-pubblici | --ottimizza [--secco] | --prova-guardia
+teamswarm --compito-nuovo ... | --prendi | --lascia | --fatto | --blocco | --registro | --pulisci
 ```
 
 `openvidia-harness teamswarm ...` runs the same CLI without a second binary.
@@ -84,11 +91,18 @@ file collection and application, `RAPPORTO.md`, resume state, `--stato-json`,
 records the worker for guard/status/vote; interactive terminal panes and
 mid-turn message injection arrive with the PTY/ACP slice.
 
-Next slices keep the same crate boundaries: full guard parity (heavy-tree
-rule n, weak-test rules g/g2/g3/i/j/l, richiami r1-r5), full provider
-tooling (`--sonda`, `--limiti`, `--banco`, `--benchmark-pubblici`,
-`--aggiorna`, `--ottimizza`, `--scopri`), nuclei formali, libreria/agenti,
-PTY/ACP interactive panes and browser parity UI.
+Additional commands now present: `--bozza`, `--lezione` (brain with proof
+counter), `--sincronizza`/`--verifica` (Claude/OpenCode `sq-*` adapters),
+`--installa-timer` (systemd user guard timer), `--roadmap`/`--spunta`,
+`--grafo`, `--sonda` (parallel probes), `--limiti`, `--benchmark-pubblici`
+(cached data), `--ottimizza` (history summary), `--prova-guardia`, noticeboard
+task commands and weak-proof reminder rule g in the guard.
+
+Remaining parity gaps are tracked for the next slices: full guard rules n,
+g2/g3/i/j/l and recalls r1-r5 complete, live benchmark download/update
+(`--aggiorna`, `--benchmark-pubblici --aggiorna`, full `--banco` tasks),
+formal nuclei checks, library/agents import, interactive PTY/ACP panes and
+browser parity UI.
 
 ## Rune dependency
 

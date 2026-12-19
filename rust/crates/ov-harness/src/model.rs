@@ -328,6 +328,45 @@ pub fn mark_probe_ok(cache: &Path, model: &str, seconds: f64) {
     }
 }
 
+/// Record one probe outcome (ok or broken) in `sonda.json`.
+pub fn record_probe(cache: &Path, model: &str, ok: bool, seconds: f64, error: &str) {
+    if ok {
+        mark_probe_ok(cache, model, seconds);
+        return;
+    }
+    let path = cache.join("sonda.json");
+    let mut root = read_json(&path);
+    if !root.is_object() {
+        root = serde_json::json!({"versione": 1, "modelli": {}});
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+    let lower = error.to_lowercase();
+    let occupied = lower.contains("429")
+        || lower.contains("rate limit")
+        || lower.contains("quota")
+        || lower.contains("usage limit")
+        || lower.contains("retry");
+    if let Some(models) = root.get_mut("modelli").and_then(Value::as_object_mut) {
+        models.insert(
+            model.to_string(),
+            serde_json::json!({
+                "ok": false,
+                "secondi": seconds,
+                "errore": error.chars().take(240).collect::<String>(),
+                "quando": format_iso(now),
+                "tipo": if occupied { "occupato" } else { "errore_modello" },
+            }),
+        );
+    }
+    if let Ok(text) = serde_json::to_string_pretty(&root) {
+        let _ = std::fs::create_dir_all(cache);
+        let _ = std::fs::write(&path, text);
+    }
+}
+
 /// Mark a model as broken in `sonda.json` after a fast failure, mirroring TeamSwarm.
 pub fn mark_broken(cache: &Path, model: &str, reason: &str) {
     let path = cache.join("sonda.json");

@@ -52,3 +52,12 @@ report and state written, `--guardia --una-volta` closed both workers once,
 show both workers `done`, with report, readable log tail and Stop; Board has
 `Avvia giro` which starts `swarm::run_round` from the native runtime.
 Snapshots: `~/.cache/harness-prova/native-board.png` and `native-workers.png`.
+
+## Additional native commands
+
+`--bozza`, `--lezione`, `--sincronizza`/`--verifica`, `--installa-timer`,
+`--roadmap`, `--grafo`, `--sonda`, `--limiti`, `--benchmark-pubblici`,
+`--ottimizza`, `--prova-guardia` and noticeboard task commands are wired into
+the `teamswarm` CLI. Guard adds weak-proof rule g and still keeps the same log
+format. Final `cargo fmt`, Clippy `-D warnings` and the full `ov-harness` test
+suite are green.

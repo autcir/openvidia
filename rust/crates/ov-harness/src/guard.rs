@@ -310,6 +310,17 @@ pub fn guard_once(options: &GuardOptions) -> Result<Vec<String>, String> {
                         );
                     }
                 }
+                let weak = weak_proof_signals(copy);
+                if !weak.is_empty() {
+                    log.reminder(
+                        &name,
+                        "g",
+                        "Hai indebolito una prova per farla passare. Ripristinala o scrivi BLOCKED: con il motivo.",
+                        now,
+                    );
+                } else {
+                    let _ = &weak;
+                }
                 let idle = last_activity_minutes(worker, copy);
                 if idle > MINUTI_IDLE && dirty.is_empty() && options.richiama {
                     let reminder = log.reminder(
@@ -388,6 +399,31 @@ fn seconds_to_deadline(deadline: &str) -> Option<u64> {
         target
     };
     Some((target - now_total) as u64 * 60)
+}
+
+fn weak_proof_signals(copy: &Path) -> Vec<String> {
+    let mut signals = Vec::new();
+    let diff = run_git(copy, &["diff", "--no-ext-diff", "--no-textconv"]).unwrap_or_default();
+    for line in diff
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+    {
+        let lower = line.to_lowercase();
+        for marker in [
+            ".skip(",
+            ".only(",
+            "xit(",
+            "xdescribe(",
+            "#[ignore]",
+            "--no-verify",
+            "|| true",
+        ] {
+            if lower.contains(marker) {
+                signals.push(format!("aggiunta prova indebolita: {marker}"));
+            }
+        }
+    }
+    signals
 }
 
 /// Reminder rule (h): 15 minutes before the order deadline.

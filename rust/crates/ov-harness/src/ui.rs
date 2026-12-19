@@ -67,6 +67,10 @@ impl HarnessUi {
                 Ok(_) => ui.reload_state(),
                 Err(error) => ui.error = Some(error),
             }
+        } else if let Ok(runtime) = HarnessRuntime::open(state_dir)
+            && runtime.rescan().is_ok()
+        {
+            ui.reload_state();
         }
         ui.selected_round = ui
             .state

@@ -8,6 +8,7 @@
 pub mod bacheca;
 pub mod cli;
 pub mod config;
+pub mod extras;
 pub mod guard;
 pub mod model;
 pub mod order;

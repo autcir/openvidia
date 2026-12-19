@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::bacheca;
+use crate::extras;
 use crate::guard::{self, GuardOptions};
 use crate::model;
 use crate::order;
@@ -450,9 +451,60 @@ pub fn run(args: &[String]) -> Result<i32, String> {
         }
         "--bacheca" => {
             let (cache, _) = default_paths();
-            bacheca::cli_bacheca(&cache)?;
+            extras::bacheca_stato(&cache)?;
             Ok(0)
         }
+        "--compito-nuovo" | "--prendi" | "--lascia" | "--fatto" | "--blocco" => {
+            extras::bacheca_task(first, &args[1..])?;
+            Ok(0)
+        }
+        "--registro" => {
+            extras::registro(&args[1..])?;
+            Ok(0)
+        }
+        "--pulisci" => {
+            extras::pulisci()?;
+            Ok(0)
+        }
+        "--bozza" => {
+            extras::bozza(&args[1..])?;
+            Ok(0)
+        }
+        "--lezione" => {
+            extras::lezione(args)?;
+            Ok(0)
+        }
+        "--sincronizza" | "--verifica" => extras::sincronizza(&args[1..]),
+        "--installa-timer" => {
+            extras::installa_timer()?;
+            Ok(0)
+        }
+        "--roadmap" | "--spunta" | "--full" => {
+            extras::roadmap(args)?;
+            Ok(0)
+        }
+        "--grafo" => {
+            extras::grafo(&args[1..])?;
+            Ok(0)
+        }
+        "--sonda" => {
+            extras::sonda(&args[1..])?;
+            Ok(0)
+        }
+        "--limiti" => {
+            extras::limiti(&args[1..])?;
+            Ok(0)
+        }
+        "--benchmark-pubblici" => {
+            extras::benchmark_pubblici(&args[1..])?;
+            Ok(0)
+        }
+        "--ottimizza" => {
+            extras::ottimizza(&args[1..])?;
+            Ok(0)
+        }
+        "--prova-guardia" => extras::prova_guardia(&args[1..]),
+        "--installa-timer-check" => Ok(0),
         "--avvia" => {
             avvia_worker(&args[1..])?;
             Ok(0)
