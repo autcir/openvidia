@@ -19,6 +19,7 @@ USAGE:
     openvidia-harness status [OPTIONS]    print the persisted harness state as JSON
     openvidia-harness scan --root DIR     discover and validate orders without writing state
     openvidia-harness validate --root DIR validate every order and exit 1 on errors
+    openvidia-harness teamswarm [ARGS...] native TeamSwarm CLI (also installed as `teamswarm`)
     openvidia-harness --version | --help
 
 SERVE OPTIONS:
@@ -156,6 +157,13 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("teamswarm") => match ov_harness::cli::run(&args[1..]) {
+            Ok(code) => std::process::exit(code),
+            Err(error) => {
+                eprintln!("teamswarm: {error}");
+                std::process::exit(2);
+            }
+        },
         // Rune parses its own `--snap`, `--scene`, `--tree` flags, so the UI is
         // the default for no arguments and for any Rune flag.
         _ => ov_harness::ui::run(),

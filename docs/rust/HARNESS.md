@@ -4,13 +4,14 @@
 herdr in shape: one persistent runtime owns projects, sessions, worker
 processes and state; the Rune client is one front over that runtime. The
 OpenVidia multi-provider engine is embedded in the same process as the bridge,
-and the TeamSwarm order engine is ported to Rust instead of running as a Node
-plugin or sidecar.
+and TeamSwarm is ported to Rust: `.teamswarm`/`.squadra` rules, order files,
+`docs/squadra/giro-N/*.md`, `~/.cache/teamswarm` state files and the `teamswarm`
+CLI. There is no Node or Python sidecar in the round path.
 
-## Binary and commands
+## Binaries and commands
 
 ```bash
-cargo build --release -p ov-harness --bin openvidia-harness
+cargo build --release -p ov-harness --bins
 openvidia-harness                         # native Rune desktop window
 openvidia-harness --snap out.png          # headless PNG of the desktop client
 openvidia-harness --snap out.png --scene providers
@@ -18,70 +19,83 @@ openvidia-harness serve --root .          # headless runtime + embedded bridge
 openvidia-harness status --root .         # JSON state
 openvidia-harness scan --root .           # rounds and orders, no state written
 openvidia-harness validate --root .       # exit 1 when an order is invalid
+teamswarm docs/squadra/giro-N --parallelo 2 --minuti 20
+teamswarm --stato [--json] | --stato-json
+teamswarm --voto [--notte] [--json]
+teamswarm --guardia --una-volta [--solo-leggi] [--senza-richiami]
+teamswarm --controlla docs/squadra/giro-N
+teamswarm --avvia <nome> --cwd <dir> --ordine <file> [--modello <testo>]
+teamswarm --scrivi-a <agente|tutti> "testo" [--rispondi-a <id>] [--come <nome>]
+teamswarm --posta [<agente>] | --bacheca | --chiudi [<nome>|--tutti-finiti]
+teamswarm --scegli [tipo] [file...] | --provider
 ```
 
-`serve` starts:
+`openvidia-harness teamswarm ...` runs the same CLI without a second binary.
+`openvidia-harness serve --root DIR` starts the embedded OpenVidia
+multi-provider engine and the token-protected harness API on loopback, with a
+refresh loop that snapshots providers and free models into
+`~/.cache/teamswarm/harness/harness-state.json`.
 
-- the OpenVidia multi-provider engine and its OpenAI/Anthropic/Responses/CloudCode
-  bridge on `--proxy-port` (default `1919`) in the same process;
-- the harness JSON API on `127.0.0.1:--api-port` (default `1918`), guarded by
-  the same `control_token` as the proxy;
-- a refresh loop that snapshots the proxy providers, free catalog and bench
-  quality into `harness-state.json`.
-
-The dashboard web UI remains available on the proxy port as a compatibility
-surface. The native desktop client is the primary harness UI.
-
-## Crates and boundaries
+## Crate layout (`rust/crates/ov-harness/src`)
 
 | Module | Responsibility |
 |---|---|
-| `ov-harness/src/config.rs` | `.teamswarm/config.json`: gates, sandbox, giri |
-| `ov-harness/src/order.rs` | TeamSwarm order front matter, numbered steps, CHECK list, `quando` matching and gate expansion |
-| `ov-harness/src/round.rs` | discovery of `docs/squadra/giro-*/<role>.md`, sorted and validated |
-| `ov-harness/src/select.rs` | free-only model selection from the live OpenVidia catalog and bench quality |
-| `ov-harness/src/state.rs` | persisted `harness-state.json`: projects, rounds, workers, events, bridge snapshot |
-| `ov-harness/src/runtime.rs` | project scan, worker planning, child-process supervision with logs, native gate execution |
-| `ov-harness/src/server.rs` | token-protected axum API and embedded proxy/bridge startup |
-| `ov-harness/src/ui.rs` | Rune desktop client: Board, Providers and Workers views, headless scenes |
+| `paths.rs` | TeamSwarm paths (`~/.cache/teamswarm`, legacy `.cache/squadra`), globs, git helpers |
+| `config.rs` | `.squadra`/`.teamswarm` config merge, project rules, vertical base roles |
+| `order.rs` | order front matter, numbered steps, CHECK validation, worker prompt, profile and report format |
+| `round.rs` | discovery of `docs/squadra/giro-*/<role>.md` |
+| `model.rs` | free-model selection from OpenCode's configured models and TeamSwarm's `sonda.json`/`banco.json`/`provider-stato.json`; probe recording |
+| `worker.rs` | headless OpenCode process supervision (`opencode run --standalone --auto --format json --session`), hard timeout, log and readable text extraction |
+| `swarm.rs` | the round engine: validation, overlap check, per-worker `git archive` copy, profile/order files, run and up to 2 gate corrections, assigned-file patch application, logs, patches, `RAPPORTO.md`, resume state, UI state |
+| `bacheca.rs` | shared `bacheca/messaggi.jsonl` noticeboard, secret filter, threads, `--scrivi-a`/`--posta` |
+| `vote.rs` | 0-10 worker vote with the TeamSwarm weights and parts, `--voto` table/JSON and history |
+| `guard.rs` | one-shot guard pass: closing finished workers once, unsaved-file and idle reminders, deadline reminder, `guardia.log`, `richiami.jsonl`, `chiusi.log`, `guardia-stato.json`, `stato.md` |
+| `status.rs` | read-only `--stato`/`--stato-json` view over workers, outcomes, worktrees, messages and votes |
+| `cli.rs` | the `teamswarm` command line used by skills, systemd timers and scripts |
+| `runtime.rs` | legacy UI runtime/API used by `serve` and Rune plus the worker stop endpoint |
+| `server.rs` | token-protected axum API and embedded proxy/bridge startup |
+| `ui.rs` | Rune desktop client: Board, Providers, Workers; live worker status, report, last log lines, Stop; "Avvia giro" starts a real round |
 
-The existing TeamSwarm formats stay compatible: projections read the same
-`.teamswarm/config.json` and `docs/squadra/giro-N/*.md` files, including the
-front matter keys `modello`, `tipo`, `file`, `leggi` and `base`, `GOAL:`,
-numbered steps and `CHECK:` bullets. Invalid or vague orders are refused before
-a worker is planned.
+## Compatibility contract
 
-## State and API
+- Reads and writes the same project inputs: `.teamswarm/config.json`,
+  `.squadra/config.json`, `.teamswarm/progetto.md`, `.teamswarm/ruoli/*.md`,
+  `docs/squadra/giro-N/<role>.md`, roadmap pages and `docs/esiti` conventions.
+- Uses the same cache paths: `~/.cache/teamswarm` (with the legacy
+  `~/.cache/squadra` fallback), `ripresa/`, `provider-stato.json`,
+  `provider-storico.json`, `sonda.json`, `banco.json`, `bacheca/messaggi.jsonl`,
+  `guardia.log`, `richiami.jsonl`, `chiusi.log`, `guardia-stato.json`,
+  `stato.md`, `operai.json`, `esiti/*.json`.
+- Same model IDs and provider mapping as OpenCode (`openvidia/...`,
+  `tokenrouter/...`, `openrouter-free/...:free`, `opencode/...-free`).
+- Worker text is stored in `JSONL` OpenCode event logs; Rune shows readable
+  text extracted from those logs.
+- `TEAMSWARM_CACHE_DIR`, `TEAMSWARM_OPENCODE_BIN` and
+  `TEAMSWARM_SENZA_SONDA=1` allow isolated tests and probes.
 
-Default state directory: `~/.local/share/openvidia/harness/` (or
-`XDG_DATA_HOME`). It contains `harness-state.json` and `logs/<worker>.log`.
-The file is written atomically with mode `0600`.
+## First delivery slice and next slices
 
-The API routes are `/health`, `/api/state`, `/api/projects`,
-`/api/projects/rescan`, `/api/orders/validate`, `/api/workers/plan`,
-`/api/workers/{id}/start`, `/api/workers/{id}/stop`,
-`/api/workers/{id}/gate` and `/api/workers/{id}/log`. `/health` is public on
-loopback; every `/api/*` route requires `X-OpenVidia-Token` or `?token=`.
-Prompts, key values and logs are not rendered as markup by the Rune client.
+The first slice is a real end-to-end round with the `teamswarm` CLI and Rune:
+order validation, per-worker copies in `~/.cache/teamswarm/<giro>-<ts>/`,
+free model choice, headless OpenCode workers, gate with corrections, assigned
+file collection and application, `RAPPORTO.md`, resume state, `--stato-json`,
+`--voto`, `--guardia --una-volta`, `--scrivi-a`/`--posta`, `--controlla` and
+`--avvia`. `--avvia` runs a headless OpenCode session in the given cwd and
+records the worker for guard/status/vote; interactive terminal panes and
+mid-turn message injection arrive with the PTY/ACP slice.
+
+Next slices keep the same crate boundaries: full guard parity (heavy-tree
+rule n, weak-test rules g/g2/g3/i/j/l, richiami r1-r5), full provider
+tooling (`--sonda`, `--limiti`, `--banco`, `--benchmark-pubblici`,
+`--aggiorna`, `--ottimizza`, `--scopri`), nuclei formali, libreria/agenti,
+PTY/ACP interactive panes and browser parity UI.
 
 ## Rune dependency
 
 Rune is pinned to one `dev` revision in `rust/Cargo.toml`:
-
-`7bd7367cc8ca07f46ae8c80793c07e23f1ff0783`
-
-The desktop client uses Rune features for accessibility, animation, embedded
-fonts, full runtime, headless rendering, JSON, layer effects, partial damage,
-PNG, retained paint, text editing/selection, tooling, virtual lists, WOFF2 and
-X11. The Windows package job still builds only `ov-app`, while the Rust CI job
-checks and tests the whole workspace including `ov-harness`.
-
-## Path to full agent parity
-
-The first complete slice is in place: native TeamSwarm domain, persistent state,
-worker supervision, gate execution, embedded multi-provider bridge, HTTP API and
-Rune UI with three views and headless screenshots. The next steps extend the
-same crate boundaries: PTY/terminal panes in the runtime (reusing the herdr
-session model), worktree copies per worker, round execution with automatic
-gate/correction loops and report ingestion, and richer Rune panes for logs and
-side-by-side diffs. No Node or Python sidecar is required for any of it.
+`7bd7367cc8ca07f46ae8c80793c07e23f1ff0783`. The desktop client uses Rune
+features for accessibility, animation, embedded fonts, full runtime, headless
+rendering, JSON, layer effects, partial damage, PNG, retained paint, text
+editing/selection, tooling, virtual lists, WOFF2 and X11. The Windows package
+job builds only `ov-app`; Rust CI checks the whole workspace including
+`ov-harness`.

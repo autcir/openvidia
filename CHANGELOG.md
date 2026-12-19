@@ -5,6 +5,25 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Native TeamSwarm round engine in `ov-harness` (`teamswarm` binary and
+  `openvidia-harness teamswarm`): order validation, per-worker `git archive`
+  copies, free model choice from OpenCode config plus TeamSwarm caches,
+  headless `opencode run` workers with timeout, gate execution and up to two
+  correction turns, assigned-file patch application, `RAPPORTO.md`, logs,
+  patches, resume state and shared UI state.
+- Native CLI slice: `teamswarm <giro>` (`--parallelo`, `--minuti`, `--prova`,
+  `--rifai`), `--stato`/`--stato-json`, `--voto`, `--guardia --una-volta`,
+  `--controlla`, `--avvia`, `--scrivi-a`, `--posta`, `--bacheca`, `--chiudi`,
+  `--scegli` and `--provider`.
+- Native bacheca (`messaggi.jsonl`, threads, secret filter), vote formula and
+  guard one-shot state/log files under `~/.cache/teamswarm`.
+- Rune Workers view shows report and readable log tail with Stop; Board has
+  `Avvia giro` to run a real round from the native runtime.
+
 ## [4.0.0] - 2026-12-18
 
 ### Added

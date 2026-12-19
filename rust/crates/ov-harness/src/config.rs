@@ -83,23 +83,152 @@ impl SwarmConfig {
     }
 }
 
+pub const DEFAULT_ROADMAP: &str = "docs/ROADMAP";
+pub const DEFAULT_DESCRIZIONE: &str = "a software project";
+
 pub fn config_path(project_root: &Path) -> std::path::PathBuf {
     project_root.join(".teamswarm").join("config.json")
 }
 
-pub fn load_config(project_root: &Path) -> Result<SwarmConfig, String> {
-    let path = config_path(project_root);
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(SwarmConfig::default());
+fn read_json_config(path: &Path) -> serde_json::Value {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return serde_json::Value::Object(serde_json::Map::new());
     };
-    let config: SwarmConfig =
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    let problems = config.validate();
-    if problems.is_empty() {
-        Ok(config)
-    } else {
-        Err(problems.join("; "))
+    serde_json::from_str(&text)
+        .unwrap_or_else(|_| serde_json::Value::Object(serde_json::Map::new()))
+}
+
+fn merge_json(base: &mut serde_json::Value, overlay: &serde_json::Value) {
+    if let (Some(base_map), Some(overlay_map)) = (base.as_object_mut(), overlay.as_object()) {
+        for (key, value) in overlay_map {
+            if value.is_object() && base_map.get(key).is_some_and(|v| v.is_object()) {
+                let mut current = base_map
+                    .get(key)
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null);
+                merge_json(&mut current, value);
+                base_map.insert(key.clone(), current);
+            } else {
+                base_map.insert(key.clone(), value.clone());
+            }
+        }
     }
+}
+
+pub fn load_config(project_root: &Path) -> Result<SwarmConfig, String> {
+    let mut merged = serde_json::Value::Object(serde_json::Map::new());
+    for dir in [".squadra", ".teamswarm"] {
+        let path = project_root.join(dir).join("config.json");
+        let value = read_json_config(&path);
+        merge_json(&mut merged, &value);
+    }
+    let mut config: SwarmConfig =
+        serde_json::from_value(merged).map_err(|e| format!("config.json: {e}"))?;
+    if config.descrizione.trim().is_empty() {
+        config.descrizione = DEFAULT_DESCRIZIONE.to_string();
+    }
+    config.giri = config.giri.trim_end_matches('/').to_string();
+    let roadmap = config
+        .roadmap
+        .unwrap_or_else(|| DEFAULT_ROADMAP.to_string());
+    config.roadmap = Some(roadmap.trim_end_matches('/').to_string());
+    for step in &mut config.cancello {
+        if step.secondi.is_none() {
+            step.secondi = Some(300);
+        }
+    }
+    let problems = config.validate();
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    Ok(config)
+}
+
+/// Rules, memory and vertical roles from `~/.teamswarm`, repo `.teamswarm`
+/// and the legacy `.squadra` folders. The more specific folder wins.
+pub fn read_rules(repo: &Path) -> String {
+    let mut chunks = Vec::new();
+    for folder in crate::paths::project_folders(repo) {
+        if let Ok(text) = std::fs::read_to_string(folder.join("progetto.md")) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                chunks.push(trimmed.to_string());
+            }
+        }
+    }
+    chunks
+        .join("\n\n")
+        .lines()
+        .take(120)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub type BaseRole = (
+    Option<String>,
+    Option<String>,
+    Vec<String>,
+    Vec<String>,
+    String,
+);
+
+pub fn read_role(repo: &Path, name: &str) -> Option<BaseRole> {
+    let mut found = None;
+    for folder in crate::paths::project_folders(repo) {
+        let path = folder.join("ruoli").join(format!("{name}.md"));
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let mut kind = None;
+            let mut model = None;
+            let mut reads = Vec::new();
+            let mut files = Vec::new();
+            let mut persona = text.trim().to_string();
+            let mut lines = text.lines();
+            if lines.next().is_some_and(|l| l.trim() == "---") {
+                let mut front = Vec::new();
+                let mut body = Vec::new();
+                let mut closed = false;
+                for line in lines {
+                    if !closed && line.trim() == "---" {
+                        closed = true;
+                        continue;
+                    }
+                    if closed {
+                        body.push(line);
+                    } else {
+                        front.push(line);
+                    }
+                }
+                persona = body.join("\n").trim().to_string();
+                for line in front {
+                    if let Some((key, value)) = line.split_once(':') {
+                        let key = key.trim();
+                        let value = value.trim();
+                        match key {
+                            "tipo" => kind = Some(value.to_string()),
+                            "modello" => model = Some(value.to_string()),
+                            "leggi" => {
+                                reads = value
+                                    .split(',')
+                                    .map(|v| v.trim().to_string())
+                                    .filter(|v| !v.is_empty())
+                                    .collect()
+                            }
+                            "file" => {
+                                files = value
+                                    .split(',')
+                                    .map(|v| v.trim().to_string())
+                                    .filter(|v| !v.is_empty())
+                                    .collect()
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            found = Some((model, kind, reads, files, persona));
+        }
+    }
+    found
 }
 
 #[cfg(test)]

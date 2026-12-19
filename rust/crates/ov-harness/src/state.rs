@@ -213,7 +213,7 @@ pub fn now_s() -> u64 {
 }
 
 pub fn default_state_dir() -> PathBuf {
-    ov_config_core::data_dir().join("harness")
+    crate::paths::cache_dir().join("harness")
 }
 
 pub fn state_path(state_dir: &Path) -> PathBuf {

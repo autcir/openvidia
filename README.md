@@ -334,9 +334,11 @@ the bridge, so `openvidia-harness serve` offers `/v1/*`, `/v1/messages`,
 `/v1/responses` and `/v1internal:*` while also exposing the harness API.
 
 ```bash
-cargo build --release -p ov-harness --bin openvidia-harness
+cargo build --release -p ov-harness --bins    # openvidia-harness and teamswarm
 openvidia-harness --snap harness.png          # headless proof of the Rune client
 openvidia-harness serve --root .
+teamswarm docs/squadra/giro-N --parallelo 2   # native round engine (OpenCode workers in ~/.cache/teamswarm)
+teamswarm --stato | --voto | --guardia --una-volta
 ```
 
 The Rune window has Board, Providers and Workers views, project and round

@@ -21,7 +21,7 @@ Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM      (legacy ids, on-nim/)
 | Crate | Responsibility |
 |---|---|
 | `ov-app` | HTTP server, dashboard, CLI, adapters and application state |
-| `ov-harness` | Native Rune desktop client, Rust TeamSwarm domain/runtime and harness API; embeds the OpenVidia bridge |
+| `ov-harness` | Native Rune desktop client, native TeamSwarm round/vote/guard/bacheca CLI (`teamswarm`), Rust runtime and harness API; embeds the OpenVidia bridge |
 | `ov-config-core` | Config paths, key store, control token, atomic writes |
 | `ov-http` | Upstream client, endpoint breaker, relay and provider fallback |
 | `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |

@@ -130,6 +130,39 @@ impl HarnessUi {
             self.status_message = "state refreshed".to_string();
         }
     }
+
+    fn start_round(&mut self, round_id: &str) {
+        let Some(project) = self.state.active_project() else {
+            self.error = Some("nessun progetto attivo".to_string());
+            return;
+        };
+        let Some(round) = project.find_round(round_id) else {
+            self.error = Some(format!("giro sconosciuto: {round_id}"));
+            return;
+        };
+        let dir = PathBuf::from(&round.dir);
+        let mut options = crate::swarm::RunOptions::default_cli();
+        options.state_dir = self.state_dir.clone();
+        self.status_message = format!("giro avviato: {round_id}");
+        self.error = None;
+        std::thread::spawn(move || {
+            if let Err(error) = crate::swarm::run_round(&dir, &options) {
+                eprintln!("openvidia-harness giro: {error}");
+            }
+        });
+    }
+
+    fn stop_worker(&mut self, worker_id: &str) {
+        let result = crate::runtime::HarnessRuntime::open(&self.state_dir)
+            .and_then(|runtime| runtime.stop_worker(worker_id));
+        match result {
+            Ok(worker) => {
+                self.status_message = format!("fermato {}", worker.id);
+                self.reload_state();
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
 }
 
 pub fn init() -> HarnessUi {
@@ -539,16 +572,40 @@ fn board(ui: &HarnessUi, t: tok::Theme) -> El {
                 .color(t.text_secondary),
         );
     };
+    let round_id = round.id.clone();
     panel = panel.child(
-        text(format!(
-            "{} · {} · {}",
-            round.id,
-            round.dir,
-            round.orders.len()
-        ))
-        .key("round-title")
-        .font(type_::LABEL)
-        .color(t.text),
+        row()
+            .w_full()
+            .justify_between()
+            .center_y()
+            .child(
+                text(format!(
+                    "{} · {} · {}",
+                    round.id,
+                    round.dir,
+                    round.orders.len()
+                ))
+                .key("round-title")
+                .font(type_::LABEL)
+                .color(t.text),
+            )
+            .child(
+                el().key(format!("run-{}", round.id))
+                    .role("button")
+                    .label("Avvia giro")
+                    .h(30.0)
+                    .px(space::S3)
+                    .center()
+                    .radius(radius::MD)
+                    .fill(t.card)
+                    .border(1.0, t.card_border)
+                    .on_press(move |s: &mut HarnessUi| s.start_round(&round_id))
+                    .child(
+                        text("Avvia giro")
+                            .font(type_::LABEL)
+                            .color(tok::accent(0, ui.dark)),
+                    ),
+            ),
     );
     if round.orders.is_empty() {
         panel = panel.child(
@@ -822,66 +879,111 @@ fn workers(ui: &HarnessUi, t: tok::Theme) -> El {
     }
     for worker in ui.state.workers.iter().rev() {
         let color = status_color(ui, &worker.status);
-        panel = panel.child(
-            col()
-                .key(format!("worker-{}", worker.id))
-                .w_full()
-                .gap(space::S1)
-                .padding(space::S3)
-                .radius(radius::MD)
-                .fill(t.card)
-                .border(1.0, t.card_border)
-                .child(
-                    row()
-                        .w_full()
-                        .justify_between()
-                        .center_y()
-                        .child(
-                            text(format!(
-                                "{} · {}/{}",
-                                worker.id, worker.project, worker.round
-                            ))
-                            .key(format!("worker-id-{}", worker.id))
+        let worker_id = worker.id.clone();
+        let tail = worker
+            .log_path
+            .as_ref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .map(|text| crate::paths::tail_lines(&crate::worker::readable_text(&text), 12))
+            .unwrap_or_default();
+        let mut card = col()
+            .key(format!("worker-{}", worker.id))
+            .w_full()
+            .gap(space::S1)
+            .padding(space::S3)
+            .radius(radius::MD)
+            .fill(t.card)
+            .border(1.0, t.card_border)
+            .child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .center_y()
+                    .child(
+                        text(format!(
+                            "{} · {}/{}",
+                            worker.id, worker.project, worker.round
+                        ))
+                        .key(format!("worker-id-{}", worker.id))
+                        .font(type_::LABEL)
+                        .color(t.text),
+                    )
+                    .child(
+                        text(worker.status.label())
+                            .key(format!("worker-status-{}", worker.id))
                             .font(type_::LABEL)
-                            .color(t.text),
-                        )
-                        .child(
-                            text(worker.status.label())
-                                .key(format!("worker-status-{}", worker.id))
-                                .font(type_::LABEL)
-                                .color(color),
-                        ),
-                )
-                .child(
-                    text(format!(
-                        "role {} · model {} · pid {} · exit {} · {} files",
-                        worker.role,
-                        worker.model,
-                        worker
-                            .pid
-                            .map(|p| p.to_string())
-                            .unwrap_or_else(|| "—".to_string()),
-                        worker
-                            .exit_code
-                            .map(|c| c.to_string())
-                            .unwrap_or_else(|| "—".to_string()),
-                        worker.files.len()
-                    ))
-                    .key(format!("worker-meta-{}", worker.id))
+                            .color(color),
+                    ),
+            )
+            .child(
+                text(format!(
+                    "role {} · model {} · pid {} · exit {} · {} files",
+                    worker.role,
+                    worker.model,
+                    worker
+                        .pid
+                        .map(|p| p.to_string())
+                        .unwrap_or_else(|| "—".to_string()),
+                    worker
+                        .exit_code
+                        .map(|c| c.to_string())
+                        .unwrap_or_else(|| "—".to_string()),
+                    worker.files.len()
+                ))
+                .key(format!("worker-meta-{}", worker.id))
+                .font(type_::BODY)
+                .color(t.text_secondary),
+            )
+            .child(
+                text(format!(
+                    "goal: {} · {} steps · {} checks",
+                    worker.goal, worker.steps, worker.checks
+                ))
+                .key(format!("worker-goal-{}", worker.id))
+                .font(type_::BODY)
+                .color(t.text_secondary)
+                .wrap(),
+            );
+        if let Some(report) = &worker.report {
+            card = card.child(
+                text(report.clone())
+                    .key(format!("worker-report-{}", worker.id))
                     .font(type_::BODY)
-                    .color(t.text_secondary),
-                )
-                .child(
-                    text(format!(
-                        "goal: {} · {} steps · {} checks",
-                        worker.goal, worker.steps, worker.checks
-                    ))
-                    .key(format!("worker-goal-{}", worker.id))
+                    .color(t.text)
+                    .wrap(),
+            );
+        }
+        if !tail.is_empty() {
+            card = card.child(
+                text(format!("log:\n{tail}"))
+                    .key(format!("worker-log-{}", worker.id))
                     .font(type_::BODY)
                     .color(t.text_secondary)
                     .wrap(),
+            );
+        }
+        if worker.status.is_active() {
+            card = card.child(
+                row().gap(space::S2).child(
+                    el().key(format!("stop-{}", worker.id))
+                        .role("button")
+                        .label(format!("Stop {}", worker.id))
+                        .h(30.0)
+                        .px(space::S3)
+                        .center()
+                        .radius(radius::MD)
+                        .fill(t.card)
+                        .border(1.0, t.card_border)
+                        .on_press(move |s: &mut HarnessUi| s.stop_worker(&worker_id))
+                        .child(
+                            text("Stop")
+                                .font(type_::LABEL)
+                                .color(tok::accent(0, ui.dark)),
+                        ),
                 ),
-        );
+            );
+        }
+        panel = panel.child(card);
     }
     panel
 }

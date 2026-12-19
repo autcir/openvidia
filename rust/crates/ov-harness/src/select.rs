@@ -207,6 +207,7 @@ mod tests {
             steps: vec!["one".into()],
             checks: vec!["ok".into()],
             source_path: "x.md".into(),
+            ..Default::default()
         };
         assert_eq!(role_for_order(&order), "agente");
         assert_eq!(complexity_for_order(&order), "media");

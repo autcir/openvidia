@@ -11,6 +11,10 @@ description = "Native Rust desktop harness for OpenVidia: TeamSwarm engine, sess
 name = "openvidia-harness"
 path = "src/main.rs"
 
+[[bin]]
+name = "teamswarm"
+path = "src/bin/teamswarm.rs"
+
 [dependencies]
 ov-app = { path = "../ov-app" }
 ov-config-core = { path = "../ov-config-core" }
@@ -18,6 +22,7 @@ axum = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tokio = { workspace = true }
 rune = { workspace = true, default-features = false, features = ["accessibility", "animated", "embedded-fonts", "full-runtime", "headless", "json", "layer-effects", "partial-damage", "png", "retained-paint", "text-edit", "text-selection", "tooling", "virtual-list", "woff2", "x11"] }
 
