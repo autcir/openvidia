@@ -6,6 +6,8 @@ let presets = []
 let _logEntries = 0
 let modelFilter = 'tested'
 let keyFilter = 'active'
+let providers = []
+let providerFilter = 'all'
 let _lastKeyStats = null
 
 // Catalog and health come from the proxy. Never bake model ids into this UI.
@@ -161,7 +163,7 @@ async function updateRunningState() {
     if (st.port) $('portDisplay').textContent = String(st.port)
     $('stopBtn').style.display = running ? '' : 'none'
     $('startBtn').style.display = running ? 'none' : ''
-    $('hKeyCount').textContent = `${st.keys || 0} keys`
+    $('hKeyCount').textContent = `${st.total_keys ?? st.keys ?? 0} keys`
     renderUpstream(st.upstream)
   } catch (_) {
     $('statusText').textContent = 'Offline'
@@ -361,7 +363,8 @@ const FILTERS = ['tested', 'recent', 'starred', 'all']
 
 // Logo of the model family, or a colored monogram when no logo is bundled yet.
 function modelMark(m) {
-  const fam = String(m.id || '').split('/')[0] || m.owned_by || ''
+  const rawId = String(m.upstream_id || m.id || '').replace(/^on-(nim|opr|tkr|exp)\//, '')
+  const fam = rawId.split('/')[0] || m.owned_by || ''
   if (typeof m.logo === 'string' && /^\/logos\/[\w.-]+$/.test(m.logo)) {
     const wrap = document.createElement('span')
     wrap.className = 'model-logo'
@@ -404,6 +407,22 @@ function validationState(model) {
   if (unhealthy) return { eligible: false, kind: 'failed', label: 'Currently failing', detail: `${recorded}; recent traffic reports failures. Run Check tools before relying on this model.` }
   return { eligible: true, kind: 'passed', label: 'Tools passed', detail: `${recorded}; valid until ${new Date(expires).toLocaleString()}. Streaming, tool call and tool result passed; this is not a coding-quality benchmark.`, opencode: evidence.opencode === true }
 }
+function modelProvider(m) {
+  if (m && typeof m.provider === 'string' && m.provider) return m.provider
+  const id = String((m && m.id) || '')
+  if (id.startsWith('on-opr/')) return 'openrouter'
+  if (id.startsWith('on-tkr/')) return 'tokenrouter'
+  if (id.startsWith('on-exp/')) return 'experiential'
+  if (id.startsWith('on-zen/')) return 'zen'
+  return 'nim'
+}
+
+function providerLabel(id) {
+  const known = providers.find(p => p.id === id)
+  if (known && known.label) return known.label
+  return ({nim:'NVIDIA NIM', openrouter:'OpenRouter', tokenrouter:'TokenRouter', experiential:'Experiential', zen:'OpenCode Zen'}[id]) || id
+}
+
 function getFilteredModels() {
   let list
   if (modelFilter === 'tested') {
@@ -419,6 +438,7 @@ function getFilteredModels() {
   } else {
     list = [...allModels]
   }
+  if (providerFilter !== 'all') list = list.filter(m => modelProvider(m) === providerFilter)
   const q = ($('modelSearch').value || '').toLowerCase()
   if (q) list = list.filter(m => [m.id, m.catalog?.display_name || '', ...(Array.isArray(m.catalog?.use_cases) ? m.catalog.use_cases : [])].some(value => String(value).toLowerCase().includes(q)))
   // Keep Recent strictly ordered by official date; the header shows the active model.
@@ -429,7 +449,32 @@ function getFilteredModels() {
   return list
 }
 
+function renderProviderFilters() {
+  const c = $('providerFilters'); if (!c) return
+  const counts = new Map()
+  for (const m of allModels) {
+    const id = modelProvider(m)
+    counts.set(id, (counts.get(id) || 0) + 1)
+  }
+  const ids = ['all']
+  for (const p of providers) if (p.id && p.id !== 'all' && !ids.includes(p.id)) ids.push(p.id)
+  for (const id of counts.keys()) if (!ids.includes(id)) ids.push(id)
+  if (providers.length === 0 && !ids.includes('nim')) ids.push('nim')
+  c.innerHTML = ''
+  for (const id of ids) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = `browser-filter ${providerFilter === id ? 'active' : ''}`
+    const count = id === 'all' ? allModels.filter(m => m.id !== 'openvidia').length : (counts.get(id) || 0)
+    b.textContent = `${id === 'all' ? 'All providers' : providerLabel(id)} ${count}`
+    b.title = id === 'all' ? 'Show models from every provider' : `Show only ${providerLabel(id)} models`
+    b.onclick = () => { providerFilter = id; renderProviderFilters(); renderModelList() }
+    c.appendChild(b)
+  }
+}
+
 function renderFilters() {
+  renderProviderFilters()
   const c = $('modelFilters'); c.innerHTML = ''
   FILTERS.forEach(f => {
     const b = document.createElement('button')
@@ -473,7 +518,7 @@ async function fetchModels() {
     const d = await r.json()
     const models = d.data || d.models
     if (!Array.isArray(models) || models.some(m => !m || typeof m.id !== 'string')) throw new Error('Invalid model catalog')
-    allModels = models.map(m => ({ ...m, owned_by: m.owned_by || '', health: m.health || null, failovers_24h: m.failovers_24h || 0 }))
+    allModels = models.map(m => ({ ...m, provider: modelProvider(m), owned_by: m.owned_by || '', health: m.health || null, failovers_24h: m.failovers_24h || 0 }))
     catalogMetadata = d.catalog && typeof d.catalog === 'object' ? d.catalog : {}
     catalogLoaded = true
     catalogRefreshedAt = new Date()
@@ -1052,6 +1097,119 @@ async function pollHealth() {
   }
 }
 
+/* ── Providers ─────────────────────────────── */
+function renderProviders(data) {
+  const list = Array.isArray(data?.providers) ? data.providers : []
+  providers = list
+  const count = $('providerCount'); if (count) count.textContent = String(list.length)
+  const status = $('providerStatus')
+  if (status) {
+    const live = list.filter(p => (p.live_keys || 0) > 0).length
+    const errors = list.filter(p => p.catalog && p.catalog.error).length
+    status.className = `catalog-status${errors || live === 0 ? ' warn' : ''}`
+    status.textContent = `${live}/${list.length} providers with live keys · ${data?.total_keys ?? list.reduce((n, p) => n + (p.keys || 0), 0)} keys total${errors ? ` · ${errors} catalog error(s)` : ''}`
+  }
+  const sel = $('providerSelect')
+  if (sel) {
+    const current = sel.value
+    sel.innerHTML = ''
+    for (const p of list) {
+      if (p.id === 'nim') continue
+      const opt = document.createElement('option')
+      opt.value = p.id
+      opt.textContent = `${p.label || p.id} (${p.prefix || p.id})`
+      sel.appendChild(opt)
+    }
+    if (current && list.some(p => p.id === current)) sel.value = current
+  }
+  const box = $('providerList'); if (!box) return
+  box.innerHTML = ''
+  if (!list.length) {
+    const empty = document.createElement('div'); empty.className = 'browser-empty'
+    empty.textContent = 'No provider state yet.'
+    box.appendChild(empty)
+    return
+  }
+  for (const p of list) {
+    const item = document.createElement('div'); item.className = 'browser-item provider-row'
+    const info = document.createElement('div'); info.className = 'browser-info'
+    const name = document.createElement('span'); name.className = 'browser-name'
+    name.textContent = `${p.label || p.id} · ${p.prefix || ''}`
+    info.appendChild(name)
+    const detail = document.createElement('span'); detail.className = 'browser-date'
+    const models = p.catalog && Number.isFinite(p.catalog.models) ? p.catalog.models : 0
+    const healthy = p.healthy_endpoints ?? (Array.isArray(p.endpoints) ? p.endpoints.filter(e => e.healthy).length : 0)
+    const totalEndpoints = Array.isArray(p.endpoints) ? p.endpoints.length : 0
+    detail.textContent = `${p.live_keys ?? 0}/${p.keys ?? 0} keys live · catalog ${models} models · ${healthy}/${totalEndpoints} endpoints healthy`
+    info.appendChild(detail)
+    if (p.catalog && p.catalog.error) {
+      const err = document.createElement('span'); err.className = 'health-badge health-bad'; err.textContent = 'catalog error'
+      err.title = String(p.catalog.error)
+      info.appendChild(err)
+    }
+    const keysBox = document.createElement('div'); keysBox.className = 'provider-keys'
+    const maskedKeys = Array.isArray(p.keys_masked) ? p.keys_masked : []
+    maskedKeys.forEach((masked, i) => {
+      const row = document.createElement('span'); row.className = 'provider-key'
+      const label = document.createElement('span'); label.textContent = String(masked)
+      row.appendChild(label)
+      if (p.id !== 'nim') {
+        const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = '×'
+        rm.title = `Remove key ${i + 1} from ${p.label || p.id}`
+        rm.setAttribute('aria-label', `Remove key ${i + 1} from ${p.label || p.id}`)
+        rm.onclick = () => removeProviderKey(p.id, i)
+        row.appendChild(rm)
+      }
+      keysBox.appendChild(row)
+    })
+    if (p.id !== 'nim' && maskedKeys.length === 0) {
+      const none = document.createElement('span'); none.className = 'browser-date'; none.textContent = 'no keys yet'
+      keysBox.appendChild(none)
+    }
+    info.appendChild(keysBox)
+    item.appendChild(info)
+    box.appendChild(item)
+  }
+}
+
+async function pollProviders() {
+  try {
+    const data = await api('GET', '/api/providers')
+    renderProviders(data)
+    renderProviderFilters()
+    if (catalogLoaded) renderModelList()
+  } catch (e) {
+    const st = $('providerStatus')
+    if (st) { st.className = 'catalog-status warn'; st.textContent = `Providers unavailable: ${e.message}` }
+  }
+}
+
+async function addProviderKey() {
+  const sel = $('providerSelect')
+  const input = $('newProviderKeyInput')
+  const provider = (sel && sel.value) || 'openrouter'
+  const key = String((input && input.value) || '').trim()
+  if (!key) { toast('Provider key required', 'warn'); return }
+  try {
+    const r = await api('POST', '/api/provider-keys/add', { provider, key })
+    input.value = ''
+    toast(`Key added to ${providerLabel(provider)}`, 'ok')
+    if (r && r.provider) providers = providers.map(p => p.id === r.provider ? { ...p, keys_masked: r.keys || p.keys_masked } : p)
+    await pollProviders()
+  } catch (e) { toast(`Could not add provider key: ${e.message}`, 'error') }
+}
+
+async function removeProviderKey(provider, index) {
+  try {
+    await api('POST', '/api/provider-keys/remove', { provider, index })
+    toast(`Key removed from ${providerLabel(provider)}`, 'warn')
+    await pollProviders()
+  } catch (e) { toast(`Could not remove provider key: ${e.message}`, 'error') }
+}
+
+const _addProviderKeyBtn = $('addProviderKeyBtn')
+if (_addProviderKeyBtn) _addProviderKeyBtn.addEventListener('click', addProviderKey)
+
 /* ── Daily bench ───────────────────────────── */
 function benchWhen(epochSeconds) {
   if (!Number.isFinite(epochSeconds)) return ''
@@ -1140,7 +1298,9 @@ async function pollBench() {
   renderUsage()
   await pollHealth()
   await pollBench()
+  await pollProviders()
   setInterval(pollKeyStats, 2000)
   setInterval(pollHealth, 5000)
   setInterval(pollBench, 60000)
+  setInterval(pollProviders, 5000)
 })()

@@ -29,19 +29,19 @@ export function FlowDiagram() {
           <code className="flow-code">localhost:1919/v1</code>
           <ul className="flow-chips">
             <li>route</li>
-            <li>key pool</li>
+            <li>provider pools</li>
             <li>breaker</li>
             <li>timeouts</li>
           </ul>
         </li>
         <li className="flow-link" aria-hidden="true">
           <Arrow />
-          <span className="flow-link-label">picks a key</span>
+          <span className="flow-link-label">picks a provider key</span>
         </li>
         <li className="flow-node">
           <span className="flow-kicker">03 · upstream</span>
-          <strong>NVIDIA NIM</strong>
-          <span className="flow-copy">Free-tier endpoints, pooled behind the local proxy.</span>
+          <strong>NIM · OpenRouter · TokenRouter · Experiential · OpenCode Zen</strong>
+          <span className="flow-copy">One pool, breaker and catalog per provider behind the local proxy.</span>
         </li>
       </ol>
       <figcaption className="flow-caption">

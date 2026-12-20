@@ -1,17 +1,22 @@
-# OpenVidia — multi-key proxy for NVIDIA NIM
+# OpenVidia — multi-provider, multi-key proxy
 
 ## Scope and architecture
 
-OpenVidia runs a local OpenAI-compatible endpoint for remote NVIDIA-hosted
-models, with optional provider failover and a browser dashboard. It does not
-provide offline inference or guarantee uninterrupted provider availability.
+OpenVidia runs a local OpenAI-compatible endpoint for NVIDIA NIM, OpenRouter,
+TokenRouter, Experiential and OpenCode Zen models, with optional provider
+failover and a browser dashboard. It does not provide offline inference or
+guarantee uninterrupted provider availability.
 
 ```text
-Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM
+Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM      (legacy ids, on-nim/)
+                                     |-> OpenRouter    (on-opr/)
+                                     |-> TokenRouter   (on-tkr/)
+                                     |-> Experiential  (on-exp/)
+                                     `-> OpenCode Zen  (on-zen/)
                             |-- chat/completions: OpenCode and OpenAI-compatible clients
                             |-- responses: Codex adapter
                             |-- messages: Claude Code adapter
-                            `-- models: live API catalog plus official Build metadata
+                            `-- models: merged provider catalogs plus official Build metadata
 ```
 
 | Crate | Responsibility |
@@ -34,6 +39,15 @@ own retry bound. Keep timeout and rotation constants in their shared modules.
 Never replay tool calls after output has reached a client. Model availability,
 tool support and provider compatibility require evidence; catalog presence
 alone proves none of them.
+
+Providers live in `ov-app/src/providers.rs` (prefix parser, endpoint resolution,
+failover map, catalog normalization and free-model filter) and `ov-app/src/provider_registry.rs`
+(per-provider `NativePool`, `EndpointBreaker`, catalog cache). Prefix parsing
+rewrites only the upstream `model` field. Explicit prefixed requests never swap
+to a different model; cross-provider failover follows only
+`provider-failover.json` and is blocked by `X-OpenVidia-Strict-Model: 1`.
+Failover and provider identity are visible in response headers and logs. See
+[docs/rust/MULTIPROVIDER.md](docs/rust/MULTIPROVIDER.md).
 
 ## Installation and lifecycle
 
@@ -104,10 +118,12 @@ not update together.
 
 Keys and administrative tokens live under the platform configuration directory
 (`~/.config/openvidia/` on Linux by default). Never commit them or include them
-in reports. Important files include `keys.json`, `control_token`, `presets.json`,
-`active_model`, `compaction.json`, `timeouts.json`, `model_limits.json`,
-`model_options.json`, `model-validation.json`, and the optional
-`build-catalog.json` metadata cache.
+in reports. Important files include `keys.json` (NIM), `provider-keys.json` (OpenRouter,
+TokenRouter, Experiential), `control_token`, `presets.json`, `active_model`,
+`compaction.json`, `timeouts.json`, `model_limits.json`, `model_options.json`,
+`model-validation.json`, optional `provider-endpoints.json`,
+`provider-failover.json`, and the optional `build-catalog.json` metadata cache.
+Never commit `keys.json` or `provider-keys.json`.
 
 See [security policy](SECURITY.md) before changing access controls or exposing
 any endpoint beyond loopback. Rollback to the archived Python tree is documented

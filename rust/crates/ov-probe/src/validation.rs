@@ -39,7 +39,7 @@ pub const REASONS: [&str; 15] = [
     "probe_contract",
 ];
 
-/// `config.is_valid_model_id`: `^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`.
+/// `config.is_valid_model_id`: `^[A-Za-z0-9][A-Za-z0-9._/:-]{0,127}$` (provider prefixes may add `:`).
 pub fn is_valid_model_id(s: &str) -> bool {
     let mut it = s.chars();
     match it.next() {
@@ -48,7 +48,7 @@ pub fn is_valid_model_id(s: &str) -> bool {
     }
     let mut n = 0;
     for c in it {
-        if !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-')) {
+        if !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-' | ':')) {
             return false;
         }
         n += 1;
@@ -427,5 +427,17 @@ mod tests {
         let mut names: Vec<String> = store.load_at(now).into_iter().map(|(m, _)| m).collect();
         names.sort();
         assert_eq!(names, ["a/m0", "a/m1", "a/m2", "a/m3"]);
+    }
+    #[test]
+    fn colon_is_valid_for_provider_model_ids() {
+        assert!(is_valid_model_id("on-exp/gpt-6-luna:free"));
+        assert!(is_valid_model_id(
+            "on-opr/nvidia/nemotron-3.5-super-vl:free"
+        ));
+        assert!(is_valid_model_id(
+            "on-tkr/deepseek/deepseek-v4.1-flash-1214-free"
+        ));
+        assert!(!is_valid_model_id(":leading"));
+        assert!(!is_valid_model_id("vendor/bad: id"));
     }
 }

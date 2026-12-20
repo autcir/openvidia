@@ -213,7 +213,12 @@ pub async fn test_model(State(st): State<Arc<AppState>>, body: Bytes) -> Respons
             400,
         );
     };
-    if st.pool.key_count() == 0 {
+    let provider = crate::providers::resolve(&model).0;
+    let has_keys = st
+        .providers
+        .get(provider)
+        .is_some_and(|runtime| runtime.pool.key_count() > 0);
+    if !has_keys {
         return failure("no_keys", "No API keys are configured.", Some(&model), 200);
     }
     let t = AppTransport {

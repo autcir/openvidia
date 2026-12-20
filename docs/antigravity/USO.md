@@ -7,8 +7,13 @@ Generation never goes to Google: it is answered by our models.
 | Model asked by the app | Answered by |
 | --- | --- |
 | `claude-*` | Anthropic, with the key in the file `anthropic_key` in the OpenVidia config dir (first line, mode 600; never logged) |
-| `openvidia` or `provider/model` | the NVIDIA rotation (all keys) |
-| any Google model (sub-agents such as the browser) | `OPENVIDIA_CLOUDCODE_FALLBACK`, default `openvidia` |
+| `openvidia` | the model named in `cloudcode_model` (or the app's active model), any provider |
+| `on-nim/…`, `on-opr/…`, `on-tkr/…`, `on-exp/…`, `on-zen/…` | the matching provider pool (NVIDIA NIM, OpenRouter, TokenRouter, Experiential, OpenCode Zen) |
+| any other `provider/model` | the NVIDIA rotation (all keys) |
+| any Google model (sub-agents such as the browser) | `OPENVIDIA_CLOUDCODE_FALLBACK`, default `openvidia` (a provider-prefixed model is accepted) |
+
+Every provider's free models appear in the app's model picker through the merged
+`/v1/models` catalog, so the `on-…/` ids can be chosen directly inside Antigravity.
 
 ## Options (environment of the proxy)
 
