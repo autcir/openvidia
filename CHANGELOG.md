@@ -60,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Antigravity model picker keeps our models in one section per provider
+  when the proxy merges them into Google's real `fetchAvailableModels` answer:
+  they are no longer appended to every Google group, which hid the provider
+  sections and listed `openvidia` twice.
 - The shipped systemd unit no longer sets `OPENVIDIA_HTTP2=0`. That line came
   from the Python front end and contradicted the documented default; the Rust
   client negotiates HTTP/2 with ALPN and falls back to HTTP/1.1 when the

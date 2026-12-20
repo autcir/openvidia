@@ -362,43 +362,30 @@ pub fn merge_models(upstream: &Value, ours: &[CloudModel]) -> Value {
         }
         result["groupedModels"] = Value::Object(grouped);
     }
-    let ids: Vec<Value> = catalog
-        .rows
-        .iter()
-        .map(|row| Value::String(row.key.clone()))
-        .collect();
-    let mut attached = false;
-    if let Some(sorts) = result
-        .get_mut("agentModelSorts")
-        .and_then(Value::as_array_mut)
-    {
-        for sort in sorts {
-            let Some(groups) = sort.get_mut("groups").and_then(Value::as_array_mut) else {
-                continue;
-            };
-            for group in groups {
-                let Some(list) = group.get_mut("modelIds").and_then(Value::as_array_mut) else {
-                    continue;
-                };
-                for id in &ids {
-                    if !list.contains(id) {
-                        list.push(id.clone());
+    // Our models go into one section per provider and never into Google's groups:
+    // appending to every existing group mixed them into Google's sections and
+    // listed them once per group (the `openvidia` alias showed up twice).
+    let our_keys: std::collections::HashSet<&str> =
+        catalog.rows.iter().map(|row| row.key.as_str()).collect();
+    let mut sorts: Vec<Value> = Vec::new();
+    if let Some(google_sorts) = result.get("agentModelSorts").and_then(Value::as_array) {
+        for sort in google_sorts {
+            let mut cleaned = sort.clone();
+            if let Some(groups) = cleaned.get_mut("groups").and_then(Value::as_array_mut) {
+                for group in groups {
+                    if let Some(list) = group.get_mut("modelIds").and_then(Value::as_array_mut) {
+                        list.retain(|id| {
+                            id.as_str().map(|s| !our_keys.contains(s)).unwrap_or(true)
+                        });
                     }
                 }
-                attached = true;
             }
+            sorts.push(cleaned);
         }
     }
-    if !attached {
-        let sorts = provider_sorts(&catalog.rows);
-        match result
-            .get_mut("agentModelSorts")
-            .and_then(Value::as_array_mut)
-        {
-            Some(sorts_array) => sorts_array.extend(sorts),
-            None => result["agentModelSorts"] = Value::Array(sorts),
-        }
-    }
+    let mut ours = provider_sorts(&catalog.rows);
+    ours.append(&mut sorts);
+    result["agentModelSorts"] = Value::Array(ours);
     result
 }
 
@@ -690,9 +677,16 @@ mod tests {
         assert_eq!(out["models"]["gemini-x"]["displayName"], "Gemini X");
         assert_eq!(out["models"]["model-a"]["model"], "MODEL_PLACEHOLDER_M401");
         assert_eq!(out["models"]["model-b"]["model"], "MODEL_PLACEHOLDER_M402");
+        // Our rows get their own provider section, never Google's group.
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
         assert_eq!(
             out["agentModelSorts"][0]["groups"][0]["modelIds"],
-            json!(["gemini-x", "model-a", "model-b"])
+            json!(["model-a", "model-b"])
+        );
+        assert_eq!(out["agentModelSorts"][1]["displayName"], "Recommended");
+        assert_eq!(
+            out["agentModelSorts"][1]["groups"][0]["modelIds"],
+            json!(["gemini-x"])
         );
     }
 
@@ -726,13 +720,54 @@ mod tests {
             "high"
         );
         assert_eq!(out["groupedModels"]["gemini-x"]["displayName"], "Gemini X");
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "NVIDIA NIM");
         assert_eq!(
             out["agentModelSorts"][0]["groups"][0]["modelIds"],
             json!([
-                "gemini-x",
                 "on-nim/moonshotai/kimi-k3.1-pro-low",
                 "on-nim/moonshotai/kimi-k3.1-pro-high"
             ])
+        );
+        assert_eq!(out["agentModelSorts"][1]["displayName"], "Recommended");
+        assert_eq!(
+            out["agentModelSorts"][1]["groups"][0]["modelIds"],
+            json!(["gemini-x"])
+        );
+    }
+
+    #[test]
+    fn merge_models_never_duplicates_our_ids_in_google_groups() {
+        // Google sends two groups that list the same model: our rows must appear
+        // once, in their provider section, and not leak into either group.
+        let upstream = json!({
+            "models": {
+                "gemini-x": {"displayName": "Gemini X", "model": "MODEL_PLACEHOLDER_M400"},
+                "gemini-y": {"displayName": "Gemini Y", "model": "MODEL_PLACEHOLDER_M401"},
+            },
+            "agentModelSorts": [
+                {"displayName": "Recommended", "groups": [{"modelIds": ["gemini-x", "gemini-y"]}]},
+                {"displayName": "More", "groups": [{"modelIds": ["gemini-x"]}]},
+            ],
+        });
+        let ours = vec![model("openvidia", &[])];
+        let out = merge_models(&upstream, &ours);
+        let ids: Vec<String> = out["agentModelSorts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|sort| sort["groups"].as_array().into_iter().flatten())
+            .flat_map(|group| group["modelIds"].as_array().into_iter().flatten())
+            .filter_map(|id| id.as_str().map(str::to_string))
+            .collect();
+        assert_eq!(
+            ids.iter().filter(|id| *id == "openvidia").count(),
+            1,
+            "openvidia must appear once, got {ids:?}"
+        );
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
+        assert_eq!(
+            out["agentModelSorts"][0]["groups"][0]["modelIds"],
+            json!(["openvidia"])
         );
     }
 

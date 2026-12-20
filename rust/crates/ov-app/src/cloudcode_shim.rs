@@ -299,11 +299,34 @@ pub async fn fetch_available_models(
             && let Ok(upstream) = serde_json::from_slice::<Value>(&bytes)
         {
             let ours = our_models(&st).await.unwrap_or_default();
-            return Json(cloudcode::merge_models(&upstream, &ours)).into_response();
+            let merged = cloudcode::merge_models(&upstream, &ours);
+            eprintln!(
+                "fetchAvailableModels: merged with Google ({} models, {} of ours, {} sorts)",
+                merged
+                    .get("models")
+                    .and_then(Value::as_object)
+                    .map_or(0, |m| m.len()),
+                ours.len(),
+                merged
+                    .get("agentModelSorts")
+                    .and_then(Value::as_array)
+                    .map_or(0, |s| s.len())
+            );
+            return Json(merged).into_response();
         }
     }
     match our_models(&st).await {
-        Ok(list) => Json(cloudcode::fetch_available_models(&list)).into_response(),
+        Ok(list) => {
+            let body = cloudcode::fetch_available_models(&list);
+            eprintln!(
+                "fetchAvailableModels: own list ({} models, {} of ours)",
+                body.get("models")
+                    .and_then(Value::as_object)
+                    .map_or(0, |m| m.len()),
+                list.len()
+            );
+            Json(body).into_response()
+        }
         Err(response) => response,
     }
 }
