@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Antigravity picker: one section per provider (NVIDIA NIM, OpenRouter,
+  TokenRouter, Experiential, OpenCode Zen, Anthropic, OpenVidia) and, for the
+  models that read `reasoning_effort`, a grouped row with the `low`/`medium`/
+  `high`/`xhigh` thinking submenu (`groupedModels` + variant rows in
+  `fetchAvailableModels`). The chosen level is applied to the outbound
+  request: `reasoning.effort` on OpenRouter, `reasoning_effort` everywhere else.
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
   `site/package.json` and the page fallback, and the Site build job runs it, so
   the published install snippet cannot drift from the binary again.
