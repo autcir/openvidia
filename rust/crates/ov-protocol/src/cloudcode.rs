@@ -261,13 +261,19 @@ fn provider_sorts(rows: &[Row]) -> Vec<Value> {
     let mut seen = std::collections::HashSet::new();
     for provider in ORDER {
         if let Some(ids) = by_provider.get(*provider) {
-            out.push(json!({"displayName": provider, "groups": [{"modelIds": ids}]}));
+            out.push(json!({
+                "displayName": provider,
+                "groups": [{"displayName": "Models", "modelIds": ids}],
+            }));
             seen.insert(provider.to_string());
         }
     }
     for (provider, ids) in &by_provider {
         if !seen.contains(provider) {
-            out.push(json!({"displayName": provider, "groups": [{"modelIds": ids}]}));
+            out.push(json!({
+                "displayName": provider,
+                "groups": [{"displayName": "Models", "modelIds": ids}],
+            }));
         }
     }
     out
