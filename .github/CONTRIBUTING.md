@@ -55,9 +55,11 @@ catalog listing.
 
 ## CI and review
 
-CI runs on a persistent self-hosted Linux runner. For safety, external-fork PR
-jobs are skipped there. A maintainer must review the changes and arrange
-isolated validation; approval alone does not override that job condition.
+Checks run on CircleCI (`.circleci/config.yml`): Rust formatting, Clippy, tests and
+unused dependencies, the dashboard and plugin tests, the Windows package, the site
+build with its browser checks, and Shellcheck. CircleCI never starts a pipeline for
+an external-fork pull request, so a maintainer must review the changes and arrange
+isolated validation.
 
 Include the problem, resulting behavior, relevant checks and remaining limits
 in the PR. Update behavior documentation and the changelog when appropriate.
