@@ -1,6 +1,6 @@
 {
   "name": "openvidia-site",
-  "version": "4.0.0",
+  "version": "3.0.3",
   "private": true,
   "description": "Static marketing site for OpenVidia, paper and ink, sans for copy and mono for code.",
   "scripts": {

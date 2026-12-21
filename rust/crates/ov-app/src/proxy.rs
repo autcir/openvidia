@@ -166,7 +166,7 @@ pub fn forwarded_response(
             }
             Err(msg) => {
                 // The client already has a 200 and some bytes: say so in the stream.
-                s.claim.pool().record_model_result(
+                s.st.pool.record_model_result(
                     &s.model,
                     ModelResult {
                         status: 502,
@@ -193,26 +193,13 @@ fn not_running() -> Response {
 async fn health(State(st): State<Arc<AppState>>) -> Response {
     json_response(
         200,
-        json!({
-            "service": "openvidia",
-            "status": "ok",
-            "keys": st.providers.total_keys(),
-            "nim_keys": st.pool.key_count(),
-            "providers": st.providers.all().len(),
-            "port": st.port
-        }),
+        json!({"service": "openvidia", "status": "ok", "keys": st.pool.key_count(), "port": st.port}),
     )
 }
 
 async fn ready(State(st): State<Arc<AppState>>) -> Response {
-    let (live, total) = st.providers.total_live();
-    let throttled = st
-        .providers
-        .all()
-        .iter()
-        .filter(|runtime| runtime.pool.key_count() > 0)
-        .all(|runtime| runtime.pool.is_pool_throttled());
-    let ready_now = st.running.load(Ordering::Relaxed) && live > 0 && !throttled;
+    let (live, total) = st.pool.count_live();
+    let ready_now = st.running.load(Ordering::Relaxed) && live > 0 && !st.pool.is_pool_throttled();
     json_response(
         if ready_now { 200 } else { 503 },
         json!({
@@ -266,282 +253,135 @@ fn validation_evidence(config_dir: &std::path::Path) -> HashMap<String, Evidence
     data
 }
 
-/// Fetch and cache one non-NIM provider's `/models` catalog. A provider with no
-/// keys is skipped. Fresh results live for five minutes; failures keep the last
-/// good list and wait thirty seconds before retrying.
-pub(crate) async fn fetch_provider_catalog(
-    st: &Arc<AppState>,
-    runtime: &Arc<crate::provider_registry::ProviderRuntime>,
-) -> Vec<Value> {
-    use crate::provider_registry::{CATALOG_FETCH_TIMEOUT, CATALOG_MAX_BYTES};
-    use crate::providers;
-    let now = Instant::now();
-    {
-        let cache = runtime
-            .catalog
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if cache.fresh(now) || cache.recently_failed(now) {
-            return cache.models.clone();
-        }
-    }
-    let _guard = runtime.catalog_lock.lock().await;
-    let now = Instant::now();
-    {
-        let cache = runtime
-            .catalog
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if cache.fresh(now) || cache.recently_failed(now) {
-            return cache.models.clone();
-        }
-    }
-    let Some((_, key)) = runtime.pool.candidates("models").into_iter().next() else {
-        return runtime.catalog_snapshot().models;
-    };
-    let url = format!("{}models", runtime.base_url);
-    let request = st
-        .up
-        .client
-        .get(&url)
-        .bearer_auth(&key)
-        .header("User-Agent", "openvidia/2.0")
-        .header("Accept", "application/json")
-        .timeout(CATALOG_FETCH_TIMEOUT)
-        .send();
-    let result = match request.await {
-        Ok(response) if response.status().is_success() => match response.bytes().await {
-            Ok(bytes) if bytes.len() <= CATALOG_MAX_BYTES => {
-                match serde_json::from_slice::<Value>(&bytes) {
-                    Ok(payload) => {
-                        runtime.breaker.mark_success(&url);
-                        let models = providers::normalize_catalog(runtime.id, &payload);
-                        let include_paid =
-                            std::env::var("OPENVIDIA_INCLUDE_PAID").ok().as_deref() == Some("1");
-                        let models = if include_paid {
-                            models
-                        } else {
-                            providers::retain_free(models)
-                        };
-                        let mut cache = runtime
-                            .catalog
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        cache.models = models.clone();
-                        cache.fetched_at = Some(Instant::now());
-                        cache.last_attempt = Some(Instant::now());
-                        cache.last_error = None;
-                        return models;
-                    }
-                    Err(error) => format!("invalid JSON from provider: {error}"),
-                }
-            }
-            Ok(_) => "provider catalog exceeds the size limit".to_string(),
-            Err(error) => format!("provider catalog read failed: {error}"),
-        },
-        Ok(response) => {
-            let status = response.status().as_u16();
-            if status >= 500 {
-                runtime.breaker.mark_failure(&url);
-            }
-            format!("provider catalog HTTP {status}")
-        }
-        Err(error) => {
-            runtime.breaker.mark_failure(&url);
-            format!("provider catalog request failed: {error}")
-        }
-    };
-    let mut cache = runtime
-        .catalog
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    cache.last_attempt = Some(Instant::now());
-    cache.last_error = Some(result);
-    cache.models.clone()
-}
-
-/// `GET /v1/models`: the merged catalog of the NIM upstream list (with the
-/// `openvidia` alias on top) and every configured prefixed provider, in the
-/// OpenAI (`data`) and compatibility (`models`) shapes.
+/// `GET /v1/models`: the upstream list with the `openvidia` alias on top, in both
+/// the OpenAI (`data`) and the compatibility (`models`) shapes. Build-catalog
+/// enrichment and local validation evidence are not ported yet.
 pub(crate) async fn models(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     peer: axum::Extension<crate::caller::Peer>,
 ) -> Response {
-    use crate::providers::ProviderId;
     if !st.running.load(Ordering::Relaxed) {
         return not_running();
     }
-    if st.providers.total_keys() == 0 {
+    if st.pool.key_count() == 0 {
         return json_response(503, json!({"error": "no keys"}));
     }
-    let nim_has_keys = st.pool.key_count() > 0;
-    let other_keys = st
-        .providers
-        .all()
-        .iter()
-        .any(|runtime| runtime.id != ProviderId::Nim && runtime.pool.key_count() > 0);
-    let mut data = serde_json::Map::new();
-    let mut catalog_info: Option<Value> = None;
-    if nim_has_keys {
-        let caller = crate::caller::Caller::new(&headers, peer.0);
-        let forward_headers = HeaderMap::new();
-        let res = crate::forward::forward(
-            &st,
-            Request {
-                method: reqwest::Method::GET,
-                path: "models",
-                payload: None,
-                raw_body: None,
-                headers: &forward_headers,
-                strict_model: true,
-                provider_fallback: false,
-                caller: Some(caller.label()),
-            },
-        )
-        .await;
-        let f = match res {
-            Ok(f) => Some(f),
-            Err(_) => {
-                if !other_keys {
-                    return json_response(503, json!({"error": "all keys failed"}));
-                }
-                None
-            }
-        };
-        let mut nim_parsed = None;
-        if let Some(f) = f {
-            let bytes = match f.opened.body {
-                OpenedBody::Raw(r) => r.bytes().await.unwrap_or_default(),
-                OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
-            };
-            if let Ok(Value::Object(parsed)) = serde_json::from_slice::<Value>(&bytes) {
-                nim_parsed = Some(parsed);
-            }
-        }
-        if let Some(parsed) = nim_parsed {
-            data = parsed;
-            // The upstream `models` copy is never trusted: it may carry stale
-            // rows, and the enriched `data` is what both lists must show.
-            if let Some(Value::Array(mut list)) = data.remove("data") {
-                if let Ok(live) = st.live.lock()
-                    && !live.models().is_empty()
-                {
-                    list.retain(|m| {
-                        m.get("id")
-                            .and_then(Value::as_str)
-                            .is_some_and(|id| live.contains(id))
-                    });
-                }
-                catalog_info = Some(st.catalog.enrich(&mut list).await);
-                data.insert("data".into(), Value::Array(list));
-            }
-        } else if !other_keys {
-            return json_response(503, json!({"error": "all keys failed"}));
-        }
-    }
-    let mut list = match data.remove("data") {
-        Some(Value::Array(list)) => list,
-        _ => Vec::new(),
+    // The upstream list is fetched with an empty header set, as before: the caller's
+    // user agent is for attribution only, never forwarded.
+    let caller = crate::caller::Caller::new(&headers, peer.0);
+    let forward_headers = HeaderMap::new();
+    let res = crate::forward::forward(
+        &st,
+        Request {
+            method: reqwest::Method::GET,
+            path: "models",
+            payload: None,
+            raw_body: None,
+            headers: &forward_headers,
+            strict_model: true,
+            provider_fallback: false,
+            caller: Some(caller.label()),
+        },
+    )
+    .await;
+    let f = match res {
+        Ok(f) => f,
+        Err(_) => return json_response(503, json!({"error": "all keys failed"})),
     };
-    // Fetch every configured non-NIM catalog concurrently.
-    let runtimes: Vec<_> = st
-        .providers
-        .all()
-        .iter()
-        .filter(|runtime| runtime.id != ProviderId::Nim && runtime.pool.key_count() > 0)
-        .cloned()
-        .collect();
-    let futures = runtimes.iter().map(|runtime| {
-        let st = st.clone();
-        let runtime = runtime.clone();
-        async move { fetch_provider_catalog(&st, &runtime).await }
-    });
-    for mut rows in futures_util::future::join_all(futures).await {
-        list.append(&mut rows);
-    }
+    let bytes = match f.opened.body {
+        OpenedBody::Raw(r) => r.bytes().await.unwrap_or_default(),
+        OpenedBody::Chat { first, .. } => first.unwrap_or_default(),
+    };
+    let Ok(Value::Object(mut data)) = serde_json::from_slice::<Value>(&bytes) else {
+        return json_response(503, json!({"error": "all keys failed"}));
+    };
 
-    // Local evidence only: an upstream `validation` key is not evidence, so it
-    // is removed first and re-added only for a model the store knows.
-    let evidence = validation_evidence(&st.config_dir);
-    for model in list.iter_mut() {
-        let Some(obj) = model.as_object_mut() else {
-            continue;
-        };
-        obj.remove("validation");
-        let id = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_default();
-        let owned = obj
-            .get("owned_by")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let logo_id = obj
-            .get("upstream_id")
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .unwrap_or(&id);
-        if let Some(url) = crate::logos::logo_url(logo_id, &owned) {
-            obj.insert("logo".into(), Value::String(url));
+    // One enriched source for both formats (`proxy_app.py:598-631`). The upstream
+    // `models` copy is never trusted: it may carry stale rows, and the enriched
+    // `data` is what both lists must show.
+    if let Some(Value::Array(mut list)) = data.remove("data") {
+        // Live catalog (`ov-probe`): once a cycle has run, only models that passed a probe
+        // (and have not left after N "not served" probes) are listed.
+        if let Ok(live) = st.live.lock()
+            && !live.models().is_empty()
+        {
+            list.retain(|m| {
+                m.get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| live.contains(id))
+            });
         }
-        let row = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .and_then(|id| evidence.get(id))
-            .cloned();
-        if let Some(row) = row {
-            obj.insert("validation".into(), Value::Object(row));
-        }
-        let id_value = obj.get("id").cloned().unwrap_or_else(|| json!(""));
-        obj.entry("provider".to_string())
-            .or_insert_with(|| json!("nim"));
-        obj.entry("provider_prefix".to_string())
-            .or_insert_with(|| json!("on-nim"));
-        obj.entry("slug".to_string())
-            .or_insert_with(|| id_value.clone());
-        let display = obj
-            .get("display_name")
-            .and_then(Value::as_str)
-            .is_some_and(|value| !value.is_empty());
-        if !display {
-            obj.insert("display_name".into(), id_value);
-        }
-    }
-    if let Some(info) = catalog_info {
+        let info = st.catalog.enrich(&mut list).await;
         data.insert("catalog".into(), info);
+        // Local evidence only: an upstream `validation` key is not evidence, so it
+        // is removed first and re-added only for a model the store knows.
+        let evidence = validation_evidence(&st.config_dir);
+        for model in list.iter_mut() {
+            let Some(obj) = model.as_object_mut() else {
+                continue;
+            };
+            obj.remove("validation");
+            let id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_default();
+            let owned = obj
+                .get("owned_by")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if let Some(url) = crate::logos::logo_url(&id, &owned) {
+                obj.insert("logo".into(), Value::String(url));
+            }
+            let row = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| evidence.get(id))
+                .cloned();
+            if let Some(row) = row {
+                obj.insert("validation".into(), Value::Object(row));
+            }
+        }
+
+        // Rebuild the compatibility list from the same enriched entries, with the
+        // slug fields other clients read (and the `data` rows keep them too,
+        // Python shares the same dicts).
+        for model in list.iter_mut() {
+            if let Some(obj) = model.as_object_mut() {
+                let id = obj.get("id").cloned().unwrap_or_else(|| json!(""));
+                obj.insert("slug".into(), id.clone());
+                obj.insert("display_name".into(), id);
+            }
+        }
+        data.insert("models".into(), Value::Array(list.clone()));
+        data.insert("data".into(), Value::Array(list));
     }
-    data.insert("providers".into(), Value::Array(st.providers.summaries()));
 
     // Health learned from real traffic, and swaps from the last day, on both lists.
-    let mut health: HashMap<String, Value> = st.pool.model_health().into_iter().collect();
-    for runtime in st.providers.all() {
-        if runtime.id != ProviderId::Nim {
-            for (model, row) in runtime.pool.model_health() {
-                health.insert(model, row);
+    let health: std::collections::HashMap<String, Value> =
+        st.pool.model_health().into_iter().collect();
+    let swaps = crate::swap::recent_counts(&st.data_dir, 24.0);
+    for key in ["data", "models"] {
+        let Some(Value::Array(list)) = data.get_mut(key) else {
+            continue;
+        };
+        for model in list.iter_mut() {
+            let Some(obj) = model.as_object_mut() else {
+                continue;
+            };
+            let Some(id) = obj.get("id").and_then(Value::as_str).map(str::to_string) else {
+                continue;
+            };
+            if let Some(h) = health.get(&id) {
+                obj.insert("health".into(), h.clone());
+            }
+            if let Some(n) = swaps.get(&id) {
+                obj.insert("failovers_24h".into(), json!(n));
             }
         }
     }
-    let swaps = crate::swap::recent_counts(&st.data_dir, 24.0);
-    for model in list.iter_mut() {
-        let Some(obj) = model.as_object_mut() else {
-            continue;
-        };
-        let Some(id) = obj.get("id").and_then(Value::as_str).map(str::to_string) else {
-            continue;
-        };
-        if let Some(h) = health.get(&id) {
-            obj.insert("health".into(), h.clone());
-        }
-        if let Some(n) = swaps.get(&id) {
-            obj.insert("failovers_24h".into(), json!(n));
-        }
-    }
-
-    data.insert("models".into(), Value::Array(list.clone()));
-    data.insert("data".into(), Value::Array(list));
 
     // The `openvidia` alias, first in both lists, so CLI pickers can select it.
     let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "OpenVidia (dashboard auto-select)"});
@@ -553,29 +393,12 @@ pub(crate) async fn models(
     json_response(200, Value::Object(data))
 }
 
-async fn ops_keys(State(st): State<Arc<AppState>>, req: AxReq) -> Response {
-    use crate::providers::ProviderId;
-    let provider_param = req.uri().query().and_then(|query| {
-        query
-            .split('&')
-            .filter_map(|pair| pair.split_once('='))
-            .find(|(key, _)| *key == "provider")
-            .map(|(_, value)| value.to_string())
-    });
-    let wanted = provider_param
-        .as_deref()
-        .and_then(ProviderId::from_token)
-        .unwrap_or(ProviderId::Nim);
-    let Some(runtime) = st.providers.get(wanted) else {
-        return json_response(404, json!({"error": "unknown provider"}));
-    };
-    let views = runtime.pool.key_views();
-    let (live, total) = runtime.pool.count_live();
+async fn ops_keys(State(st): State<Arc<AppState>>) -> Response {
+    let views = st.pool.key_views();
+    let (live, total) = st.pool.count_live();
     json_response(
         200,
         json!({
-            "provider": runtime.id.id(),
-            "prefix": runtime.id.prefix(),
             "keys": views.iter().map(|v| json!({
                 "index": v.index,
                 "in_flight": v.in_flight,
@@ -591,19 +414,6 @@ async fn ops_keys(State(st): State<Arc<AppState>>, req: AxReq) -> Response {
             "aggregate_rpm": views.iter().map(|v| v.rpm).sum::<usize>(),
             "aggregate_rpm_ceiling": total * 28,
             "capacity": st.capacity_json(),
-        }),
-    )
-}
-
-async fn ops_providers(State(st): State<Arc<AppState>>) -> Response {
-    let (live, total) = st.providers.total_live();
-    json_response(
-        200,
-        json!({
-            "providers": st.providers.summaries(),
-            "total_keys": st.providers.total_keys(),
-            "live_keys": live,
-            "healthy_keys": total,
         }),
     )
 }
@@ -649,7 +459,6 @@ async fn ops_health(State(st): State<Arc<AppState>>) -> Response {
             "pool": {"n_keys": total, "n_live_rpm": live},
             "capacity": st.capacity_json(),
             "endpoints": st.breaker.as_dict(),
-            "providers": st.providers.summaries(),
             "embedding_cache": st.emb.lock().map(|e| json!({"entries": e.len(), "hits": e.hits, "misses": e.misses})).unwrap_or(Value::Null),
             "models": models,
             "logs": logs,
@@ -722,56 +531,47 @@ async fn catch_all(
             p["model"] = json!(resolved);
             raw_body = None;
         }
-        // NVIDIA-specific payload shaping runs only for NIM requests. A prefixed
-        // provider receives the client payload untouched except for the stripped
-        // prefix in `model` (handled by forward_explicit).
-        let nim_model = p
-            .get("model")
+        // Thinking toggle (`proxy_app.py:790-795`): the dashboard setting never overrides the client.
+        // Apply it after routing so a model selected here receives its own native fields.
+        if p.get("model")
             .and_then(Value::as_str)
-            .is_none_or(|m| crate::providers::resolve(m).0 == crate::providers::ProviderId::Nim);
-        if nim_model {
-            // Thinking toggle (`proxy_app.py:790-795`): the dashboard setting never overrides the client.
-            // Apply it after routing so a model selected here receives its own native fields.
-            if p.get("model")
-                .and_then(Value::as_str)
-                .is_some_and(|m| !m.is_empty())
-            {
-                let before = p.clone();
-                crate::model_options::apply(&st.config_dir, p);
-                if *p != before {
-                    raw_body = None;
-                }
-            }
-            // Auto-compaction (`proxy_app.py:796-813`): chat requests only.
-            if path.ends_with("chat/completions") && crate::compact::compact_payload(&st, p).await {
+            .is_some_and(|m| !m.is_empty())
+        {
+            let before = p.clone();
+            crate::model_options::apply(&st.config_dir, p);
+            if *p != before {
                 raw_body = None;
             }
-            // Streaming clients rarely ask for the final usage chunk, but without it
-            // completion_tokens and tokens/s stay empty on the traffic that matters.
-            // Add it only when the client has not chosen, never overwrite an explicit value.
-            if path.ends_with("chat/completions")
-                && p.get("stream").and_then(Value::as_bool) == Some(true)
-                && match p.get("stream_options") {
-                    None => true,
-                    Some(Value::Object(o)) => !o.contains_key("include_usage"),
-                    Some(_) => false,
-                }
-            {
-                match p.get_mut("stream_options").and_then(Value::as_object_mut) {
-                    Some(o) => {
-                        o.insert("include_usage".into(), json!(true));
-                    }
-                    None => p["stream_options"] = json!({"include_usage": true}),
-                }
-                raw_body = None;
+        }
+        // Auto-compaction (`proxy_app.py:796-813`): chat requests only.
+        if path.ends_with("chat/completions") && crate::compact::compact_payload(&st, p).await {
+            raw_body = None;
+        }
+        // Streaming clients rarely ask for the final usage chunk, but without it
+        // completion_tokens and tokens/s stay empty on the traffic that matters.
+        // Add it only when the client has not chosen, never overwrite an explicit value.
+        if path.ends_with("chat/completions")
+            && p.get("stream").and_then(Value::as_bool) == Some(true)
+            && match p.get("stream_options") {
+                None => true,
+                Some(Value::Object(o)) => !o.contains_key("include_usage"),
+                Some(_) => false,
             }
-            // Provider rule, not a client error: NVIDIA NIM answers `tools: []` with
-            // "tools array cannot be empty; omit the field entirely". An empty list means
-            // the same as an absent field, so drop it (with the fields that only make
-            // sense next to it) instead of letting the provider refuse the request.
-            if strip_empty_tools(p) {
-                raw_body = None;
+        {
+            match p.get_mut("stream_options").and_then(Value::as_object_mut) {
+                Some(o) => {
+                    o.insert("include_usage".into(), json!(true));
+                }
+                None => p["stream_options"] = json!({"include_usage": true}),
             }
+            raw_body = None;
+        }
+        // Provider rule, not a client error: NVIDIA NIM answers `tools: []` with
+        // "tools array cannot be empty; omit the field entirely". An empty list means
+        // the same as an absent field, so drop it (with the fields that only make
+        // sense next to it) instead of letting the provider refuse the request.
+        if strip_empty_tools(p) {
+            raw_body = None;
         }
     }
 
@@ -885,7 +685,6 @@ pub fn core_router(st: Arc<AppState>, guard: Guard) -> Router {
         .route("/ready", get(ready))
         .route("/v1/models", get(models))
         .route("/ops/keys", get(ops_keys))
-        .route("/ops/providers", get(ops_providers))
         .route("/ops/health", get(ops_health))
         .route("/ops/traffic", get(ops_traffic))
         .route("/ops/bench", get(ops_bench))
