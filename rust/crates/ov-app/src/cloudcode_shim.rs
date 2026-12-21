@@ -1330,6 +1330,9 @@ pub async fn generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
+    if let Some(effort) = effort.as_deref() {
+        apply_effort(&model, &mut payload, effort);
+    }
     if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
         crate::model_options::apply(&st.config_dir, &mut payload);
         crate::compact::compact_payload(&st, &mut payload).await;
@@ -1456,6 +1459,9 @@ pub async fn stream_generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
+    if let Some(effort) = effort.as_deref() {
+        apply_effort(&model, &mut payload, effort);
+    }
     if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
         crate::model_options::apply(&st.config_dir, &mut payload);
         crate::compact::compact_payload(&st, &mut payload).await;
@@ -1689,6 +1695,45 @@ mod tests {
         assert!(!lines.is_empty());
         assert!(lines.iter().all(|l| l.starts_with("data: ")));
         assert!(text.contains("hello") || text.contains("hi"));
+    }
+
+    #[tokio::test]
+    async fn picker_effort_reaches_provider_body_in_both_paths() {
+        let body = serde_json::json!({
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "model": "vendor/test-model",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "hello"}}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8}
+        })
+        .to_string();
+        let (_d, _data, app, server) = wired_app(&body, false).await;
+        let (s, _) = call_body(
+            &app,
+            "/v1internal:generateContent",
+            &envelope("vendor/test-model-high", "hi"),
+        )
+        .await;
+        assert_eq!(s, 200);
+        let reqs = server.received_requests().await.unwrap();
+        assert_eq!(reqs.len(), 1);
+        let sent: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+        assert_eq!(sent["reasoning_effort"], json!("high"));
+
+        let sse = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"vendor/test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}\n\ndata: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"vendor/test-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        let (_d2, _data2, app2, server2) = wired_app(sse, true).await;
+        let (s2, _) = call_body(
+            &app2,
+            "/v1internal:streamGenerateContent",
+            &envelope("vendor/test-model@xhigh", "hi"),
+        )
+        .await;
+        assert_eq!(s2, 200);
+        let reqs2 = server2.received_requests().await.unwrap();
+        assert_eq!(reqs2.len(), 1);
+        let sent2: serde_json::Value = serde_json::from_slice(&reqs2[0].body).unwrap();
+        assert_eq!(sent2["reasoning_effort"], json!("xhigh"));
     }
 
     #[tokio::test]
