@@ -6,18 +6,17 @@
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
 [![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
 
-**Multi-provider, multi-key proxy for NVIDIA NIM, OpenRouter, TokenRouter and Experiential with bounded failover and a browser dashboard.**
+**Multi-key proxy for NVIDIA NIM with bounded failover and a browser dashboard.**
 
 <p align="center">
   <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
 </p>
 
-Pool multiple free-tier NVIDIA API keys and connect OpenRouter, TokenRouter and
-Experiential behind one local endpoint. The proxy rotates keys per provider,
-tracks cooldowns, RPM, catalogs and endpoint health, applies per-model timeouts,
-resolves thinking and effort for the model that actually serves the request,
-routes client aliases by content and serves its own dashboard. It works with
-OpenCode, Codex CLI, Claude Code, the Antigravity desktop app and any
+Pool multiple free-tier NVIDIA API keys behind one local endpoint. The proxy
+rotates keys, tracks cooldowns and RPM, applies per-model timeouts, resolves
+thinking and effort for the model that actually serves the request, routes client
+aliases by content, normalizes provider payloads and serves its own dashboard. It
+works with OpenCode, Codex CLI, Claude Code, the Antigravity desktop app and any
 OpenAI-compatible client.
 
 `main` is the Rust implementation. There is no Python runtime and no PyO3 in
@@ -116,11 +115,6 @@ dashboard behavior tests.
 | `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
 | `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
 | `openvidia-rs --version` | Print the installed version |
-| `openvidia-harness` | Open the native Rune desktop harness |
-| `openvidia-harness serve [--root DIR]` | Run the headless harness and embedded multi-provider bridge |
-| `openvidia-harness validate --root DIR` | Validate TeamSwarm orders in a project |
-| `openvidia-harness status --root DIR` | Print persisted harness state as JSON |
-| `openvidia-harness --snap FILE` | Render the native client headlessly to a PNG |
 
 The dashboard URL carries a one-time token in the query string. The page moves
 it into `sessionStorage` and removes it from the visible URL. The token is never
@@ -200,19 +194,16 @@ dashboard or use `openvidia/openvidia` to follow the active selection.
 ## How it works
 
 ```text
-Client -> localhost:1919/v1 -> OpenVidia -> NVIDIA NIM      (legacy ids, on-nim/)
-                              |           |-> OpenRouter    (on-opr/)
-                              |           |-> TokenRouter   (on-tkr/)
-                              |           `-> Experiential  (on-exp/)
+Client -> localhost:1919/v1 -> OpenVidia -> NVIDIA NIM
                               |-- chat/completions: OpenCode, OpenAI clients
                               |-- responses: Codex adapter
                               |-- messages: Claude Code adapter
-                              `-- models: merged live catalogs plus Build metadata
+                              `-- models: live API catalog plus Build metadata
 ```
 
-Requests pass through provider selection, endpoint selection, key rotation, model
-profiles and, for chat, the optional provider fallback. A request is never
-replayed after output has reached the client.
+Requests pass through endpoint selection, key rotation, model profiles and, for
+chat, the optional provider fallback. A request is never replayed after output
+has reached the client.
 
 ### Routing
 
@@ -225,46 +216,6 @@ the second choice. `x-openvidia-route` selects a route for one request and
 recent samples are ordered by reliability, then median TTFT; traffic reorders the
 listed candidates but never adds a model outside the route. Details and the route
 file format are in [docs/rust/SMART-ROUTING.md](docs/rust/SMART-ROUTING.md).
-
-### Providers
-
-Every provider has its own key pool, endpoint breaker, health and catalog. The
-prefix chooses the provider; only the upstream `model` field loses the prefix.
-
-| Prefix | Provider | Default base URL |
-|--------|----------|------------------|
-| `on-nim/` | NVIDIA NIM (also every unprefixed legacy id) | `https://integrate.api.nvidia.com/v1` |
-| `on-opr/` | OpenRouter | `https://openrouter.ai/api/v1` |
-| `on-tkr/` | TokenRouter | `https://api.tokenrouter.com/v1` |
-| `on-exp/` | Experiential | `https://api.experientiallabs.ai/v1` |
-
-- `keys.json` holds the NVIDIA NIM keys. `provider-keys.json` holds one key array
-  per other provider (`openrouter`, `tokenrouter`, `experiential`), or the
-  documented environment variables (`OPENROUTER_API_KEY`, `ER0S_OPENROUTER_API_KEY`,
-  `TOKENROUTER_API_KEY`, `TOKENROUTER_API_KEY_SOLISO`, `EXPERIENTIAL_API_KEY`,
-  and their variants) can supply them.
-- Base URLs can be overridden with `provider-endpoints.json`
-  (`{"tokenrouter":"https://..."}`) or the environment variables
-  `OPENVIDIA_OPENROUTER_BASE_URL`, `OPENVIDIA_TOKENROUTER_BASE_URL` and
-  `OPENVIDIA_EXPERIENTIAL_BASE_URL`. Only HTTPS or loopback HTTP is accepted.
-- `GET /v1/models` merges the NIM list, with legacy unprefixed ids and the
-  `openvidia` alias first, and each configured provider's prefixed **free**
-  catalog. Paid provider models (including per-request or per-media prices) are
-  hidden by default; `OPENVIDIA_INCLUDE_PAID=1` lists them too. Provider catalogs
-  are cached for five minutes; a failure keeps the last good list and waits
-  thirty seconds before retrying.
-- An explicit prefixed model is never silently rewritten to another model. The
-  payload of a non-NIM provider is not altered beyond stripping the prefix from
-  `model`: NIM thinking/effort options and compaction apply only to NIM.
-- Cross-provider failover happens only through an explicit
-  `provider-failover.json` map such as
-  `{"on-nim/vendor/a": ["on-tkr/vendor/a"]}`. `X-OpenVidia-Strict-Model: 1`
-  disables it. Every failover is visible in `X-OpenVidia-Provider`,
-  `X-OpenVidia-Served-Model` and `X-OpenVidia-Failover` and recorded in
-  `failover.jsonl`.
-- `/ops/providers`, `/ops/keys?provider=on-opr`, `/api/providers` and the
-  dashboard Providers panel expose per-provider pools, keys, health and catalog
-  state.
 
 ### Rotation and timeouts
 
@@ -333,46 +284,17 @@ overflow rejection and stores it in `model_limits.json`.
 
 ---
 
-## Native harness
-
-`openvidia-harness` is the native Rust desktop harness in this workspace. It is
-like herdr in shape: a persistent headless runtime owns projects, workers,
-child processes and state, and the Rune client is a native front over that
-runtime. TeamSwarm is ported into Rust inside the binary (`.teamswarm` and
-`docs/squadra/giro-*/` formats stay compatible); it is not a Node plugin or
-sidecar. The OpenVidia multi-provider engine is embedded in the same process as
-the bridge, so `openvidia-harness serve` offers `/v1/*`, `/v1/messages`,
-`/v1/responses` and `/v1internal:*` while also exposing the harness API.
-
-```bash
-cargo build --release -p ov-harness --bins    # openvidia-harness and teamswarm
-openvidia-harness --snap harness.png          # headless proof of the Rune client
-openvidia-harness serve --root .
-teamswarm docs/squadra/giro-N --parallelo 2   # native round engine (OpenCode workers in ~/.cache/teamswarm)
-teamswarm --stato | --voto | --guardia --una-volta
-```
-
-The Rune window has Board, Providers and Workers views, project and round
-navigation, order cards, a native "Plan worker" action, provider pool and free
-catalog status, and worker logs/status. The addressable state, commands and API
-are documented in [docs/rust/HARNESS.md](docs/rust/HARNESS.md). Rune is pinned
-to its `dev` revision in `rust/Cargo.toml`; the existing web dashboard remains
-as a compatibility surface on the proxy port.
-
----
-
 ## Dashboard
 
-`openvidia-rs` opens the browser dashboard; the native Rune desktop window is
-`openvidia-harness`. The proxy binary itself keeps no native window or tray.
+`openvidia-rs` opens the dashboard in the system browser. There is no native
+window or tray in this build.
 
 | Section | Contents |
 |---------|----------|
 | Status | Proxy state, port, active model, thinking and effort for the active model, fallback, start/stop/restart |
 | Stats | Requests, success, rotations, cooldowns, RPM |
-| Models | Tested tools, Recent, Favorites, All, provider filter, search and checks, model logos, Antigravity list scope, p95 TTFT and tokens/s from live traffic |
-| Keys | NVIDIA NIM per-key health, cooldown, RPM, add and remove |
-| Providers | Per-provider pools, endpoint health, catalog counts, add and remove provider keys |
+| Models | Tested tools, Recent, Favorites, All, search and checks, model logos, Antigravity list scope, p95 TTFT and tokens/s from live traffic |
+| Keys | Per-key health, cooldown, RPM, add and remove |
 | Model health | Per-model reliability, p95 TTFT and tokens/s from live traffic |
 | Activity | Live SSE log stream |
 | Daily bench | Quality score from the daily coding bench, marked stale after 24 hours |
@@ -391,10 +313,7 @@ installations use the same files and schemas.
 
 | File | Purpose |
 |------|---------|
-| `keys.json` | NVIDIA NIM API keys |
-| `provider-keys.json` | API keys for OpenRouter, TokenRouter and Experiential (`{"openrouter":[...]}`) |
-| `provider-endpoints.json` | Optional base URL overrides per prefixed provider |
-| `provider-failover.json` | Optional explicit cross-provider failover targets per prefixed model |
+| `keys.json` | API keys |
 | `presets.json` | Starred models |
 | `active_model` | Active model |
 | `model_options.json` | Thinking/effort policy and fallback |
@@ -404,7 +323,7 @@ installations use the same files and schemas.
 | `model-validation.json` | Expiring tool-check evidence |
 | `build-catalog.json` | NVIDIA Build metadata cache |
 | `endpoints.json` | Additional NVIDIA endpoints |
-| `providers.json` | Optional legacy fallback providers (unchanged) |
+| `providers.json` | Optional fallback providers |
 | `cloudcode_model` | Model the `openvidia` alias uses inside Antigravity |
 | `control_token` | Token the dashboard and `/api/*` use, generated on first start |
 | `cli_targets.json` | Per-client command lines used by `openvidia-rs run` |
@@ -432,10 +351,6 @@ when they are set.
 | `OPENVIDIA_LOAD_THRESHOLD` | 16 | While the host one-minute load average is above this value, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`. Set to 0 to disable the load cap. |
 | `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. The default implements the 18 December 2026 capacity rule: at most 3 OpenVidia agents when soliso load is above 16. |
 | `OPENVIDIA_UPSTREAM_ENDPOINTS` | from `endpoints.json` | Comma-separated upstream endpoints, and it wins over the file. |
-| `OPENVIDIA_INCLUDE_PAID` | off | `1` includes paid models in prefixed provider catalogs; by default only free models are listed. |
-| `OPENVIDIA_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL; wins over `provider-endpoints.json`. |
-| `OPENVIDIA_TOKENROUTER_BASE_URL` | `https://api.tokenrouter.com/v1` | TokenRouter base URL; wins over `provider-endpoints.json`. |
-| `OPENVIDIA_EXPERIENTIAL_BASE_URL` | `https://api.experientiallabs.ai/v1` | Experiential base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
 | `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |
 | `OPENVIDIA_LOG_FORMAT` | text | `json` writes the log lines as JSON. |
@@ -455,11 +370,11 @@ when they are set.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `*` | `/v1/{path}` | Forward to the prefixed provider, or NVIDIA NIM for legacy ids |
+| `*` | `/v1/{path}` | Forward to NVIDIA NIM |
 | `POST` | `/v1/responses` | OpenAI Responses adapter |
 | `POST` | `/v1/messages` | Anthropic Messages adapter |
 | `POST` | `/v1internal:{method}` | Antigravity Cloud Code adapter: our models answer, everything else goes to Google with the account token the app sent |
-| `GET` | `/v1/models` | Merged NIM and prefixed free provider catalogs plus Build metadata |
+| `GET` | `/v1/models` | Live API catalog plus Build metadata |
 | `GET` | `/health` | Health and key count |
 | `GET` | `/ready` | Whether the proxy can serve requests |
 | `GET` | `/api/status` | Dashboard state, token protected |
@@ -476,17 +391,14 @@ when they are set.
 | `GET/POST` | `/api/fallback` | Fallback policy |
 | `GET/POST` | `/api/cloudcode-scope` | Antigravity list scope (favorites only) |
 | `POST` | `/api/start`, `/api/stop`, `/api/restart` | Proxy lifecycle, token protected |
-| `GET` | `/api/model-health` | Learned per-model health across all providers |
-| `GET` | `/api/providers` | Per-provider pools, masked keys, catalogs and endpoints, token protected |
-| `POST` | `/api/provider-keys/add`, `/api/provider-keys/remove` | Add or remove a provider key, token protected |
+| `GET` | `/api/model-health` | Learned per-model health |
 | `GET` | `/api/logos` | Model family logo index |
 | `GET` | `/logos/{file}` | Bundled model family logo |
 | `GET` | `/logos/catalog.json` | Logo catalog for sidecars |
 | `POST` | `/api/test-model`, `/api/validate-model` | Bounded tool and availability probes, token protected |
 | `GET` | `/api/logs/stream` | Live SSE activity stream, token protected |
 | `GET` | `/ops/health` | Pool, endpoints and recent logs |
-| `GET` | `/ops/keys` | Per-key counters and cooldowns (`?provider=on-opr` selects a provider) |
-| `GET` | `/ops/providers` | Per-provider pool, endpoint and catalog summary |
+| `GET` | `/ops/keys` | Per-key counters and cooldowns |
 | `GET` | `/ops/traffic` | Per-model samples, reliability, TTFT p50/p95, total p50 and tokens/s |
 | `GET` | `/ops/bench` | Daily quality bench merged with the live model list |
 

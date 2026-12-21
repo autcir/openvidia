@@ -389,10 +389,8 @@ pub async fn messages_handler(
     }
     let mut ids = |p: &str| new_id(p);
     let mut payload = anth::build_chat_payload(&parsed, &model, vision, &mut ids);
-    if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
-        crate::model_options::apply(&st.config_dir, &mut payload);
-        crate::compact::compact_payload(&st, &mut payload).await;
-    }
+    crate::model_options::apply(&st.config_dir, &mut payload);
+    crate::compact::compact_payload(&st, &mut payload).await;
     let want_stream = parsed
         .get("stream")
         .and_then(Value::as_bool)
@@ -555,10 +553,8 @@ pub async fn responses_handler(
     let vision = model_has_vision(&st, &model);
     let mut ids = |p: &str| new_id(p);
     let mut payload = resp::build_chat_payload(&parsed, &model, vision, &mut ids);
-    if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
-        crate::model_options::apply(&st.config_dir, &mut payload);
-        crate::compact::compact_payload(&st, &mut payload).await;
-    }
+    crate::model_options::apply(&st.config_dir, &mut payload);
+    crate::compact::compact_payload(&st, &mut payload).await;
     let strict = is_strict(&headers);
     let want_stream = parsed
         .get("stream")

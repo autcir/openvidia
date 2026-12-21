@@ -7,7 +7,6 @@ members = [
   "crates/ov-probe",
   "crates/ov-protocol",
   "crates/ov-app",
-  "crates/ov-harness",
 ]
 
 # The shipped binary: max performance, one codegen unit, no symbols.
@@ -17,7 +16,7 @@ codegen-units = 1
 strip = "symbols"
 
 [workspace.package]
-version = "4.0.0"
+version = "3.0.3"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
@@ -41,4 +40,3 @@ subtle = "2.6"
 http-body-util = "0.1"
 # Approved by the owner for `setup` (ADR-015): comment-preserving Jcode edits.
 toml_edit = "0.25"
-rune = { git = "https://github.com/anomalyco/rune", rev = "7bd7367cc8ca07f46ae8c80793c07e23f1ff0783", default-features = false }

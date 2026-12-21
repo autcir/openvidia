@@ -1,27 +1,22 @@
-# OpenVidia — multi-provider, multi-key proxy
+# OpenVidia — multi-key proxy for NVIDIA NIM
 
 ## Scope and architecture
 
-OpenVidia runs a local OpenAI-compatible endpoint for NVIDIA NIM, OpenRouter,
-TokenRouter and Experiential models, with optional provider failover and a
-browser dashboard. It does not provide offline inference or guarantee
-uninterrupted provider availability.
+OpenVidia runs a local OpenAI-compatible endpoint for remote NVIDIA-hosted
+models, with optional provider failover and a browser dashboard. It does not
+provide offline inference or guarantee uninterrupted provider availability.
 
 ```text
-Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM      (legacy ids, on-nim/)
-                                     |-> OpenRouter    (on-opr/)
-                                     |-> TokenRouter   (on-tkr/)
-                                     `-> Experiential  (on-exp/)
+Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM
                             |-- chat/completions: OpenCode and OpenAI-compatible clients
                             |-- responses: Codex adapter
                             |-- messages: Claude Code adapter
-                            `-- models: merged provider catalogs plus official Build metadata
+                            `-- models: live API catalog plus official Build metadata
 ```
 
 | Crate | Responsibility |
 |---|---|
 | `ov-app` | HTTP server, dashboard, CLI, adapters and application state |
-| `ov-harness` | Native Rune desktop client, native TeamSwarm round/vote/guard/bacheca CLI (`teamswarm`), Rust runtime and harness API; embeds the OpenVidia bridge |
 | `ov-config-core` | Config paths, key store, control token, atomic writes |
 | `ov-http` | Upstream client, endpoint breaker, relay and provider fallback |
 | `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |
@@ -40,15 +35,6 @@ Never replay tool calls after output has reached a client. Model availability,
 tool support and provider compatibility require evidence; catalog presence
 alone proves none of them.
 
-Providers live in `ov-app/src/providers.rs` (prefix parser, endpoint resolution,
-failover map, catalog normalization and free-model filter) and `ov-app/src/provider_registry.rs`
-(per-provider `NativePool`, `EndpointBreaker`, catalog cache). Prefix parsing
-rewrites only the upstream `model` field. Explicit prefixed requests never swap
-to a different model; cross-provider failover follows only
-`provider-failover.json` and is blocked by `X-OpenVidia-Strict-Model: 1`.
-Failover and provider identity are visible in response headers and logs. See
-[docs/rust/MULTIPROVIDER.md](docs/rust/MULTIPROVIDER.md).
-
 ## Installation and lifecycle
 
 ```bash
@@ -60,12 +46,10 @@ openvidia-rs foreground           # own the proxy in this terminal/service
 openvidia-rs run codex            # process-local client environment; no config edits
 ```
 
-The release tarball is built by `packaging/rust/package.sh`. `openvidia-rs` has
-no native window or tray; `openvidia-harness` is the native Rune desktop client
-and headless runtime (`--snap` renders it headlessly). Starting the application
-must not rewrite client configuration or terminate an existing listener. The
-launcher only opens the dashboard; restart is requested through the
-authenticated process owner.
+The release tarball is built by `packaging/rust/package.sh`. There is no native
+window or tray in this build. Starting the application must not rewrite client
+configuration or terminate an existing listener. The launcher only opens the
+dashboard; restart is requested through the authenticated process owner.
 
 ## Development
 
@@ -122,12 +106,10 @@ not update together.
 
 Keys and administrative tokens live under the platform configuration directory
 (`~/.config/openvidia/` on Linux by default). Never commit them or include them
-in reports. Important files include `keys.json` (NIM), `provider-keys.json` (OpenRouter,
-TokenRouter, Experiential), `control_token`, `presets.json`, `active_model`,
-`compaction.json`, `timeouts.json`, `model_limits.json`, `model_options.json`,
-`model-validation.json`, optional `provider-endpoints.json`,
-`provider-failover.json`, and the optional `build-catalog.json` metadata cache.
-Never commit `keys.json` or `provider-keys.json`.
+in reports. Important files include `keys.json`, `control_token`, `presets.json`,
+`active_model`, `compaction.json`, `timeouts.json`, `model_limits.json`,
+`model_options.json`, `model-validation.json`, and the optional
+`build-catalog.json` metadata cache.
 
 See [security policy](SECURITY.md) before changing access controls or exposing
 any endpoint beyond loopback. Rollback to the archived Python tree is documented

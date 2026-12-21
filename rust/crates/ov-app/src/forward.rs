@@ -25,7 +25,6 @@ use serde_json::{Value, json};
 use crate::embeddings::EmbeddingCache;
 use crate::model_options;
 use crate::pool::NativePool;
-use crate::providers::{self, ProviderId};
 use crate::routing::Routing;
 use crate::swap::{self, Failover};
 use crate::upstream::{ChatSender, Opened, OpenedBody, forwarded_from};
@@ -39,8 +38,7 @@ pub const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
 pub struct AppState {
     pub pool: Arc<NativePool>,
     pub up: Upstream,
-    pub breaker: Arc<EndpointBreaker>,
-    pub providers: Arc<crate::provider_registry::ProviderRegistry>,
+    pub breaker: EndpointBreaker,
     pub emb: Mutex<EmbeddingCache>,
     pub config_dir: PathBuf,
     /// Per-user data directory: the failover log lives here.
@@ -260,14 +258,6 @@ impl Drop for Claim {
     }
 }
 
-impl Claim {
-    /// The pool that owns the claimed key, so stream errors score the provider
-    /// that actually served the request.
-    pub fn pool(&self) -> &Arc<NativePool> {
-        &self.pool
-    }
-}
-
 pub struct Forwarded {
     pub opened: Opened,
     pub claim: Claim,
@@ -387,17 +377,13 @@ async fn forward_inner(
 ) -> Result<Forwarded, Failure> {
     let mut permit = try_acquire_in_flight(st)?;
     let mut swap: Option<Failover> = None;
-    let requested = req
+    let mut model = req
         .payload
         .as_ref()
         .and_then(|p| p.get("model"))
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    if providers::parse_prefixed(&requested).is_some() {
-        return forward_explicit(st, req, initial_probe, permit.take(), requested).await;
-    }
-    let mut model = requested;
     let is_chat = req.path.ends_with("chat/completions");
     let streaming_chat = is_chat
         && req
@@ -502,7 +488,6 @@ async fn forward_inner(
         last_url = url.clone();
         let mut res = rotate_once(
             st,
-            &st.pool,
             &req,
             &url,
             &model,
@@ -536,7 +521,6 @@ async fn forward_inner(
                     eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
                     res = rotate_once(
                         st,
-                        &st.pool,
                         &req,
                         &url,
                         &model,
@@ -637,7 +621,6 @@ async fn forward_inner(
                 eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
                 let retried = rotate_once(
                     st,
-                    &st.pool,
                     &req,
                     &last_url,
                     &model,
@@ -708,221 +691,6 @@ async fn forward_inner(
     })
 }
 
-/// Explicit `on-<provider>/<model>` requests: strip the prefix only in the
-/// upstream payload, use that provider's pool and breaker, never swap to a
-/// different model silently. Cross-provider failover only follows the explicit
-/// `provider-failover.json` map and never runs for strict requests.
-async fn forward_explicit(
-    st: &Arc<AppState>,
-    req: Request<'_>,
-    initial_probe: bool,
-    permit: Option<InFlightPermit>,
-    requested_model: String,
-) -> Result<Forwarded, Failure> {
-    let is_chat = req.path.ends_with("chat/completions");
-    let streaming_chat = is_chat
-        && req
-            .payload
-            .as_ref()
-            .and_then(|p| p.get("stream"))
-            .and_then(Value::as_bool)
-            == Some(true);
-    let forward_headers = forwarded_from(req.headers);
-    let mut targets = vec![requested_model.clone()];
-    if req.provider_fallback && !req.strict_model {
-        let map = providers::load_failover_map(&st.config_dir);
-        if let Some(extra) = map.get(&requested_model) {
-            for target in extra {
-                if !targets.contains(target) {
-                    targets.push(target.clone());
-                }
-            }
-        }
-    }
-    let mut last_status: u16 = 503;
-    let mut last_target = requested_model.clone();
-    let mut last_outcome = Outcome::default();
-    let mut had_attempt = false;
-    let mut previous_reason = "unavailable";
-    let mut circuit_retry: Option<u64> = None;
-    for target in &targets {
-        let Some((provider, upstream)) = providers::parse_prefixed(target) else {
-            continue;
-        };
-        let Some(runtime) = st.providers.get(provider) else {
-            previous_reason = "unavailable";
-            continue;
-        };
-        last_target = target.clone();
-        let pool_model = if provider == ProviderId::Nim {
-            upstream.to_string()
-        } else {
-            target.clone()
-        };
-        if runtime.pool.is_model_circuit_open(&pool_model) {
-            let retry = runtime.pool.circuit_retry_after_s(&pool_model);
-            circuit_retry = Some(retry);
-            previous_reason = "circuit";
-            last_status = 503;
-            st.log(&format!("🔴 {target} circuit OPEN"));
-            continue;
-        }
-        let candidates = runtime.pool.candidates(&pool_model);
-        if candidates.is_empty() {
-            st.log(&format!("✗ No valid keys available for {target}"));
-            previous_reason = "no-keys";
-            last_status = 503;
-            continue;
-        }
-        let eligible: HashSet<String> = candidates.iter().map(|(_, k)| k.clone()).collect();
-        let body = explicit_body(st, &req, provider, upstream);
-        let mut outcome = Outcome::default();
-        let mut found: Option<(Opened, String)> = None;
-        for endpoint in runtime.breaker.candidates_or_all() {
-            let url = format!("{endpoint}{}", req.path);
-            let res = rotate_once(
-                st,
-                &runtime.pool,
-                &req,
-                &url,
-                &pool_model,
-                &eligible,
-                body.clone(),
-                &forward_headers,
-                streaming_chat,
-                initial_probe,
-            )
-            .await;
-            outcome = res.outcome;
-            if let Some((opened, key, _idx)) = res.resp {
-                runtime.breaker.mark_success(&url);
-                found = Some((opened, key));
-                break;
-            }
-            let status = outcome.status.unwrap_or(0);
-            if status >= 500 && status != 504 {
-                runtime.breaker.mark_failure(&url);
-            }
-            if matches!(
-                outcome.class,
-                Some(FailureClassTag::Deterministic) | Some(FailureClassTag::QueueTimeout)
-            ) {
-                break;
-            }
-        }
-        if let Some((opened, key)) = found {
-            st.success.fetch_add(1, Ordering::Relaxed);
-            let swap = (target != &requested_model).then(|| Failover {
-                requested: requested_model.clone(),
-                served: target.clone(),
-                reason: previous_reason,
-            });
-            if is_chat && let Some(sw) = &swap {
-                swap::record(&st.data_dir, sw);
-            }
-            return Ok(Forwarded {
-                opened,
-                claim: Claim {
-                    pool: runtime.pool.clone(),
-                    key,
-                },
-                model: target.clone(),
-                provider: Some(provider.id().to_string()),
-                swap,
-                permit,
-            });
-        }
-        had_attempt = true;
-        last_outcome = outcome;
-        if let Some(s) = last_outcome.status.filter(|s| *s != 0) {
-            last_status = s;
-        }
-        let exempt = matches!(
-            last_outcome.class,
-            Some(FailureClassTag::Exhausted) | Some(FailureClassTag::QueueTimeout)
-        );
-        if !exempt {
-            record_final_model_failure(&runtime.pool, &pool_model, &last_outcome);
-        }
-        if last_outcome.class == Some(FailureClassTag::Deterministic) {
-            crate::compact::note_context_limit(&st.config_dir, &pool_model, &last_outcome.body);
-            return Err(Failure {
-                status: if last_status == 0 { 400 } else { last_status },
-                body: json!({
-                    "error": error_message(&last_outcome, "request rejected"),
-                    "last_upstream_status": last_status
-                }),
-                retry_after: None,
-            });
-        }
-        previous_reason = if last_outcome.class == Some(FailureClassTag::NotServed) {
-            "not-served"
-        } else {
-            "unavailable"
-        };
-    }
-    if !had_attempt {
-        if previous_reason == "circuit"
-            && let Some(retry) = circuit_retry
-        {
-            return Err(Failure {
-                status: 503,
-                body: json!({
-                    "error": circuit_message(&last_target, retry, "circuit open")
-                }),
-                retry_after: Some(retry),
-            });
-        }
-        return Err(Failure::new(
-            503,
-            format!("no valid keys available for {last_target}"),
-        ));
-    }
-    if last_outcome.class == Some(FailureClassTag::QueueTimeout) {
-        return Err(Failure {
-            status: 503,
-            body: json!({
-                "error": queue_message(&last_target),
-                "last_upstream_status": 503
-            }),
-            retry_after: Some(QUEUE_RETRY_AFTER_S),
-        });
-    }
-    let mut msg = String::from("all keys exhausted");
-    msg.push_str(&format!(" for {last_target}"));
-    Err(Failure {
-        status: last_status,
-        body: json!({
-            "error": error_message(&last_outcome, &msg),
-            "last_upstream_status": last_status
-        }),
-        retry_after: None,
-    })
-}
-
-/// Outbound body for an explicit provider request: only the `model` field loses
-/// its prefix (and NIM still receives its own profile normalization and model
-/// options, which never touch the other providers' payloads).
-fn explicit_body(
-    st: &AppState,
-    req: &Request<'_>,
-    provider: ProviderId,
-    upstream: &str,
-) -> Option<Bytes> {
-    let payload = req.payload.as_ref()?;
-    if !payload.is_object() {
-        return req.raw_body.clone();
-    }
-    let mut outbound = payload.clone();
-    outbound["model"] = json!(upstream);
-    if provider == ProviderId::Nim {
-        model_options::apply(&st.config_dir, &mut outbound);
-        let profile = crate::model_profiles::get(Some(upstream));
-        crate::model_profiles::normalize_payload(&profile, &mut outbound);
-    }
-    serde_json::to_vec(&outbound).ok().map(Bytes::from)
-}
-
 fn strict_header(req: &Request<'_>) -> Option<&'static str> {
     req.strict_model.then_some("1")
 }
@@ -971,7 +739,6 @@ fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<By
 #[allow(clippy::too_many_arguments)]
 async fn rotate_once(
     st: &Arc<AppState>,
-    pool: &Arc<NativePool>,
     req: &Request<'_>,
     url: &str,
     model: &str,
@@ -997,11 +764,11 @@ async fn rotate_once(
         "catch-all"
     };
     rotation_phase(
-        &**pool,
+        &*st.pool,
         &sender,
         model,
         eligible,
-        &phase_config_for(pool, model, initial_probe),
+        &phase_config_for(&st.pool, model, initial_probe),
         log_tag,
         req.caller.as_deref().unwrap_or_default(),
     )

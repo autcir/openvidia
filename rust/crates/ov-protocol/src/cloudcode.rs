@@ -12,9 +12,6 @@ pub struct CloudModel {
     pub display_name: String,
     pub context_window: u32,
     pub max_output: u32,
-    /// Effort levels the model accepts, already reduced to the suffixes the picker
-    /// knows (`low`, `medium`, `high`, `xhigh`). Empty means no effort submenu.
-    pub efforts: Vec<String>,
 }
 
 /// Free-tier account, already onboarded, with a fixed local project. The app registers the project id and the
@@ -78,247 +75,27 @@ fn model_entry(model: &CloudModel, placeholder: usize) -> Value {
     })
 }
 
-/// Effort suffixes the Antigravity picker knows, in submenu order.
-pub const EFFORT_SUFFIXES: [&str; 4] = ["low", "medium", "high", "xhigh"];
-
-/// `thinkingLevel` the app keeps on each variant (same scale as the add-model
-/// reference: low 1, medium 2, high 3, xhigh 100).
-fn thinking_level(suffix: &str) -> u32 {
-    match suffix {
-        "low" => 1,
-        "medium" => 2,
-        "high" => 3,
-        "xhigh" => 100,
-        _ => 0,
-    }
-}
-
-fn effort_label(suffix: &str) -> &'static str {
-    match suffix {
-        "low" => "Low",
-        "medium" => "Medium",
-        "high" => "High",
-        "xhigh" => "Extra high",
-        _ => "",
-    }
-}
-
-/// Maps the effort names upstream catalogs use onto the four suffixes the picker
-/// knows: `max` settles on `xhigh`, the off levels (`none`, `minimal`) on `low`.
-/// Duplicates are dropped and the result is ordered low → xhigh.
-pub fn app_efforts(raw: &[&str]) -> Vec<String> {
-    let mut out: Vec<&str> = Vec::new();
-    for name in raw {
-        let suffix = match *name {
-            "none" | "minimal" | "low" => "low",
-            "medium" => "medium",
-            "high" => "high",
-            "xhigh" | "max" => "xhigh",
-            _ => continue,
-        };
-        if !out.contains(&suffix) {
-            out.push(suffix);
-        }
-    }
-    out.sort_by_key(|suffix| {
-        EFFORT_SUFFIXES
-            .iter()
-            .position(|s| s == suffix)
-            .unwrap_or(usize::MAX)
-    });
-    out.into_iter().map(str::to_string).collect()
-}
-
-fn variant_entry(model: &CloudModel, placeholder: usize, suffix: &str) -> Value {
-    let mut entry = model_entry(model, placeholder);
-    entry["displayName"] = json!(format!("{} ({})", model.display_name, effort_label(suffix)));
-    entry["modelUrl"] = json!(format!("gemini-api://{}@{}", model.id, suffix));
-    entry["supportsThinking"] = json!(true);
-    entry["thinkingLevel"] = json!(thinking_level(suffix));
-    entry
-}
-
-fn default_suffix<'a>(levels: &[&'a str]) -> &'a str {
-    if levels.contains(&"high") {
-        "high"
-    } else {
-        levels.last().copied().unwrap_or("low")
-    }
-}
-
-/// One picker row: `key` is what the app sends back as the model id and `provider`
-/// is the sort section it belongs to.
-struct Row {
-    key: String,
-    provider: &'static str,
-}
-
-/// The entries our catalog advertises. A model with effort levels becomes one row
-/// per level (`<id>-<suffix>` keys in `models`) plus a `groupedModels` entry, which
-/// is what makes the picker fold them into one row with a "Thinking effort"
-/// submenu; a model without efforts stays one row under its own id.
-struct Catalog {
-    models: serde_json::Map<String, Value>,
-    grouped: serde_json::Map<String, Value>,
-    rows: Vec<Row>,
-}
-
-fn build_catalog(models: &[CloudModel], mut slot: impl FnMut() -> usize) -> Catalog {
-    let mut entries = serde_json::Map::new();
-    let mut grouped = serde_json::Map::new();
-    let mut rows = Vec::new();
-    for model in models {
-        let provider = provider_of(&model.id);
-        let levels: Vec<&str> = model
-            .efforts
-            .iter()
-            .map(String::as_str)
-            .filter(|suffix| EFFORT_SUFFIXES.contains(suffix))
-            .collect();
-        if levels.is_empty() {
-            entries.insert(model.id.clone(), model_entry(model, slot()));
-            rows.push(Row {
-                key: model.id.clone(),
-                provider,
-            });
-            continue;
-        }
-        let mut supported = Vec::new();
-        for suffix in &levels {
-            let key = format!("{}-{}", model.id, suffix);
-            entries.insert(key.clone(), variant_entry(model, slot(), suffix));
-            rows.push(Row { key, provider });
-            supported.push(json!({
-                "thinkingSuffix": suffix,
-                "thinkingDisplayName": effort_label(suffix),
-            }));
-        }
-        grouped.insert(
-            model.id.clone(),
-            json!({
-                "displayName": model.display_name,
-                "defaultThinkingSuffix": default_suffix(&levels),
-                "supportedThinkingLevels": supported,
-            }),
-        );
-    }
-    Catalog {
-        models: entries,
-        grouped,
-        rows,
-    }
-}
-
-/// Provider for a model id, used to split `agentModelSorts` into one section per
-/// provider so the Antigravity model picker shows provider names and the models
-/// of each provider underneath.
-fn provider_of(id: &str) -> &'static str {
-    if let Some(rest) = id.strip_prefix("on-") {
-        match rest.split_once('/') {
-            Some((provider, _)) => match provider {
-                "nim" => "NVIDIA NIM",
-                "opr" => "OpenRouter",
-                "tkr" => "TokenRouter",
-                "exp" => "Experiential",
-                "zen" => "OpenCode Zen",
-                _ => "OpenVidia",
-            },
-            None => "OpenVidia",
-        }
-    } else if id == "openvidia" {
-        "OpenVidia"
-    } else if id.starts_with("claude-") {
-        "Anthropic"
-    } else if id.contains('/') {
-        // The unprefixed catalog is NVIDIA NIM.
-        "NVIDIA NIM"
-    } else {
-        "OpenVidia"
-    }
-}
-
-/// One `agentModelSorts` entry per provider, in a fixed order. Each entry has one
-/// group holding the picker row keys of that provider.
-fn provider_sorts(rows: &[Row]) -> Vec<Value> {
-    const ORDER: &[&str] = &[
-        "NVIDIA NIM",
-        "OpenRouter",
-        "TokenRouter",
-        "Experiential",
-        "OpenCode Zen",
-        "Anthropic",
-        "OpenVidia",
-    ];
-    let mut by_provider: std::collections::BTreeMap<String, Vec<String>> =
-        std::collections::BTreeMap::new();
-    for row in rows {
-        by_provider
-            .entry(row.provider.to_string())
-            .or_default()
-            .push(row.key.clone());
-    }
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for provider in ORDER {
-        if let Some(ids) = by_provider.get(*provider) {
-            out.push(json!({
-                "displayName": provider,
-                "groups": [{"displayName": "Models", "modelIds": ids}],
-            }));
-            seen.insert(provider.to_string());
-        }
-    }
-    for (provider, ids) in &by_provider {
-        if !seen.contains(provider) {
-            out.push(json!({
-                "displayName": provider,
-                "groups": [{"displayName": "Models", "modelIds": ids}],
-            }));
-        }
-    }
-    out
-}
-
 /// Only our models (no Google account, or Google unreachable).
 pub fn fetch_available_models(models: &[CloudModel]) -> Value {
-    let mut next = 400;
-    let catalog = build_catalog(models, || {
-        let placeholder = next;
-        next += 1;
-        placeholder
-    });
-    // The default row is the first model's default level: the grouped default for a
-    // thinking model, the bare id otherwise.
-    let default_id = models
-        .first()
-        .map(|model| {
-            let levels: Vec<&str> = model
-                .efforts
-                .iter()
-                .map(String::as_str)
-                .filter(|suffix| EFFORT_SUFFIXES.contains(suffix))
-                .collect();
-            if levels.is_empty() {
-                model.id.clone()
-            } else {
-                format!("{}-{}", model.id, default_suffix(&levels))
-            }
-        })
-        .unwrap_or_default();
-    let mut body = json!({
-        "models": Value::Object(catalog.models),
-        "defaultAgentModelId": default_id,
-        "agentModelSorts": provider_sorts(&catalog.rows),
-    });
-    if !catalog.grouped.is_empty() {
-        body["groupedModels"] = Value::Object(catalog.grouped);
-    }
-    body
+    let entries: serde_json::Map<String, Value> = models
+        .iter()
+        .enumerate()
+        .map(|(index, model)| (model.id.clone(), model_entry(model, 400 + index)))
+        .collect();
+    // The model picker is built from `agentModelSorts` (groups of ids); the map alone shows an empty list.
+    let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
+    json!({
+        "models": Value::Object(entries),
+        "defaultAgentModelId": ids.first().copied().unwrap_or(""),
+        "agentModelSorts": [{
+            "displayName": "OpenVidia",
+            "groups": [{ "modelIds": ids }],
+        }],
+    })
 }
 
 /// Adds our models to the real `fetchAvailableModels` answer of Google: native entries, defaults and sorts stay.
-/// Placeholders already used by Google are skipped; our row keys join every existing group, or new provider
-/// sorts when there are none.
+/// Placeholders already used by Google are skipped; our ids join every existing group, or a new sort if none.
 pub fn merge_models(upstream: &Value, ours: &[CloudModel]) -> Value {
     let mut result = match upstream {
         Value::Object(map) => Value::Object(map.clone()),
@@ -340,58 +117,52 @@ pub fn merge_models(upstream: &Value, ours: &[CloudModel]) -> Value {
         })
         .unwrap_or_default();
     let mut next = 400;
-    let catalog = build_catalog(ours, || {
-        while used.contains(&next) {
-            next += 1;
-        }
-        let placeholder = next;
-        next += 1;
-        placeholder
-    });
     let mut entries = result
         .get("models")
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    for (key, entry) in catalog.models {
-        entries.insert(key, entry);
+    for model in ours {
+        while used.contains(&next) {
+            next += 1;
+        }
+        entries.insert(model.id.clone(), model_entry(model, next));
+        next += 1;
     }
     result["models"] = Value::Object(entries);
-    if !catalog.grouped.is_empty() {
-        let mut grouped = result
-            .get("groupedModels")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        for (key, entry) in catalog.grouped {
-            grouped.insert(key, entry);
-        }
-        result["groupedModels"] = Value::Object(grouped);
-    }
-    // Our models go into one section per provider and never into Google's groups:
-    // appending to every existing group mixed them into Google's sections and
-    // listed them once per group (the `openvidia` alias showed up twice).
-    let our_keys: std::collections::HashSet<&str> =
-        catalog.rows.iter().map(|row| row.key.as_str()).collect();
-    let mut sorts: Vec<Value> = Vec::new();
-    if let Some(google_sorts) = result.get("agentModelSorts").and_then(Value::as_array) {
-        for sort in google_sorts {
-            let mut cleaned = sort.clone();
-            if let Some(groups) = cleaned.get_mut("groups").and_then(Value::as_array_mut) {
-                for group in groups {
-                    if let Some(list) = group.get_mut("modelIds").and_then(Value::as_array_mut) {
-                        list.retain(|id| {
-                            id.as_str().map(|s| !our_keys.contains(s)).unwrap_or(true)
-                        });
+    let ids: Vec<Value> = ours.iter().map(|m| Value::String(m.id.clone())).collect();
+    let mut attached = false;
+    if let Some(sorts) = result
+        .get_mut("agentModelSorts")
+        .and_then(Value::as_array_mut)
+    {
+        for sort in sorts {
+            let Some(groups) = sort.get_mut("groups").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for group in groups {
+                let Some(list) = group.get_mut("modelIds").and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                for id in &ids {
+                    if !list.contains(id) {
+                        list.push(id.clone());
                     }
                 }
+                attached = true;
             }
-            sorts.push(cleaned);
         }
     }
-    let mut ours = provider_sorts(&catalog.rows);
-    ours.append(&mut sorts);
-    result["agentModelSorts"] = Value::Array(ours);
+    if !attached {
+        let sort = json!({"displayName": "OpenVidia", "groups": [{"modelIds": ids}]});
+        match result
+            .get_mut("agentModelSorts")
+            .and_then(Value::as_array_mut)
+        {
+            Some(sorts) => sorts.push(sort),
+            None => result["agentModelSorts"] = json!([sort]),
+        }
+    }
     result
 }
 
@@ -462,26 +233,14 @@ mod tests {
                 display_name: "Model A".to_string(),
                 context_window: 128_000,
                 max_output: 16_000,
-                efforts: Vec::new(),
             },
             CloudModel {
                 id: "model-b".to_string(),
                 display_name: "Model B".to_string(),
                 context_window: 64_000,
                 max_output: 8_000,
-                efforts: Vec::new(),
             },
         ]
-    }
-
-    fn model(id: &str, efforts: &[&str]) -> CloudModel {
-        CloudModel {
-            id: id.to_string(),
-            display_name: id.to_string(),
-            context_window: 128_000,
-            max_output: 8192,
-            efforts: efforts.iter().map(|s| s.to_string()).collect(),
-        }
     }
 
     #[test]
@@ -548,116 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn thinking_models_become_rows_with_a_grouped_submenu() {
-        let models = vec![
-            model("on-nim/moonshotai/kimi-k3.1-pro", &["low", "high", "xhigh"]),
-            model("model-b", &[]),
-        ];
-        let body = fetch_available_models(&models);
-        // The base id is not a row: the picker only sees the variants.
-        assert!(
-            body["models"]
-                .get("on-nim/moonshotai/kimi-k3.1-pro")
-                .is_none()
-        );
-        assert_eq!(
-            body["models"]["on-nim/moonshotai/kimi-k3.1-pro-low"]["displayName"],
-            "on-nim/moonshotai/kimi-k3.1-pro (Low)"
-        );
-        assert_eq!(
-            body["models"]["on-nim/moonshotai/kimi-k3.1-pro-low"]["supportsThinking"],
-            true
-        );
-        assert_eq!(
-            body["models"]["on-nim/moonshotai/kimi-k3.1-pro-low"]["thinkingLevel"],
-            1
-        );
-        assert_eq!(
-            body["models"]["on-nim/moonshotai/kimi-k3.1-pro-xhigh"]["thinkingLevel"],
-            100
-        );
-        assert_eq!(
-            body["models"]["on-nim/moonshotai/kimi-k3.1-pro-high"]["modelUrl"],
-            "gemini-api://on-nim/moonshotai/kimi-k3.1-pro@high"
-        );
-        assert_eq!(body["models"]["model-b"]["displayName"], "model-b");
-        // groupedModels folds the variants into one picker row with the submenu.
-        assert_eq!(
-            body["groupedModels"]["on-nim/moonshotai/kimi-k3.1-pro"]["displayName"],
-            "on-nim/moonshotai/kimi-k3.1-pro"
-        );
-        assert_eq!(
-            body["groupedModels"]["on-nim/moonshotai/kimi-k3.1-pro"]["defaultThinkingSuffix"],
-            "high"
-        );
-        assert_eq!(
-            body["groupedModels"]["on-nim/moonshotai/kimi-k3.1-pro"]["supportedThinkingLevels"],
-            json!([
-                {"thinkingSuffix": "low", "thinkingDisplayName": "Low"},
-                {"thinkingSuffix": "high", "thinkingDisplayName": "High"},
-                {"thinkingSuffix": "xhigh", "thinkingDisplayName": "Extra high"},
-            ])
-        );
-        assert!(body["groupedModels"].get("model-b").is_none());
-        // The sorts list the variant keys, never the bare id.
-        let ids: Vec<Value> = body["agentModelSorts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|sort| sort["groups"].as_array().into_iter().flatten())
-            .flat_map(|group| group["modelIds"].as_array().into_iter().flatten())
-            .cloned()
-            .collect();
-        assert!(ids.contains(&json!("on-nim/moonshotai/kimi-k3.1-pro-high")));
-        assert!(!ids.contains(&json!("on-nim/moonshotai/kimi-k3.1-pro")));
-        // The default is the first model's grouped default.
-        assert_eq!(
-            body["defaultAgentModelId"],
-            "on-nim/moonshotai/kimi-k3.1-pro-high"
-        );
-    }
-
-    #[test]
-    fn app_efforts_maps_and_orders() {
-        let raw = ["max", "none", "low", "xhigh", "medium", "high", "weird"];
-        assert_eq!(app_efforts(&raw), vec!["low", "medium", "high", "xhigh"]);
-        assert!(app_efforts(&[]).is_empty());
-    }
-
-    #[test]
-    fn provider_sorts_splits_by_provider() {
-        let models = vec![
-            model("on-nim/a", &[]),
-            model("on-opr/b", &[]),
-            model("on-tkr/c", &[]),
-            model("on-exp/d", &[]),
-            model("on-zen/e", &[]),
-            model("claude-x", &[]),
-            model("openvidia", &[]),
-            model("moonshotai/kimi-k3.1-pro", &[]),
-        ];
-        let body = fetch_available_models(&models);
-        let names: Vec<&str> = body["agentModelSorts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|sort| sort["displayName"].as_str())
-            .collect();
-        assert_eq!(
-            names,
-            vec![
-                "NVIDIA NIM",
-                "OpenRouter",
-                "TokenRouter",
-                "Experiential",
-                "OpenCode Zen",
-                "Anthropic",
-                "OpenVidia"
-            ]
-        );
-    }
-
-    #[test]
     fn route_maps_known_methods_and_rejects_unknown() {
         assert_eq!(route("loadCodeAssist"), Some("loadCodeAssist"));
         assert_eq!(route("onboardUser"), Some("onboardUser"));
@@ -683,16 +332,9 @@ mod tests {
         assert_eq!(out["models"]["gemini-x"]["displayName"], "Gemini X");
         assert_eq!(out["models"]["model-a"]["model"], "MODEL_PLACEHOLDER_M401");
         assert_eq!(out["models"]["model-b"]["model"], "MODEL_PLACEHOLDER_M402");
-        // Our rows get their own provider section, never Google's group.
-        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
         assert_eq!(
             out["agentModelSorts"][0]["groups"][0]["modelIds"],
-            json!(["model-a", "model-b"])
-        );
-        assert_eq!(out["agentModelSorts"][1]["displayName"], "Recommended");
-        assert_eq!(
-            out["agentModelSorts"][1]["groups"][0]["modelIds"],
-            json!(["gemini-x"])
+            json!(["gemini-x", "model-a", "model-b"])
         );
     }
 
@@ -702,79 +344,6 @@ mod tests {
         assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
         assert_eq!(out["models"].as_object().map(|m| m.len()), Some(2));
         assert_eq!(merge_models(&json!({"a": 1}), &[]), json!({"a": 1}));
-    }
-
-    #[test]
-    fn merge_models_adds_variants_and_grouped_models() {
-        let upstream = json!({
-            "models": {"gemini-x": {"displayName": "Gemini X", "model": "MODEL_PLACEHOLDER_M400"}},
-            "groupedModels": {"gemini-x": {"displayName": "Gemini X"}},
-            "agentModelSorts": [{"displayName": "Recommended", "groups": [{"modelIds": ["gemini-x"]}]}],
-        });
-        let ours = vec![model("on-nim/moonshotai/kimi-k3.1-pro", &["low", "high"])];
-        let out = merge_models(&upstream, &ours);
-        assert_eq!(
-            out["models"]["on-nim/moonshotai/kimi-k3.1-pro-low"]["model"],
-            "MODEL_PLACEHOLDER_M401"
-        );
-        assert_eq!(
-            out["models"]["on-nim/moonshotai/kimi-k3.1-pro-high"]["model"],
-            "MODEL_PLACEHOLDER_M402"
-        );
-        assert_eq!(
-            out["groupedModels"]["on-nim/moonshotai/kimi-k3.1-pro"]["defaultThinkingSuffix"],
-            "high"
-        );
-        assert_eq!(out["groupedModels"]["gemini-x"]["displayName"], "Gemini X");
-        assert_eq!(out["agentModelSorts"][0]["displayName"], "NVIDIA NIM");
-        assert_eq!(
-            out["agentModelSorts"][0]["groups"][0]["modelIds"],
-            json!([
-                "on-nim/moonshotai/kimi-k3.1-pro-low",
-                "on-nim/moonshotai/kimi-k3.1-pro-high"
-            ])
-        );
-        assert_eq!(out["agentModelSorts"][1]["displayName"], "Recommended");
-        assert_eq!(
-            out["agentModelSorts"][1]["groups"][0]["modelIds"],
-            json!(["gemini-x"])
-        );
-    }
-
-    #[test]
-    fn merge_models_never_duplicates_our_ids_in_google_groups() {
-        // Google sends two groups that list the same model: our rows must appear
-        // once, in their provider section, and not leak into either group.
-        let upstream = json!({
-            "models": {
-                "gemini-x": {"displayName": "Gemini X", "model": "MODEL_PLACEHOLDER_M400"},
-                "gemini-y": {"displayName": "Gemini Y", "model": "MODEL_PLACEHOLDER_M401"},
-            },
-            "agentModelSorts": [
-                {"displayName": "Recommended", "groups": [{"modelIds": ["gemini-x", "gemini-y"]}]},
-                {"displayName": "More", "groups": [{"modelIds": ["gemini-x"]}]},
-            ],
-        });
-        let ours = vec![model("openvidia", &[])];
-        let out = merge_models(&upstream, &ours);
-        let ids: Vec<String> = out["agentModelSorts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|sort| sort["groups"].as_array().into_iter().flatten())
-            .flat_map(|group| group["modelIds"].as_array().into_iter().flatten())
-            .filter_map(|id| id.as_str().map(str::to_string))
-            .collect();
-        assert_eq!(
-            ids.iter().filter(|id| *id == "openvidia").count(),
-            1,
-            "openvidia must appear once, got {ids:?}"
-        );
-        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
-        assert_eq!(
-            out["agentModelSorts"][0]["groups"][0]["modelIds"],
-            json!(["openvidia"])
-        );
     }
 
     #[test]
