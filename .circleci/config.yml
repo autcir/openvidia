@@ -141,6 +141,9 @@ jobs:
           command: |
             shellcheck --version
             git ls-files -z '*.sh' | xargs -0 shellcheck
+      - run:
+          name: Installer test
+          command: sh scripts/get.test.sh
 
 workflows:
   ci:

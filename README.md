@@ -31,6 +31,18 @@ the static site lives in `site/`, and the Pages workflow publishes it to the
 
 ## Quick Start
 
+### One command (Linux x86_64)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
+openvidia-rs setup
+```
+
+[`scripts/get.sh`](scripts/get.sh) downloads the tarball of the latest release (or `OPENVIDIA_VERSION`), checks it
+against the release's `.sha256` file, unpacks it in a temporary folder and runs the `install.sh` inside it. Nothing
+is installed when the checksum differs. It never uses root. Add `| sh -s -- --service` to also enable and restart
+the systemd user service. `sh scripts/get.test.sh` tests it against a fake release.
+
 ### Release tarball
 
 ```bash

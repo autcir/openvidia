@@ -272,7 +272,7 @@ const TAP_TARGETS = `(() => {
         scheme + ' the rail lists every section, numbered and visible', d.rail.length + '/' + d.sections.length)
       note(d.rail.every((r) => r.href === '#' + d.sections[Number(r.num) - 1]), scheme + ' rail order matches the sections',
         JSON.stringify(d.rail.map((r) => r.href)))
-      note(d.wells.length === 3 && d.wells.every((w) => w.head && w.pres === 1 && w.copy === 1 && w.fits && w.inside),
+      note(d.wells.length === 4 && d.wells.every((w) => w.head && w.pres === 1 && w.copy === 1 && w.fits && w.inside),
         scheme + ' every code well has a head, one block, a copy button and holds its own scroll',
         JSON.stringify(d.wells))
       note(d.flowNodes.length === 3 && d.flowNodes.every((n) => !n.clipped && n.visible) && d.flowLinks.every(Boolean),
