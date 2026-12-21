@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
+
 ### Changed
+
+- On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
 
 - Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
   tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks

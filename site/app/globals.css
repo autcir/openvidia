@@ -794,6 +794,7 @@ kbd {
   color: var(--color-muted);
 }
 
+.well-solo { margin-top: 2rem; }
 .split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -941,7 +942,9 @@ kbd {
 .sect {
   padding: 44px 0;
   border-top: 1px solid var(--color-line-soft);
-  scroll-margin-top: calc(var(--head-h) + 20px);
+  /* The page already has scroll-padding-top for the header: a margin here would be added to it
+     and a jump would land at the 20% line the rail uses to mark a section, so it marked the previous one. */
+  scroll-margin-top: 0;
 }
 
 .sect:first-child {
