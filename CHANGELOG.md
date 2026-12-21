@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
+  tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks
+  and Shellcheck. `.github/workflows/ci.yml` is removed. The site publish and the release stay on GitHub workflows.
+
 ### Added
 
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
