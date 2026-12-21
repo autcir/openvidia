@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://openvidia.studiocentos.com'),
   title: 'OpenVidia: one local endpoint, every provider key',
   description:
-    'OpenVidia is a native Rust desktop harness with TeamSwarm built in, plus a local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint, with per-provider rotation, endpoint breakers, catalogs and per-model timeouts. Open source, MIT, written in Rust.',
+    'OpenVidia is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint, with per-provider rotation, endpoint breakers, catalogs and per-model timeouts. Open source, MIT, written in Rust.',
   applicationName: 'OpenVidia',
   authors: [{ name: 'autcir', url: 'https://github.com/autcir' }],
   creator: 'autcir',

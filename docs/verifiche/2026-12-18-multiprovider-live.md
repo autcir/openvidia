@@ -77,20 +77,3 @@ Re-run on the same setup: `GET /v1/models` returned 56 rows in 2.3 s:
 Experiential. Every prefixed row had `free: true`; `/api/providers` reported
 catalog counts 12, 4, 6 with no errors. OpenRouter's per-request priced models
 (for example `lyria`) and all paid rows were excluded.
-
-## Native harness (Rune + embedded bridge)
-
-- `openvidia-harness validate --root <repo>`: 2 rounds, 4 orders, 0 invalid.
-- `openvidia-harness --snap harness.png` rendered the Rune Board view headlessly
-  (1 frame, 89 layout nodes, 1514 glyphs, 339 KB PNG) and
-  `--scene providers` rendered the Providers view with the live bridge snapshot
-  (4 providers, 55 free models).
-- `openvidia-harness serve --root <repo> --proxy-port 1926 --api-port 1927`
-  started the embedded multi-provider proxy and harness API in one process.
-  `/health` reported 1 project, 2 rounds, 4 orders and a 4-provider bridge;
-  `/api/state` returned 401 without the token and 200 with it; the embedded
-  `/v1/models` returned 56 rows (34 NIM, 12 OpenRouter, 4 TokenRouter,
-  6 Experiential), all prefixed rows free.
-- Through the harness API: planned `giro-1/model-id-colon` with an automatically
-  selected free model, started `sh -c 'echo harness-worker-ok'`, observed
-  `status=done`, `exit_code=0`, and the log marker in `/api/workers/{id}/log`.

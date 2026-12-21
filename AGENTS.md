@@ -1,4 +1,4 @@
-# OpenVidia — native Rust harness + multi-provider proxy
+# OpenVidia — multi-provider, multi-key proxy
 
 ## Scope and architecture
 

@@ -6,7 +6,7 @@
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
 [![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
 
-**Native Rust desktop harness with TeamSwarm built in, plus a multi-provider proxy and bridge for NVIDIA NIM, OpenRouter, TokenRouter and Experiential.**
+**Multi-provider, multi-key proxy for NVIDIA NIM, OpenRouter, TokenRouter and Experiential with bounded failover and a browser dashboard.**
 
 <p align="center">
   <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
