@@ -2,7 +2,7 @@ version: 2.1
 
 # The checks of .github/workflows/ci.yml on CircleCI: Rust (fmt, clippy, test, unused dependencies), the dashboard,
 # the team plugin tests. Credit rates per minute: docker small 5, medium 10, large 20.
-# The Windows package, the site publish and the release stay in GitHub workflows.
+# The site publish (Pages) and the release stay in GitHub workflows.
 
 executors:
   rust:
@@ -13,6 +13,10 @@ executors:
     docker:
       - image: cimg/node:22.24
     resource_class: small
+  browser:
+    docker:
+      - image: cimg/node:22.24-browsers
+    resource_class: medium
 
 jobs:
   rust:
@@ -59,9 +63,78 @@ jobs:
       - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
       - run: node --test scripts/check_automation.test.mjs scripts/check-versions.test.mjs
 
+  windows:
+    executor: rust
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - cargo-win-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+            - cargo-win-v1-{{ arch }}-
+      - run:
+          name: MinGW and zip
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 zip unzip
+      - run:
+          name: Windows target
+          command: rustup target add x86_64-pc-windows-gnu
+      - run:
+          name: Build
+          command: cargo build --release --manifest-path rust/Cargo.toml --locked -p ov-app --target x86_64-pc-windows-gnu
+      - run:
+          name: Package
+          command: packaging/windows/package.sh
+      - run:
+          name: Zip contents
+          command: |
+            ZIP="rust/target/package/openvidia-rs-$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)-x86_64-pc-windows-gnu.zip"
+            unzip -l "$ZIP" | tail -6
+            sha256sum "$ZIP" rust/target/package/*.zip.sha256
+      - save_cache:
+          key: cargo-win-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - rust/target
+
+  site:
+    executor: browser
+    steps:
+      - checkout
+      - run:
+          name: Install
+          working_directory: site
+          command: npm ci
+      - run:
+          name: Versions agree
+          command: node scripts/check-versions.mjs
+      - run:
+          name: Build
+          working_directory: site
+          command: npm run build
+      - run:
+          name: Page checks in a browser
+          working_directory: site
+          command: npm run check
+
+  shell:
+    executor: node
+    steps:
+      - checkout
+      - run:
+          name: Install shellcheck
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - run:
+          name: Check every shell script
+          command: |
+            shellcheck --version
+            git ls-files -z '*.sh' | xargs -0 shellcheck
+
 workflows:
   ci:
     jobs:
       - rust
       - dashboard
       - plugins
+      - windows
+      - site
+      - shell
