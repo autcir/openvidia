@@ -15,7 +15,7 @@ executors:
     resource_class: small
   browser:
     docker:
-      - image: cimg/node:22.24-browsers
+      - image: cimg/node:22.24
     resource_class: medium
 
 jobs:
@@ -112,12 +112,12 @@ jobs:
           working_directory: site
           command: npm run build
       - run:
-          name: Browser named chromium
+          name: Chrome, under the name the checks launch
           command: |
-            for b in google-chrome-stable google-chrome chromium-browser chromium; do
-              if command -v "$b" >/dev/null; then sudo ln -sf "$(command -v "$b")" /usr/local/bin/chromium; break; fi
-            done
-            command -v chromium && chromium --version
+            curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get update -qq && sudo apt-get install -y -qq /tmp/chrome.deb
+            sudo ln -sf /usr/bin/google-chrome-stable /usr/local/bin/chromium
+            chromium --version
       - run:
           name: Page checks in a browser
           working_directory: site
