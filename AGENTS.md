@@ -21,6 +21,7 @@ Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM      (legacy ids, on-nim/)
 | Crate | Responsibility |
 |---|---|
 | `ov-app` | HTTP server, dashboard, CLI, adapters and application state |
+| `ov-harness` | Native Rune desktop client, native TeamSwarm round/vote/guard/bacheca CLI (`teamswarm`), Rust runtime and harness API; embeds the OpenVidia bridge |
 | `ov-config-core` | Config paths, key store, control token, atomic writes |
 | `ov-http` | Upstream client, endpoint breaker, relay and provider fallback |
 | `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |
@@ -59,10 +60,12 @@ openvidia-rs foreground           # own the proxy in this terminal/service
 openvidia-rs run codex            # process-local client environment; no config edits
 ```
 
-The release tarball is built by `packaging/rust/package.sh`. There is no native
-window or tray in this build. Starting the application must not rewrite client
-configuration or terminate an existing listener. The launcher only opens the
-dashboard; restart is requested through the authenticated process owner.
+The release tarball is built by `packaging/rust/package.sh`. `openvidia-rs` has
+no native window or tray; `openvidia-harness` is the native Rune desktop client
+and headless runtime (`--snap` renders it headlessly). Starting the application
+must not rewrite client configuration or terminate an existing listener. The
+launcher only opens the dashboard; restart is requested through the
+authenticated process owner.
 
 ## Development
 

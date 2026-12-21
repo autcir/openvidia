@@ -116,6 +116,11 @@ dashboard behavior tests.
 | `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
 | `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
 | `openvidia-rs --version` | Print the installed version |
+| `openvidia-harness` | Open the native Rune desktop harness |
+| `openvidia-harness serve [--root DIR]` | Run the headless harness and embedded multi-provider bridge |
+| `openvidia-harness validate --root DIR` | Validate TeamSwarm orders in a project |
+| `openvidia-harness status --root DIR` | Print persisted harness state as JSON |
+| `openvidia-harness --snap FILE` | Render the native client headlessly to a PNG |
 
 The dashboard URL carries a one-time token in the query string. The page moves
 it into `sessionStorage` and removes it from the visible URL. The token is never
@@ -328,10 +333,38 @@ overflow rejection and stores it in `model_limits.json`.
 
 ---
 
+## Native harness
+
+`openvidia-harness` is the native Rust desktop harness in this workspace. It is
+like herdr in shape: a persistent headless runtime owns projects, workers,
+child processes and state, and the Rune client is a native front over that
+runtime. TeamSwarm is ported into Rust inside the binary (`.teamswarm` and
+`docs/squadra/giro-*/` formats stay compatible); it is not a Node plugin or
+sidecar. The OpenVidia multi-provider engine is embedded in the same process as
+the bridge, so `openvidia-harness serve` offers `/v1/*`, `/v1/messages`,
+`/v1/responses` and `/v1internal:*` while also exposing the harness API.
+
+```bash
+cargo build --release -p ov-harness --bins    # openvidia-harness and teamswarm
+openvidia-harness --snap harness.png          # headless proof of the Rune client
+openvidia-harness serve --root .
+teamswarm docs/squadra/giro-N --parallelo 2   # native round engine (OpenCode workers in ~/.cache/teamswarm)
+teamswarm --stato | --voto | --guardia --una-volta
+```
+
+The Rune window has Board, Providers and Workers views, project and round
+navigation, order cards, a native "Plan worker" action, provider pool and free
+catalog status, and worker logs/status. The addressable state, commands and API
+are documented in [docs/rust/HARNESS.md](docs/rust/HARNESS.md). Rune is pinned
+to its `dev` revision in `rust/Cargo.toml`; the existing web dashboard remains
+as a compatibility surface on the proxy port.
+
+---
+
 ## Dashboard
 
-`openvidia-rs` opens the dashboard in the system browser. There is no native
-window or tray in this build.
+`openvidia-rs` opens the browser dashboard; the native Rune desktop window is
+`openvidia-harness`. The proxy binary itself keeps no native window or tray.
 
 | Section | Contents |
 |---------|----------|
