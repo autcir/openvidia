@@ -10,6 +10,7 @@ pub mod cli;
 pub mod config;
 pub mod extras;
 pub mod guard;
+pub mod harness2;
 pub mod model;
 pub mod order;
 pub mod paths;
