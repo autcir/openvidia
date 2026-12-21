@@ -850,50 +850,27 @@ pub fn prova_guardia(args: &[String]) -> Result<i32, String> {
 pub fn ottimizza(args: &[String]) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let repo = crate::paths::git_toplevel(&cwd).unwrap_or(cwd);
-    let cache = cache_dir();
+    let casa = crate::paths::home_dir();
     let secco = args.iter().any(|a| a == "--secco");
-    let storico: Value = fs::read_to_string(cache.join("provider-storico.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null);
-    let lavori = storico
-        .get("lavori")
-        .and_then(Value::as_array)
-        .cloned()
+    let adesso_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or_default();
-    if lavori.is_empty() {
-        println!("Nessun candidato: storico vuoto. Il piano non cambia nulla.");
-        return Ok(());
-    }
-    let mut by_model: std::collections::BTreeMap<String, (f64, usize)> =
-        std::collections::BTreeMap::new();
-    for row in &lavori {
-        let Some(voto) = row.get("voto").and_then(Value::as_f64) else {
-            continue;
-        };
-        let model = row
-            .get("modello")
-            .and_then(Value::as_str)
-            .unwrap_or("sconosciuto");
-        let entry = by_model.entry(model.to_string()).or_insert((0.0, 0));
-        entry.0 += voto;
-        entry.1 += 1;
-    }
-    let mut reported = 0;
-    for (model, (sum, count)) in by_model {
-        let avg = sum / count as f64;
-        if avg >= 8.5 {
-            println!("tenere: {model} media {avg:.2} su {count} lavori");
-            reported += 1;
-        }
-    }
-    if reported == 0 {
-        println!(
-            "Nessun candidato con media >= 8.5 nello storico ({} lavori).",
-            lavori.len()
-        );
-    }
-    let _ = (repo, secco);
+    let op = crate::ottimizza::OttimizzaOpzioni {
+        repo: &repo,
+        casa: &casa,
+        secco,
+        adesso_ms,
+        stato: Some(Value::Null),
+        storico: None,
+        storico_path: None,
+        allerte_path: None,
+        giri_path: None,
+        docs_path: None,
+        valutatore: None,
+    };
+    let esito = crate::ottimizza::esegui_ottimizza(&op)?;
+    println!("{}", esito.testo);
     Ok(())
 }
 

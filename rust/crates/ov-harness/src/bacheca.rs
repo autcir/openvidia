@@ -348,6 +348,101 @@ pub fn cli_bacheca(cache: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Open or claimed tasks across the noticeboard (`bacheca/<progetto>/compiti/*.json`).
+pub fn compiti_in_corso(radice: Option<&Path>, progetto: Option<&str>) -> Vec<serde_json::Value> {
+    let base = radice
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("TEAMSWARM_BACHECA").map(std::path::PathBuf::from))
+        .unwrap_or_else(|| crate::paths::cache_dir().join("bacheca"));
+    let cartelle: Vec<String> = match progetto {
+        Some(p) => vec![p.to_string()],
+        None => {
+            let Ok(entries) = std::fs::read_dir(&base) else {
+                return Vec::new();
+            };
+            let mut names: Vec<String> = entries
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .collect();
+            names.sort();
+            names
+        }
+    };
+    let mut compiti = Vec::new();
+    for nome in cartelle {
+        let dir = base.join(&nome).join("compiti");
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut files: Vec<std::path::PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("json"))
+            .collect();
+        files.sort();
+        for f in files {
+            let Ok(testo) = std::fs::read_to_string(&f) else {
+                continue;
+            };
+            let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&testo) else {
+                continue;
+            };
+            let stato = val
+                .get("stato")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            if stato == "aperto" || stato == "preso" {
+                if let Some(obj) = val.as_object_mut() {
+                    obj.insert("progetto".into(), serde_json::json!(nome));
+                }
+                compiti.push(val);
+            }
+        }
+    }
+    compiti
+}
+
+/// Task currently in a worker's name (owner matches name, address or owner alias).
+pub fn compito_di_operaio(
+    compiti: &[serde_json::Value],
+    nome: &str,
+    address: &str,
+    proprietario: &str,
+) -> Option<serde_json::Value> {
+    let mut nomi: Vec<String> = Vec::new();
+    for v in [nome, address, proprietario] {
+        if !v.is_empty() {
+            let l = v.to_lowercase();
+            if !nomi.contains(&l) {
+                nomi.push(l);
+            }
+        }
+    }
+    if nomi.is_empty() {
+        return None;
+    }
+    for c in compiti {
+        let stato = c
+            .get("stato")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if stato == "fatto" || stato == "bloccato" {
+            continue;
+        }
+        let prop = c
+            .get("proprietario")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_lowercase();
+        if !prop.is_empty() && nomi.contains(&prop) {
+            return Some(c.clone());
+        }
+    }
+    None
+}
+
 pub fn iso_now() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
