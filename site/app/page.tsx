@@ -9,6 +9,9 @@ const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.0.0'
 const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
 const BASE = `https://github.com/autcir/openvidia/releases/download/v${RELEASE}`
 
+const ONE_LINE = `curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
+openvidia-rs setup`
+
 const INSTALL = `curl -LO ${BASE}/${TARBALL}.tar.gz
 curl -LO ${BASE}/${TARBALL}.tar.gz.sha256
 sha256sum -c ${TARBALL}.tar.gz.sha256
@@ -228,13 +231,26 @@ export default function Page() {
         <div className="wrap">
           <header className="band-head">
             <p className="eyebrow">Quick start</p>
-            <h2 className="h2">One tarball, one user service.</h2>
+            <h2 className="h2">One command, one user service.</h2>
             <p className="band-lead">
               The installer writes <code>~/.local/bin/openvidia-rs</code> and the systemd user
               unit. It never uses root, and <code>setup</code> configures OpenCode and Jcode with
               backups.
             </p>
           </header>
+
+          <div className="well well-solo">
+            <div className="well-head">
+              <span>one command, Linux x86_64</span>
+              <CopyButton text={ONE_LINE} />
+            </div>
+            <pre>{ONE_LINE}</pre>
+          </div>
+          <p className="note">
+            It downloads the latest release, checks its SHA-256 and runs the installer inside it.
+            Add <code>| sh -s -- --service</code> to also enable the user service. The steps below do
+            the same by hand.
+          </p>
 
           <div className="split">
             <div className="well">
