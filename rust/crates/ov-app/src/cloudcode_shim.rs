@@ -1330,11 +1330,6 @@ pub async fn generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
-    // The effort chosen in the picker goes to the outbound payload; for NIM the
-    // model options below map it to the model's native level.
-    if let Some(effort) = effort.as_deref() {
-        apply_effort(&model, &mut payload, effort);
-    }
     if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
         crate::model_options::apply(&st.config_dir, &mut payload);
         crate::compact::compact_payload(&st, &mut payload).await;
@@ -1461,11 +1456,6 @@ pub async fn stream_generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
-    // The effort chosen in the picker goes to the outbound payload; for NIM the
-    // model options below map it to the model's native level.
-    if let Some(effort) = effort.as_deref() {
-        apply_effort(&model, &mut payload, effort);
-    }
     if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
         crate::model_options::apply(&st.config_dir, &mut payload);
         crate::compact::compact_payload(&st, &mut payload).await;

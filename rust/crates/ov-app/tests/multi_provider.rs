@@ -25,14 +25,12 @@ struct Env {
     nim: MockServer,
     tkr: MockServer,
     opr: MockServer,
-    zen: MockServer,
 }
 
 async fn env(nim_keys: &str, provider_keys: Value) -> Env {
     let nim = MockServer::start().await;
     let tkr = MockServer::start().await;
     let opr = MockServer::start().await;
-    let zen = MockServer::start().await;
     let dir = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("keys.json"), nim_keys).unwrap();
@@ -51,7 +49,6 @@ async fn env(nim_keys: &str, provider_keys: Value) -> Env {
         json!({
             "tokenrouter": format!("{}/v1", tkr.uri()),
             "openrouter": format!("{}/v1", opr.uri()),
-            "zen": format!("{}/v1", zen.uri()),
         })
         .to_string(),
     )
@@ -72,7 +69,6 @@ async fn env(nim_keys: &str, provider_keys: Value) -> Env {
         nim,
         tkr,
         opr,
-        zen,
     }
 }
 
@@ -246,50 +242,6 @@ async fn on_nim_prefix_is_a_nim_alias_and_sends_the_bare_model() {
             .get("x-openvidia-served-model")
             .and_then(|v| v.to_str().ok()),
         Some("on-nim/vendor/nim")
-    );
-}
-
-#[tokio::test]
-async fn zen_prefixed_chat_uses_the_zen_pool_and_strips_the_prefix() {
-    let e = env(r#"["nvapi-test-key"]"#, json!({"zen": ["zen-key-secret"]})).await;
-    Mock::given(method("POST"))
-        .and(path("/v1/chat/completions"))
-        .and(header("authorization", "Bearer zen-key-secret"))
-        .and(body_partial_json(json!({
-            "model": "deepseek-v4-flash"
-        })))
-        .respond_with(chat_ok("deepseek-v4-flash"))
-        .mount(&e.zen)
-        .await;
-    let (status, headers, body) = post(
-        &e.built.router,
-        "/v1/chat/completions",
-        json!({
-            "model": "on-zen/deepseek-v4-flash",
-            "messages": [{"role": "user", "content": "hi"}]
-        }),
-        false,
-    )
-    .await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        headers
-            .get("x-openvidia-provider")
-            .and_then(|v| v.to_str().ok()),
-        Some("zen")
-    );
-    assert_eq!(
-        headers
-            .get("x-openvidia-served-model")
-            .and_then(|v| v.to_str().ok()),
-        Some("on-zen/deepseek-v4-flash")
-    );
-    assert!(
-        e.nim
-            .received_requests()
-            .await
-            .unwrap_or_default()
-            .is_empty()
     );
 }
 
@@ -530,7 +482,7 @@ async fn merged_models_catalog_lists_legacy_nim_and_prefixed_providers() {
     assert_eq!(tkr["provider"], json!("tokenrouter"));
     assert_eq!(tkr["health"]["requests"], json!(1));
     assert_eq!(tkr["validation"]["status"], json!("passed"));
-    assert_eq!(body["providers"].as_array().unwrap().len(), 5);
+    assert_eq!(body["providers"].as_array().unwrap().len(), 4);
 
     // Provider catalogs are cached: only the NIM upstream is asked again.
     let opr_before = e
@@ -618,7 +570,7 @@ async fn provider_ops_routes_and_key_crud_mask_secrets() {
     let (status, providers) = get_guarded(&e.built.router, "/ops/providers", &e.token).await;
     assert_eq!(status, 200, "{providers}");
     let list = providers["providers"].as_array().unwrap();
-    assert_eq!(list.len(), 5);
+    assert_eq!(list.len(), 4);
     let tkr = list
         .iter()
         .find(|p| p["id"] == json!("tokenrouter"))

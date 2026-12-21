@@ -413,14 +413,13 @@ function modelProvider(m) {
   if (id.startsWith('on-opr/')) return 'openrouter'
   if (id.startsWith('on-tkr/')) return 'tokenrouter'
   if (id.startsWith('on-exp/')) return 'experiential'
-  if (id.startsWith('on-zen/')) return 'zen'
   return 'nim'
 }
 
 function providerLabel(id) {
   const known = providers.find(p => p.id === id)
   if (known && known.label) return known.label
-  return ({nim:'NVIDIA NIM', openrouter:'OpenRouter', tokenrouter:'TokenRouter', experiential:'Experiential', zen:'OpenCode Zen'}[id]) || id
+  return ({nim:'NVIDIA NIM', openrouter:'OpenRouter', tokenrouter:'TokenRouter', experiential:'Experiential'}[id]) || id
 }
 
 function getFilteredModels() {

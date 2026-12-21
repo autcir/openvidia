@@ -1,7 +1,6 @@
 //! Provider namespaces of the multi-provider proxy: `on-nim`, `on-opr`,
-//! `on-tkr`, `on-exp` and `on-zen`. The parser only strips the prefix from the
-//! upstream `model` field; an unprefixed model keeps meaning NVIDIA NIM
-//! (legacy alias).
+//! `on-tkr`, `on-exp`. The parser only strips the prefix from the upstream
+//! `model` field; an unprefixed model keeps meaning NVIDIA NIM (legacy alias).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -12,13 +11,11 @@ pub const PREFIX_NIM: &str = "on-nim";
 pub const PREFIX_OPENROUTER: &str = "on-opr";
 pub const PREFIX_TOKENROUTER: &str = "on-tkr";
 pub const PREFIX_EXPERIENTIAL: &str = "on-exp";
-pub const PREFIX_ZEN: &str = "on-zen";
 
 pub const NIM_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
 pub const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
 pub const TOKENROUTER_BASE_URL: &str = "https://api.tokenrouter.com/v1";
 pub const EXPERIENTIAL_BASE_URL: &str = "https://api.experientiallabs.ai/v1";
-pub const ZEN_BASE_URL: &str = "https://opencode.ai/zen/v1";
 
 pub const PROVIDER_ENDPOINTS_FILE: &str = "provider-endpoints.json";
 pub const PROVIDER_FAILOVER_FILE: &str = "provider-failover.json";
@@ -46,12 +43,6 @@ const EXPERIENTIAL_ENV: &[&str] = &[
     "EXPERIENTIAL_API_KEY",
     "EXPERIENTIAL_API_KEY_BARATTO",
 ];
-const ZEN_ENV: &[&str] = &[
-    "OPENVIDIA_ZEN_KEYS",
-    "OPENCODE_API_KEY",
-    "OPENCODE_ZEN_API_KEY",
-    "ZEN_API_KEY",
-];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ProviderId {
@@ -59,15 +50,13 @@ pub enum ProviderId {
     OpenRouter,
     TokenRouter,
     Experiential,
-    Zen,
 }
 
-const ALL_PROVIDERS: [ProviderId; 5] = [
+const ALL_PROVIDERS: [ProviderId; 4] = [
     ProviderId::Nim,
     ProviderId::OpenRouter,
     ProviderId::TokenRouter,
     ProviderId::Experiential,
-    ProviderId::Zen,
 ];
 
 impl ProviderId {
@@ -81,7 +70,6 @@ impl ProviderId {
             Self::OpenRouter => "openrouter",
             Self::TokenRouter => "tokenrouter",
             Self::Experiential => "experiential",
-            Self::Zen => "zen",
         }
     }
 
@@ -91,7 +79,6 @@ impl ProviderId {
             Self::OpenRouter => PREFIX_OPENROUTER,
             Self::TokenRouter => PREFIX_TOKENROUTER,
             Self::Experiential => PREFIX_EXPERIENTIAL,
-            Self::Zen => PREFIX_ZEN,
         }
     }
 
@@ -101,7 +88,6 @@ impl ProviderId {
             Self::OpenRouter => "OpenRouter",
             Self::TokenRouter => "TokenRouter",
             Self::Experiential => "Experiential",
-            Self::Zen => "OpenCode Zen",
         }
     }
 
@@ -111,7 +97,6 @@ impl ProviderId {
             Self::OpenRouter => OPENROUTER_BASE_URL,
             Self::TokenRouter => TOKENROUTER_BASE_URL,
             Self::Experiential => EXPERIENTIAL_BASE_URL,
-            Self::Zen => ZEN_BASE_URL,
         }
     }
 
@@ -121,7 +106,6 @@ impl ProviderId {
             Self::OpenRouter => Some("OPENVIDIA_OPENROUTER_BASE_URL"),
             Self::TokenRouter => Some("OPENVIDIA_TOKENROUTER_BASE_URL"),
             Self::Experiential => Some("OPENVIDIA_EXPERIENTIAL_BASE_URL"),
-            Self::Zen => Some("OPENVIDIA_ZEN_BASE_URL"),
         }
     }
 
@@ -131,7 +115,6 @@ impl ProviderId {
             Self::OpenRouter => OPENROUTER_ENV,
             Self::TokenRouter => TOKENROUTER_ENV,
             Self::Experiential => EXPERIENTIAL_ENV,
-            Self::Zen => ZEN_ENV,
         }
     }
 
@@ -141,7 +124,6 @@ impl ProviderId {
             PREFIX_OPENROUTER => Some(Self::OpenRouter),
             PREFIX_TOKENROUTER => Some(Self::TokenRouter),
             PREFIX_EXPERIENTIAL => Some(Self::Experiential),
-            PREFIX_ZEN => Some(Self::Zen),
             _ => None,
         }
     }
@@ -152,7 +134,6 @@ impl ProviderId {
             "openrouter" => Some(Self::OpenRouter),
             "tokenrouter" => Some(Self::TokenRouter),
             "experiential" => Some(Self::Experiential),
-            "zen" => Some(Self::Zen),
             _ => None,
         }
     }
@@ -439,10 +420,6 @@ mod tests {
             parse_prefixed("on-exp/gpt-6-luna:free"),
             Some((ProviderId::Experiential, "gpt-6-luna:free"))
         );
-        assert_eq!(
-            parse_prefixed("on-zen/deepseek-v4-flash"),
-            Some((ProviderId::Zen, "deepseek-v4-flash"))
-        );
         assert_eq!(parse_prefixed("on-opr/"), None);
         assert_eq!(parse_prefixed("on-unknown/foo"), None);
         assert_eq!(parse_prefixed("moonshotai/kimi-k3.1-pro"), None);
@@ -463,9 +440,7 @@ mod tests {
             ProviderId::from_token("on-exp"),
             Some(ProviderId::Experiential)
         );
-        assert_eq!(ProviderId::from_id("zen"), Some(ProviderId::Zen));
-        assert_eq!(ProviderId::from_token("on-zen"), Some(ProviderId::Zen));
-        assert_eq!(ProviderId::all().len(), 5);
+        assert_eq!(ProviderId::all().len(), 4);
     }
 
     #[test]

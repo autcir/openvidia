@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Multi-provider proxy with explicit model prefixes: `on-nim/` (NVIDIA NIM,
   also every unprefixed legacy id), `on-opr/` (OpenRouter), `on-tkr/`
-  (TokenRouter), `on-exp/` (Experiential) and `on-zen/` (OpenCode Zen).
+  (TokenRouter) and `on-exp/` (Experiential).
 - Per-provider key pools, endpoint breakers, base URLs, health, RPM tracking
   and catalog caches (`providers.rs`, `provider_registry.rs`).
 - `provider-keys.json` for non-NIM keys (env names supported too) and
@@ -26,8 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provider keys) and provider model filter.
 - `/ops/providers`, `/ops/keys?provider=`, `/api/providers`,
   `/api/provider-keys/add` and `/api/provider-keys/remove`.
-- Provider catalogs list free models only by default: OpenRouter, TokenRouter,
-  Experiential and Zen rows must be marked free (`:free`/`-free`) or have every
+- Provider catalogs list free models only by default: OpenRouter, TokenRouter
+  and Experiential rows must be marked free (`:free`/`-free`) or have every
   published price at zero. `OPENVIDIA_INCLUDE_PAID=1` includes paid models.
 - Model ids with `:` (for example `on-exp/gpt-6-luna:free`) are valid in model
   selection, presets and validation.
@@ -46,12 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Antigravity picker: one section per provider (NVIDIA NIM, OpenRouter,
-  TokenRouter, Experiential, OpenCode Zen, Anthropic, OpenVidia) and, for the
-  models that read `reasoning_effort`, a grouped row with the `low`/`medium`/
-  `high`/`xhigh` thinking submenu (`groupedModels` + variant rows in
-  `fetchAvailableModels`). The chosen level is applied to the outbound
-  request: `reasoning.effort` on OpenRouter, `reasoning_effort` everywhere else.
+- `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
+
+### Changed
+
+- On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
+
+- Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
+  tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks
+  and Shellcheck. `.github/workflows/ci.yml` is removed. The site publish and the release stay on GitHub workflows.
+
+### Added
+
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
   `site/package.json` and the page fallback, and the Site build job runs it, so
   the published install snippet cannot drift from the binary again.

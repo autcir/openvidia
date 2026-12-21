@@ -2,20 +2,18 @@
 
 ![Rust](https://img.shields.io/badge/Rust-1.89%2B-orange?logo=rust&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
-[![CI](https://github.com/autcir/openvidia/actions/workflows/ci.yml/badge.svg)](https://github.com/autcir/openvidia/actions/workflows/ci.yml)
 ![Stars](https://img.shields.io/github/stars/autcir/openvidia?style=social)
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
 [![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
 
-**Multi-provider, multi-key proxy for NVIDIA NIM, OpenRouter, TokenRouter, Experiential and OpenCode Zen with bounded failover and a browser dashboard.**
+**Multi-provider, multi-key proxy for NVIDIA NIM, OpenRouter, TokenRouter and Experiential with bounded failover and a browser dashboard.**
 
 <p align="center">
   <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
 </p>
 
-Pool multiple free-tier NVIDIA API keys and connect OpenRouter, TokenRouter,
-Experiential and OpenCode Zen behind one local endpoint. The proxy rotates keys
-per provider,
+Pool multiple free-tier NVIDIA API keys and connect OpenRouter, TokenRouter and
+Experiential behind one local endpoint. The proxy rotates keys per provider,
 tracks cooldowns, RPM, catalogs and endpoint health, applies per-model timeouts,
 resolves thinking and effort for the model that actually serves the request,
 routes client aliases by content and serves its own dashboard. It works with
@@ -33,6 +31,18 @@ the static site lives in `site/`, and the Pages workflow publishes it to the
 ---
 
 ## Quick Start
+
+### One command (Linux x86_64)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
+openvidia-rs setup
+```
+
+[`scripts/get.sh`](scripts/get.sh) downloads the tarball of the latest release (or `OPENVIDIA_VERSION`), checks it
+against the release's `.sha256` file, unpacks it in a temporary folder and runs the `install.sh` inside it. Nothing
+is installed when the checksum differs. It never uses root. Add `| sh -s -- --service` to also enable and restart
+the systemd user service. `sh scripts/get.test.sh` tests it against a fake release.
 
 ### Release tarball
 
@@ -188,8 +198,7 @@ dashboard or use `openvidia/openvidia` to follow the active selection.
 Client -> localhost:1919/v1 -> OpenVidia -> NVIDIA NIM      (legacy ids, on-nim/)
                               |           |-> OpenRouter    (on-opr/)
                               |           |-> TokenRouter   (on-tkr/)
-                              |           |-> Experiential  (on-exp/)
-                              |           `-> OpenCode Zen  (on-zen/)
+                              |           `-> Experiential  (on-exp/)
                               |-- chat/completions: OpenCode, OpenAI clients
                               |-- responses: Codex adapter
                               |-- messages: Claude Code adapter
@@ -223,18 +232,16 @@ prefix chooses the provider; only the upstream `model` field loses the prefix.
 | `on-opr/` | OpenRouter | `https://openrouter.ai/api/v1` |
 | `on-tkr/` | TokenRouter | `https://api.tokenrouter.com/v1` |
 | `on-exp/` | Experiential | `https://api.experientiallabs.ai/v1` |
-| `on-zen/` | OpenCode Zen | `https://opencode.ai/zen/v1` |
 
 - `keys.json` holds the NVIDIA NIM keys. `provider-keys.json` holds one key array
-  per other provider (`openrouter`, `tokenrouter`, `experiential`, `zen`), or the
+  per other provider (`openrouter`, `tokenrouter`, `experiential`), or the
   documented environment variables (`OPENROUTER_API_KEY`, `ER0S_OPENROUTER_API_KEY`,
   `TOKENROUTER_API_KEY`, `TOKENROUTER_API_KEY_SOLISO`, `EXPERIENTIAL_API_KEY`,
-  `OPENVIDIA_ZEN_KEYS`, `OPENCODE_API_KEY` and their variants) can supply them.
+  and their variants) can supply them.
 - Base URLs can be overridden with `provider-endpoints.json`
   (`{"tokenrouter":"https://..."}`) or the environment variables
-  `OPENVIDIA_OPENROUTER_BASE_URL`, `OPENVIDIA_TOKENROUTER_BASE_URL`,
-  `OPENVIDIA_EXPERIENTIAL_BASE_URL` and `OPENVIDIA_ZEN_BASE_URL`. Only HTTPS or
-  loopback HTTP is accepted.
+  `OPENVIDIA_OPENROUTER_BASE_URL`, `OPENVIDIA_TOKENROUTER_BASE_URL` and
+  `OPENVIDIA_EXPERIENTIAL_BASE_URL`. Only HTTPS or loopback HTTP is accepted.
 - `GET /v1/models` merges the NIM list, with legacy unprefixed ids and the
   `openvidia` alias first, and each configured provider's prefixed **free**
   catalog. Paid provider models (including per-request or per-media prices) are
@@ -352,7 +359,7 @@ installations use the same files and schemas.
 | File | Purpose |
 |------|---------|
 | `keys.json` | NVIDIA NIM API keys |
-| `provider-keys.json` | API keys for OpenRouter, TokenRouter, Experiential and Zen (`{"openrouter":[...]}`) |
+| `provider-keys.json` | API keys for OpenRouter, TokenRouter and Experiential (`{"openrouter":[...]}`) |
 | `provider-endpoints.json` | Optional base URL overrides per prefixed provider |
 | `provider-failover.json` | Optional explicit cross-provider failover targets per prefixed model |
 | `presets.json` | Starred models |
@@ -396,7 +403,6 @@ when they are set.
 | `OPENVIDIA_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_TOKENROUTER_BASE_URL` | `https://api.tokenrouter.com/v1` | TokenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_EXPERIENTIAL_BASE_URL` | `https://api.experientiallabs.ai/v1` | Experiential base URL; wins over `provider-endpoints.json`. |
-| `OPENVIDIA_ZEN_BASE_URL` | `https://opencode.ai/zen/v1` | OpenCode Zen base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
 | `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |
 | `OPENVIDIA_LOG_FORMAT` | text | `json` writes the log lines as JSON. |

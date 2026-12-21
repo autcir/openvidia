@@ -87,7 +87,7 @@ one. With OpenCode, after `openvidia-rs setup`:
 
 ## How this package is produced
 
-CI builds this zip on the persistent self-hosted runner with
+CI builds this zip on CircleCI with
 `mingw-w64-gcc` installed, so no GitHub-hosted runner and no manual build are
 involved:
 

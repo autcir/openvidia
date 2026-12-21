@@ -3,16 +3,15 @@
 ## Scope and architecture
 
 OpenVidia runs a local OpenAI-compatible endpoint for NVIDIA NIM, OpenRouter,
-TokenRouter, Experiential and OpenCode Zen models, with optional provider
-failover and a browser dashboard. It does not provide offline inference or
-guarantee uninterrupted provider availability.
+TokenRouter and Experiential models, with optional provider failover and a
+browser dashboard. It does not provide offline inference or guarantee
+uninterrupted provider availability.
 
 ```text
 Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM      (legacy ids, on-nim/)
                                      |-> OpenRouter    (on-opr/)
                                      |-> TokenRouter   (on-tkr/)
-                                     |-> Experiential  (on-exp/)
-                                     `-> OpenCode Zen  (on-zen/)
+                                     `-> Experiential  (on-exp/)
                             |-- chat/completions: OpenCode and OpenAI-compatible clients
                             |-- responses: Codex adapter
                             |-- messages: Claude Code adapter
@@ -100,11 +99,13 @@ are not quality benchmarks.
 
 ## Automation
 
-CI uses the self-hosted `soliso-autcir-openvidia` runner with labels
-`[self-hosted, soliso, autcir, openvidia]`. It runs Rust formatting, Clippy,
-workspace tests, the dashboard behavior tests and Shellcheck. External-fork PR
-jobs are skipped on this persistent runner; maintainers must review code and use
-an isolated environment before running untrusted changes.
+Checks run on CircleCI (`.circleci/config.yml`). They cover Rust formatting, Clippy,
+workspace tests and unused dependencies, the dashboard behavior tests, the team
+plugin tests, the Windows package, the site build with its browser checks and
+Shellcheck. CircleCI never starts a pipeline for an external-fork pull request;
+maintainers must review code and use an isolated environment before running
+untrusted changes. The site publish and the release workflows stay on GitHub, on
+the self-hosted `soliso-autcir-openvidia` runner.
 
 The release workflow is triggered by `v*` tags. It publishes the GitHub release
 and attaches the Linux x86_64 tarball and the Windows x86_64 zip, each with its

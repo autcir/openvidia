@@ -29,7 +29,7 @@ Decisions agreed with the owner on 18 December 2026 during a grilling round.
 
 ## v4.0.0 scope (target 26 December 2026)
 
-- Provider prefixes: `on-nim`, `on-opr`, `on-tkr`, `on-exp`, `on-zen`.
+- Provider prefixes: `on-nim`, `on-opr`, `on-tkr`, `on-exp`.
 - Per-provider key pools, endpoint breakers, catalogs, health and RPM tracking.
 - Merged `/v1/models` catalog with prefixed IDs for non-NIM providers and existing NIM IDs preserved
   as legacy aliases. `on-nim/<id>` is accepted as an explicit alias for a NIM model.

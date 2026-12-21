@@ -40,7 +40,7 @@ export function FlowDiagram() {
         </li>
         <li className="flow-node">
           <span className="flow-kicker">03 · upstream</span>
-          <strong>NIM · OpenRouter · TokenRouter · Experiential · OpenCode Zen</strong>
+          <strong>NIM · OpenRouter · TokenRouter · Experiential</strong>
           <span className="flow-copy">One pool, breaker and catalog per provider behind the local proxy.</span>
         </li>
       </ol>

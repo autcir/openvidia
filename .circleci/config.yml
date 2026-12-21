@@ -1,0 +1,156 @@
+version: 2.1
+
+# The checks of .github/workflows/ci.yml on CircleCI: Rust (fmt, clippy, test, unused dependencies), the dashboard,
+# the team plugin tests. Credit rates per minute: docker small 5, medium 10, large 20.
+# The site publish (Pages) and the release stay in GitHub workflows.
+
+executors:
+  rust:
+    docker:
+      - image: cimg/rust:1.99.1-node
+    resource_class: large
+  node:
+    docker:
+      - image: cimg/node:22.24
+    resource_class: small
+  browser:
+    docker:
+      - image: cimg/node:22.24
+    resource_class: medium
+
+jobs:
+  rust:
+    executor: rust
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - cargo-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+            - cargo-v1-{{ arch }}-
+      - run:
+          name: rustfmt
+          command: cargo fmt --all --manifest-path rust/Cargo.toml -- --check
+      - run:
+          name: clippy
+          command: cargo clippy --all-targets --manifest-path rust/Cargo.toml --locked -- -D warnings
+      - run:
+          name: test
+          command: cargo test --manifest-path rust/Cargo.toml --locked
+      - run:
+          name: unused dependencies
+          command: |
+            command -v cargo-machete >/dev/null || cargo install cargo-machete --locked
+            cargo machete rust
+      - save_cache:
+          key: cargo-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - ~/.cargo/bin
+            - rust/target
+
+  dashboard:
+    executor: node
+    steps:
+      - checkout
+      - run: node --test rust/crates/ov-app/web/dashboard.test.cjs
+
+  plugins:
+    executor: node
+    steps:
+      - checkout
+      - run: node --check plugins/team/bin/bench-daily.mjs
+      - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
+      - run: node --test scripts/check_automation.test.mjs scripts/check-versions.test.mjs
+
+  windows:
+    executor: rust
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - cargo-win-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+            - cargo-win-v1-{{ arch }}-
+      - run:
+          name: MinGW and zip
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 zip unzip
+      - run:
+          name: Windows target
+          command: rustup target add x86_64-pc-windows-gnu
+      - run:
+          name: Build
+          command: cargo build --release --manifest-path rust/Cargo.toml --locked -p ov-app --target x86_64-pc-windows-gnu
+      - run:
+          name: Package
+          command: packaging/windows/package.sh
+      - run:
+          name: Zip contents
+          command: |
+            ZIP="rust/target/package/openvidia-rs-$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)-x86_64-pc-windows-gnu.zip"
+            unzip -l "$ZIP" | tail -6
+            sha256sum "$ZIP" rust/target/package/*.zip.sha256
+      - save_cache:
+          key: cargo-win-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - rust/target
+
+  site:
+    executor: browser
+    steps:
+      - checkout
+      - run:
+          name: Install
+          working_directory: site
+          command: npm ci
+      - run:
+          name: Versions agree
+          command: node scripts/check-versions.mjs
+      - run:
+          name: Build
+          working_directory: site
+          command: npm run build
+      - run:
+          name: Chrome, under the name the checks launch
+          command: |
+            curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get update -qq && sudo apt-get install -y -qq /tmp/chrome.deb
+            sudo ln -sf /usr/bin/google-chrome-stable /usr/local/bin/chromium
+            chromium --version
+      - run:
+          name: Page checks in a browser
+          working_directory: site
+          command: npm run check
+
+  shell:
+    executor: node
+    steps:
+      - checkout
+      # The distribution package is 0.9.0 and flags a line that 0.11.0 accepts, so the same release the project
+      # uses everywhere else is fetched and checked against its recorded sha256.
+      - run:
+          name: Install shellcheck 0.11.0
+          command: |
+            curl -fsSL -o /tmp/sc.tar.xz https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+            echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  /tmp/sc.tar.xz" | sha256sum -c -
+            tar -xJf /tmp/sc.tar.xz -C /tmp
+            sudo install -m 0755 /tmp/shellcheck-v0.11.0/shellcheck /usr/local/bin/shellcheck
+      - run:
+          name: Check every shell script
+          command: |
+            shellcheck --version
+            git ls-files -z '*.sh' | xargs -0 shellcheck
+      - run:
+          name: Installer test
+          command: sh scripts/get.test.sh
+
+workflows:
+  ci:
+    jobs:
+      - rust
+      - dashboard
+      - plugins
+      - windows
+      - site
+      - shell

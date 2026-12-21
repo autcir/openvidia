@@ -113,7 +113,7 @@ impl ProviderRuntime {
     }
 }
 
-/// The five runtimes in provider order: NIM first, then the prefixed providers.
+/// The four runtimes in provider order: NIM first, then the prefixed providers.
 pub struct ProviderRegistry {
     runtimes: Vec<Arc<ProviderRuntime>>,
 }
