@@ -1,0 +1,67 @@
+version: 2.1
+
+# The checks of .github/workflows/ci.yml on CircleCI: Rust (fmt, clippy, test, unused dependencies), the dashboard,
+# the team plugin tests. Credit rates per minute: docker small 5, medium 10, large 20.
+# The Windows package, the site publish and the release stay in GitHub workflows.
+
+executors:
+  rust:
+    docker:
+      - image: cimg/rust:1.99.1-node
+    resource_class: large
+  node:
+    docker:
+      - image: cimg/node:22.24
+    resource_class: small
+
+jobs:
+  rust:
+    executor: rust
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - cargo-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+            - cargo-v1-{{ arch }}-
+      - run:
+          name: rustfmt
+          command: cargo fmt --all --manifest-path rust/Cargo.toml -- --check
+      - run:
+          name: clippy
+          command: cargo clippy --all-targets --manifest-path rust/Cargo.toml --locked -- -D warnings
+      - run:
+          name: test
+          command: cargo test --manifest-path rust/Cargo.toml --locked
+      - run:
+          name: unused dependencies
+          command: |
+            command -v cargo-machete >/dev/null || cargo install cargo-machete --locked
+            cargo machete rust
+      - save_cache:
+          key: cargo-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - ~/.cargo/bin
+            - rust/target
+
+  dashboard:
+    executor: node
+    steps:
+      - checkout
+      - run: node --test rust/crates/ov-app/web/dashboard.test.cjs
+
+  plugins:
+    executor: node
+    steps:
+      - checkout
+      - run: node --check plugins/team/bin/bench-daily.mjs
+      - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
+      - run: node --test scripts/check_automation.test.mjs scripts/check-versions.test.mjs
+
+workflows:
+  ci:
+    jobs:
+      - rust
+      - dashboard
+      - plugins
