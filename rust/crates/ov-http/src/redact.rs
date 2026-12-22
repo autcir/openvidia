@@ -20,8 +20,8 @@ pub fn mask_key(key: &str) -> String {
 /// longer secret's masked form. The order of the input slice therefore does
 /// not matter.
 pub fn scrub(text: &str, secrets: &[&str]) -> String {
-    let mut secrets: Vec<&str> = secrets.iter().filter(|s| !s.is_empty()).collect();
-    secrets.sort_by(|a, b| b.len().cmp(&a.len()));
+    let mut secrets: Vec<&str> = secrets.iter().copied().filter(|s| !s.is_empty()).collect();
+    secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
     let mut out = text.to_string();
     for s in &secrets {
         let masked = if s.chars().count() <= 12 {
