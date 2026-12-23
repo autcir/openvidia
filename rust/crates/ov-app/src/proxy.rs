@@ -826,7 +826,7 @@ async fn catch_all(
         }
         Err(fail) => {
             observation.served(&model_name, None, false);
-            observation.fail(crate::traffic::Outcome::HttpError, Some(fail.status));
+            observation.refused(fail.status, &fail.body);
             return failure_response(fail);
         }
     };

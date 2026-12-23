@@ -50,6 +50,10 @@ pub struct TrafficSample {
     /// The peer address the router saw for that request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_addr: Option<String>,
+    /// Why this proxy refused without an answer from upstream: `slots_full`, `keys_resting` or
+    /// `account_throttled`. The three ask for different cures and all read 429 without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug)]
@@ -291,6 +295,7 @@ pub struct Observation {
     started: Instant,
     ttft_s: Option<f64>,
     completion_tokens: Option<u64>,
+    reason: Option<String>,
     finished: bool,
 }
 
@@ -305,6 +310,7 @@ impl Observation {
             started: Instant::now(),
             ttft_s: None,
             completion_tokens: None,
+            reason: None,
             finished: false,
         }
     }
@@ -352,6 +358,15 @@ impl Observation {
         self.finish_with(outcome, status);
     }
 
+    /// End with the refusal the client is about to read, keeping the reason its body carries.
+    pub fn refused(&mut self, status: u16, body: &Value) {
+        self.reason = body
+            .get("reason")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        self.finish_with(Outcome::HttpError, Some(status));
+    }
+
     fn finish_with(&mut self, outcome: Outcome, status: Option<u16>) {
         if self.finished {
             return;
@@ -378,6 +393,7 @@ impl Observation {
             status,
             client: self.caller.user_agent.clone(),
             client_addr: self.caller.peer.map(|peer| peer.to_string()),
+            reason: self.reason.clone(),
         });
     }
 }
@@ -409,6 +425,7 @@ mod tests {
             status: None,
             client: None,
             client_addr: None,
+            reason: None,
         }
     }
 

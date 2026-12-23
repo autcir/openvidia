@@ -199,6 +199,7 @@ pub fn try_acquire_slot(
             status: 429,
             body: json!({
                 "error": "proxy concurrency limit reached; retry shortly",
+                "reason": "slots_full",
                 "limit": limit
             }),
             retry_after: Some(5),
@@ -297,6 +298,24 @@ impl Failure {
             retry_after: None,
         }
     }
+}
+
+const ACCOUNT_THROTTLED: &str = "account_throttled";
+
+/// Name the refusal when no key was tried. An untouched outcome means every key was resting; a
+/// network fault leaves its message in the body and is not one of ours.
+fn with_reason(mut body: Value, outcome: &Outcome) -> Value {
+    let reason = if outcome.body == "account-wide rate limit" {
+        Some(ACCOUNT_THROTTLED)
+    } else if outcome.status.is_none() && outcome.body.is_empty() && outcome.class.is_none() {
+        Some("keys_resting")
+    } else {
+        None
+    };
+    if let (Some(reason), Some(object)) = (reason, body.as_object_mut()) {
+        object.insert("reason".into(), json!(reason));
+    }
+    body
 }
 
 pub struct Request<'a> {
@@ -691,6 +710,7 @@ async fn forward_inner(
             status: 429,
             body: json!({
                 "error": "upstream rate limit applies to the whole account, not to individual keys — rotating cannot help. Retry shortly.",
+                "reason": ACCOUNT_THROTTLED,
                 "last_upstream_status": 429
             }),
             retry_after: Some(15),
@@ -705,7 +725,10 @@ async fn forward_inner(
     }
     Err(Failure {
         status: last_status,
-        body: json!({"error": error_message(&outcome, &msg), "last_upstream_status": last_status}),
+        body: with_reason(
+            json!({"error": error_message(&outcome, &msg), "last_upstream_status": last_status}),
+            &outcome,
+        ),
         retry_after: None,
     })
 }
@@ -894,10 +917,13 @@ async fn forward_explicit(
     msg.push_str(&format!(" for {last_target}"));
     Err(Failure {
         status: last_status,
-        body: json!({
-            "error": error_message(&last_outcome, &msg),
-            "last_upstream_status": last_status
-        }),
+        body: with_reason(
+            json!({
+                "error": error_message(&last_outcome, &msg),
+                "last_upstream_status": last_status
+            }),
+            &last_outcome,
+        ),
         retry_after: None,
     })
 }
@@ -1130,6 +1156,7 @@ mod tests {
         let denied = try_acquire_slot(2, &counter).expect_err("third must be refused");
         assert_eq!(denied.status, 429);
         assert_eq!(denied.retry_after, Some(5));
+        assert_eq!(denied.body["reason"], json!("slots_full"));
         drop(first);
         let reused = try_acquire_slot(2, &counter).unwrap();
         assert!(reused.is_some());
@@ -1138,6 +1165,24 @@ mod tests {
         drop(reused);
         assert_eq!(counter.load(Ordering::Relaxed), 0);
         assert!(try_acquire_slot(0, &counter).unwrap().is_none());
+    }
+
+    #[test]
+    fn only_a_refusal_of_ours_gets_a_reason() {
+        let named =
+            |outcome: Outcome| with_reason(json!({"error": "x"}), &outcome)["reason"].clone();
+        assert_eq!(named(Outcome::default()), json!("keys_resting"));
+        let said = |status, body: &str| Outcome {
+            status,
+            body: body.into(),
+            class: None,
+        };
+        assert_eq!(
+            named(said(Some(429), "account-wide rate limit")),
+            json!("account_throttled")
+        );
+        assert_eq!(named(said(Some(429), "slow down")), Value::Null);
+        assert_eq!(named(said(None, "connection refused")), Value::Null);
     }
 
     #[test]

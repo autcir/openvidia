@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use ov_app::app::{Built, build_with};
+use ov_rotation::engine::KeyPool;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tower::ServiceExt;
@@ -152,4 +153,21 @@ async fn client_disconnect_releases_the_claim_and_spares_the_model() {
         probe.is_ok(),
         "the upstream test server should still accept"
     );
+}
+
+// The log has to say why a request never left: with the only key resting nobody was asked.
+#[tokio::test]
+async fn a_refusal_without_a_free_key_is_logged_with_its_reason() {
+    let addr = sse_server(vec![b"data: [DONE]\n\n".to_vec()], false).await;
+    let e = env(addr);
+    e.built
+        .state
+        .pool
+        .mark_key_failed("nvapi-test-key-1", Some(429), None, Some("60"));
+    let (status, body) = chat_body(&e).await;
+    assert_eq!(status, 429, "{body}");
+    let log = std::fs::read_to_string(e._data.path().join("traffic.jsonl")).unwrap();
+    let last: serde_json::Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    assert_eq!(last["status"], 429);
+    assert_eq!(last["reason"], "keys_resting", "{last}");
 }

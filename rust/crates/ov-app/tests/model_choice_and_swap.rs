@@ -513,6 +513,7 @@ fn failed(model: &str) -> TrafficSample {
         status: Some(504),
         client: None,
         client_addr: None,
+        reason: None,
     }
 }
 

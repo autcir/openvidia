@@ -1361,7 +1361,7 @@ pub async fn generate_content(
     match res {
         Err(f) => {
             observation.served(&model, None, false);
-            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+            observation.refused(f.status, &f.body);
             dump("error-upstream.txt", message_of(&f).as_bytes());
             let status = if invalid_request(f.status) {
                 f.status
@@ -1497,7 +1497,7 @@ pub async fn stream_generate_content(
             Ok(f) => f,
             Err(f) => {
                 observation.served(&model, None, false);
-                observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+                observation.refused(f.status, &f.body);
                 dump("error-upstream.txt", message_of(&f).as_bytes());
                 let _ = tx
                     .send(Bytes::from(sse_event(&wrap_response(

@@ -442,7 +442,7 @@ pub async fn messages_handler(
                 }
                 Err(f) => {
                     observation.served(&model, None, false);
-                    observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+                    observation.refused(f.status, &f.body);
                     let kind = if invalid_request(f.status) {
                         "invalid_request_error"
                     } else {
@@ -484,7 +484,7 @@ pub async fn messages_handler(
     match res {
         Err(f) => {
             observation.served(&model, None, false);
-            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+            observation.refused(f.status, &f.body);
             let kind = if invalid_request(f.status) {
                 "invalid_request_error"
             } else {
@@ -602,7 +602,7 @@ pub async fn responses_handler(
             match res {
                 Err(f) => {
                     observation.served(&served_model, None, false);
-                    observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+                    observation.refused(f.status, &f.body);
                     let _ =
                         send_all(&tx, tr.failure(invalid_request(f.status), &message_of(&f))).await;
                 }
@@ -638,7 +638,7 @@ pub async fn responses_handler(
     match res {
         Err(f) => {
             observation.served(&model, None, false);
-            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+            observation.refused(f.status, &f.body);
             let status = if invalid_request(f.status) {
                 f.status
             } else {
