@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { funnelDisplay, inter, plexMono } from '@/lib/fonts'
 import { SiteHeader } from '@/components/SiteHeader'
 import './globals.css'
+import './family-footer.css'
 
 /*
   Runs before the first paint. It writes the one attribute the stylesheet
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
   applicationName: 'OpenVidia',
   authors: [{ name: 'autcir', url: 'https://github.com/autcir' }],
   creator: 'autcir',
-  publisher: 'autcir',
+  publisher: 'StudioCentOS',
   robots: { index: true, follow: true },
   openGraph: {
     type: 'website',

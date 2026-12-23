@@ -1265,6 +1265,17 @@ kbd {
   text-decoration-color: currentColor;
 }
 
+/* The generated list of our sites (family-footer.css): this places it and colours it. */
+.foot-family {
+  --family-muted: #a9b6a1;
+}
+
+.foot-family .family {
+  margin-top: 40px;
+  padding-top: 32px;
+  border-top: 1px solid #263026;
+}
+
 /* ---------------------------------------------------------- responsive */
 
 @media (max-width: 1100px) {

@@ -1,6 +1,7 @@
 import { CopyButton } from '@/components/CopyButton'
 import { DocRail } from '@/components/DocRail'
 import { FlowDiagram } from '@/components/FlowDiagram'
+import { familyFooter, familyJsonLd } from '@/lib/family-footer'
 import { DOCS, REPO } from '@/lib/nav'
 
 // The Pages workflow reads the binary version from rust/Cargo.toml at build
@@ -614,6 +615,9 @@ export default function Page() {
             </a>
           </nav>
         </div>
+        {/* Both strings are generated constants of this repository, never input. */}
+        <div className="wrap foot-family" dangerouslySetInnerHTML={{ __html: familyFooter.en }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: familyJsonLd }} />
       </footer>
     </>
   )
