@@ -1502,7 +1502,12 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
     })
 }
 
+/// How busy the machine is. A test never waits for it: a build machine reports the load of its
+/// whole host, and a round would sit there for ever.
 fn load_average() -> f64 {
+    if cfg!(test) {
+        return 0.0;
+    }
     fs::read_to_string("/proc/loadavg")
         .ok()
         .and_then(|text| text.split_whitespace().next()?.parse::<f64>().ok())
