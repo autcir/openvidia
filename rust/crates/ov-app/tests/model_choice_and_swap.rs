@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use ov_app::app::{Built, build_with};
+use ov_app::traffic::{Outcome, TrafficSample};
 use ov_rotation::engine::{KeyPool, ModelResult};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -493,4 +494,61 @@ async fn a_404_without_a_fallback_is_returned_as_is() {
     )
     .await;
     assert_eq!(status, 404, "{body}");
+}
+
+fn failed(model: &str) -> TrafficSample {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    TrafficSample {
+        ts,
+        requested_model: model.into(),
+        served_model: model.into(),
+        provider: None,
+        ttft_s: None,
+        total_s: 90.0,
+        completion_tokens: None,
+        outcome: Outcome::HttpError,
+        status: Some(504),
+        client: None,
+        client_addr: None,
+    }
+}
+
+const HARD: &str = "Analizza e dimostra la sicurezza di questa architettura.";
+
+// 2026-12-23: both models of the hard routes had not answered for days, their circuits were closed
+// again after two minutes, and every hard request waited for the whole timeout.
+#[tokio::test]
+async fn a_route_skips_a_model_that_only_failed_lately() {
+    let route = |models: &[&str]| {
+        let entries: Vec<Value> = models.iter().map(|m| json!({"modello": m})).collect();
+        json!({"rotte": {"ragionamento:difficile:breve": entries}})
+    };
+    let e = env_with_routing(route(&[KIMI, LIGHTNING])).await;
+    mount_model(&e.server, KIMI, chat_ok(KIMI)).await;
+    mount_model(&e.server, LIGHTNING, chat_ok(LIGHTNING)).await;
+    for _ in 0..5 {
+        e.built.state.traffic.record(failed(KIMI));
+    }
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], LIGHTNING);
+
+    // The table is read again: with only the silent model the answer is an immediate 503.
+    std::fs::write(
+        e._dir.path().join("instradamento.json"),
+        route(&[KIMI]).to_string(),
+    )
+    .unwrap();
+    let (status, headers, _) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 503);
+    assert!(headers.contains_key("retry-after"));
+
+    // A half-written table changes nothing.
+    std::fs::write(e._dir.path().join("instradamento.json"), "{\"rotte\": {").unwrap();
+    let (status, _, _) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 503);
 }

@@ -9,8 +9,9 @@ use std::sync::PoisonError;
 
 use axum::http::HeaderMap;
 
+use crate::app::ROUTING_FILE;
 use crate::forward::{AppState, Failure};
-use crate::routing::{Rules, Selection, route_key};
+use crate::routing::{self, Rules, Selection, route_key};
 use serde_json::{Value, json};
 
 pub const ROUTE_HEADER: &str = "x-openvidia-route";
@@ -209,10 +210,19 @@ pub fn choose(
         return Ok(None);
     };
     let agent = headers.get(AGENT_HEADER).and_then(|v| v.to_str().ok());
-    let routing = st.routing.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut routing = st.routing.lock().unwrap_or_else(PoisonError::into_inner);
+    // An edited table applies to the next request, like the presets and the model options. A
+    // missing or half-written file leaves the last good one.
+    if let Ok(text) = std::fs::read_to_string(st.config_dir.join(ROUTING_FILE)) {
+        let table = routing::parse(&text);
+        if !table.rotte.is_empty() {
+            *routing = table;
+        }
+    }
     let rules = Rules {
-        // Proof of capability is not stored yet: a model counts as usable while its circuit is closed.
-        has_proof: &|m| !st.pool.is_model_circuit_open(m),
+        // Proof of capability is not stored yet: a model counts as usable while its circuit is
+        // closed and it answered at least one of its recent requests.
+        has_proof: &|m| !st.pool.is_model_circuit_open(m) && !st.traffic.is_silent(m),
         order: &|models| st.traffic.order(models),
         equal_or_stronger: &|_| None,
         retry_after_s: 15,

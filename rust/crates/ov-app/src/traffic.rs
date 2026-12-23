@@ -18,6 +18,8 @@ const WINDOW: usize = 256;
 const ORDER_WINDOW: usize = 20;
 const MIN_ORDER_SAMPLES: usize = 5;
 const MAX_LOG_BYTES: u64 = 1_000_000;
+/// How long a run of failures speaks for a model. After it, one request tries the model again.
+const SILENT_FOR_S: u64 = 2 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -153,6 +155,35 @@ impl TrafficStore {
             (None, None) => std::cmp::Ordering::Equal,
         });
         models
+    }
+
+    /// Whether every recent request to this model failed. A circuit resets after two minutes, so a
+    /// model that has been down for hours kept taking a request and holding it until the timeout.
+    ///
+    /// A rate limit is about the key and a closed connection about the client: neither counts.
+    pub fn is_silent(&self, model: &str) -> bool {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        self.is_silent_at(model, now)
+    }
+
+    fn is_silent_at(&self, model: &str, now: u64) -> bool {
+        let all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(series) = all.get(model) else {
+            return false;
+        };
+        let recent: Vec<&TrafficSample> = series
+            .iter()
+            .rev()
+            .filter(|s| s.outcome != Outcome::ClientDisconnected && s.status != Some(429))
+            .take(ORDER_WINDOW)
+            .collect();
+        recent.len() >= MIN_ORDER_SAMPLES
+            && recent[0].ts.saturating_add(SILENT_FOR_S) >= now
+            && !recent
+                .iter()
+                .any(|s| matches!(s.outcome, Outcome::Complete | Outcome::Incomplete))
     }
 
     pub fn snapshot(&self) -> Value {
@@ -399,6 +430,30 @@ mod tests {
         }
         let models = vec!["slow/ok".into(), "fast/flaky".into()];
         assert_eq!(store.order(models), ["slow/ok", "fast/flaky"]);
+    }
+
+    #[test]
+    fn a_model_that_only_failed_is_silent_until_it_answers_or_time_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TrafficStore::load(dir.path());
+        for _ in 0..4 {
+            store.record(sample("vendor/down", 1.0, Outcome::HttpError));
+        }
+        assert!(!store.is_silent_at("vendor/down", 1), "too few to say");
+        store.record(sample("vendor/down", 1.0, Outcome::HttpError));
+        store.record(sample("vendor/down", 1.0, Outcome::ClientDisconnected));
+        assert!(store.is_silent_at("vendor/down", 1));
+        assert!(!store.is_silent_at("vendor/down", 2 + SILENT_FOR_S));
+        store.record(sample("vendor/down", 1.0, Outcome::Complete));
+        assert!(!store.is_silent_at("vendor/down", 1));
+
+        for _ in 0..9 {
+            let mut limited = sample("vendor/busy", 1.0, Outcome::HttpError);
+            limited.status = Some(429);
+            store.record(limited);
+        }
+        assert!(!store.is_silent_at("vendor/busy", 1), "a limit of the key");
+        assert!(!store.is_silent_at("vendor/new", 1));
     }
 
     #[test]
