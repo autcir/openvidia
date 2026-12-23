@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A route no longer picks a model whose recent requests all failed: its circuit
+  closes again after two minutes, so each hard request waited for the whole
+  timeout. With no other model in the route the answer is an immediate 503.
+- An edited `instradamento.json` applies to the next request, without a restart.
 - The Antigravity model picker keeps our models in one section per provider
   when the proxy merges them into Google's real `fetchAvailableModels` answer:
   they are no longer appended to every Google group, which hid the provider
