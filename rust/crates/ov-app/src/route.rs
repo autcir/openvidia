@@ -18,6 +18,8 @@ pub const ROUTE_HEADER: &str = "x-openvidia-route";
 pub const AGENT_HEADER: &str = "x-openvidia-agent";
 const TEXT_LIMIT: usize = 65_536;
 const LONG_REQUEST: usize = 12_000;
+/// A question this long states a case, not a one-line errand.
+const WORDY_REQUEST: usize = 800;
 
 fn contains_any(text: &str, needles: &[&str]) -> bool {
     needles.iter().any(|needle| text.contains(needle))
@@ -59,6 +61,51 @@ fn request_text(body: &Value) -> String {
     text
 }
 
+/// English, then Italian, then Spanish. Words the languages share appear once.
+#[rustfmt::skip]
+const WEAK_ASKS: &[&str] = &[
+    " explain ", " why ", " step by step ", " cause ", " causes ", " trade offs ", " tradeoffs ",
+    " compare ", " diagnose ", " deadlock ", " race condition ", " concurrency ", " under load ",
+    " edge cases ", " design ", " derive ",
+    " spiega ", " spiegami ", " perché ", " passo passo ", " passo per passo ", " causa ",
+    " confronta ", " valuta ", " diagnostica ", " concorrenza ", " sotto carico ", " casi limite ",
+    " ragiona ", " ricava ",
+    " explica ", " por qué ", " paso a paso ", " causas ", " compara ", " evalúa ",
+    " concurrencia ", " bajo carga ", " casos límite ", " razona ",
+];
+
+/// Lowercase words separated by single spaces, with one at each end, so that `" why "` matches the
+/// word and not a piece of another one ("causa" is not "causale").
+fn spaced_words(text: &str) -> String {
+    let mut out = String::from(" ");
+    for word in text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+    {
+        out.push_str(word);
+        out.push(' ');
+    }
+    out
+}
+
+/// Signs of source code that prose does not carry.
+fn holds_code(text: &str) -> bool {
+    text.contains("```")
+        || ["::", "=>", "->", "();", ".await", "&&", "||", "!=", "=="]
+            .iter()
+            .filter(|sign| text.contains(**sign))
+            .count()
+            >= 2
+}
+
+/// How hard a request reads, from several weak signs: two are needed, so one polite "explain" or
+/// one long paragraph alone does not move a small job to a slow model.
+fn weak_signs(text: &str) -> usize {
+    let words = spaced_words(text);
+    let asks = WEAK_ASKS.iter().filter(|ask| words.contains(**ask)).count();
+    asks.min(2) + usize::from(text.len() >= WORDY_REQUEST) + usize::from(holds_code(text))
+}
+
 /// Classify aliases without a model call or any network access. Unknown prose keeps
 /// the active model; only the declared task families produce a route key.
 pub fn automatic_key(body: &Value) -> Option<String> {
@@ -73,8 +120,8 @@ pub fn automatic_key(body: &Value) -> Option<String> {
     // `max_tokens` is a client cap (Claude Code always sends a large one), not evidence
     // of a hard task: it never decides the difficulty here.
     let long = text.len() >= LONG_REQUEST || message_count > 12;
-    let difficult = long
-        || contains_any(
+    let difficult =
+        long || contains_any(
             &text,
             &[
                 "analizza",
@@ -90,8 +137,17 @@ pub fn automatic_key(body: &Value) -> Option<String> {
                 "complex",
                 "security audit",
                 "architecture",
+                "analyze",
+                "analyse",
+                "analiza",
+                "arquitectura",
+                "demuestra",
+                "seguridad",
+                "matemática",
+                "mathematic",
+                "optimiza",
             ],
-        );
+        ) || weak_signs(&text) >= 2;
     let duration = if long { "lunga" } else { "breve" };
     let difficulty = if difficult { "difficile" } else { "medio" };
 
@@ -103,6 +159,7 @@ pub fn automatic_key(body: &Value) -> Option<String> {
             "extract",
             "campi strutturati",
             "named entities",
+            "extrae",
             "in formato json",
             "solo json",
         ],
@@ -115,6 +172,7 @@ pub fn automatic_key(body: &Value) -> Option<String> {
             "classify",
             "categoria",
             "categorize",
+            "clasifica",
             "etichetta",
             "sentiment",
         ],
@@ -138,6 +196,8 @@ pub fn automatic_key(body: &Value) -> Option<String> {
                 "refactor",
                 "compilatore",
                 "compiler",
+                "código",
+                "función",
                 "sql",
             ],
         );
@@ -153,6 +213,7 @@ pub fn automatic_key(body: &Value) -> Option<String> {
             "risposta breve",
             "traduci",
             "translate",
+            "traduce",
         ],
     );
     let kind = if extraction {
@@ -270,6 +331,55 @@ mod tests {
             automatic_key(&json!({"messages": [{"content": "Ciao"}]})),
             None
         );
+    }
+
+    /// The question that went to the lightest model on 23 December, word for word.
+    #[test]
+    fn a_hard_question_is_hard_in_the_three_languages() {
+        for question in [
+            "A Rust service keeps a tokio::sync::Mutex guard across an .await on a database call, inside a select! with a 5 s timeout branch. Under load some requests hang for minutes although the timeout exists. Explain step by step the two most likely causes, how to tell them apart with one measurement, and write the corrected function.",
+            "Un servizio Rust tiene il lock durante una chiamata al database. Spiega passo passo perché alcune richieste restano ferme e scrivi la funzione corretta.",
+            "Un servicio Rust mantiene el lock durante una llamada. Explica paso a paso por qué se bloquea y escribe la función corregida.",
+        ] {
+            assert_eq!(
+                automatic_key(&json!({"messages": [{"role": "user", "content": question}]}))
+                    .as_deref(),
+                Some("codice:difficile:breve"),
+                "{question}"
+            );
+        }
+    }
+
+    #[test]
+    fn length_and_code_count_without_any_keyword() {
+        let code = "```rust\nlet a = b;\n```\n";
+        let short = json!({"input": format!("{code}Rename the variable.")});
+        assert_eq!(automatic_key(&short).as_deref(), Some("codice:medio:breve"));
+        let case = "The worker reads a row and writes it back. ".repeat(20);
+        let long = json!({"input": format!("{code}{case}")});
+        assert_eq!(
+            automatic_key(&long).as_deref(),
+            Some("codice:difficile:breve")
+        );
+    }
+
+    /// One weak sign is not enough: small jobs stay on the fast models.
+    #[test]
+    fn small_jobs_stay_small() {
+        for (question, key) in [
+            ("Explain this Python function.", "codice:medio:breve"),
+            ("Traduci: perché no?", "veloce:facile:breve"),
+            (
+                "Estrai la causale del bonifico, solo JSON.",
+                "estrazione:facile:breve",
+            ),
+        ] {
+            assert_eq!(
+                automatic_key(&json!({"input": question})).as_deref(),
+                Some(key),
+                "{question}"
+            );
+        }
     }
 
     #[test]
