@@ -221,7 +221,8 @@ kbd {
   line-height: 1.08;
   letter-spacing: -0.022em;
   margin: 12px 0 0;
-  max-width: 20ch;
+  max-width: 24ch;
+  text-wrap: balance;
 }
 
 .band-lead {
@@ -539,6 +540,7 @@ kbd {
   line-height: 1.03;
   letter-spacing: -0.032em;
   max-width: 20ch;
+  text-wrap: balance;
   color: #f4f8ef;
 }
 
@@ -552,6 +554,13 @@ kbd {
   font-size: clamp(1.0625rem, 1.6vw, 1.1875rem);
   line-height: 1.6;
   color: #b5c1ac;
+}
+
+.hero-lead code {
+  white-space: nowrap;
+  border-color: #2c372a;
+  background: #141c13;
+  color: #d4dfcd;
 }
 
 .cta-row {
@@ -1291,6 +1300,66 @@ kbd {
   .rail {
     display: none;
   }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* One column: titles, reading text and tables share the middle line of the hero. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .band-head {
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .band-head .h2,
+  .band-lead {
+    margin-inline: auto;
+  }
+
+  .docs-grid,
+  .split,
+  .well-solo,
+  .band .wrap > .note {
+    max-width: 780px;
+    margin-inline: auto;
+  }
+
+  .flow-link-label {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .foot-in {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .foot-links,
+  .foot-family .family .family-sites,
+  .foot-family .family .family-channels {
+    justify-content: center;
+  }
+
+  .foot-family {
+    text-align: center;
+  }
+
+  .foot-family .family .family-sites {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .foot-family .family .family-sites > li {
+    flex: 0 1 12.5rem;
+  }
 }
 
 @media (max-width: 900px) {
@@ -1314,10 +1383,6 @@ kbd {
 
   .hero {
     padding: 56px 0 52px;
-  }
-
-  .split {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .flow-track {
@@ -1345,13 +1410,13 @@ kbd {
   .hero-shot {
     margin-top: 40px;
   }
-
-  .foot-in {
-    flex-direction: column;
-  }
 }
 
 @media (max-width: 600px) {
+  .foot-in {
+    flex-direction: column;
+  }
+
   .wrap,
   .head-in,
   .menu-panel {
