@@ -295,8 +295,9 @@ prefix chooses the provider; only the upstream `model` field loses the prefix.
 - The catch-all route uses a 90 second first-attempt probe, then the model
   profile timeout.
 - Responses and Messages use the model profile from the first attempt.
-- Kimi K3.1 uses 180 seconds, MiniMax and z-ai use 60 seconds, NVIDIA models use
-  45 seconds and the default is 60 seconds.
+- Kimi K3.1 uses 180 seconds, Nemotron 3 Ultra 170 seconds, z-ai 120 seconds,
+  MiniMax 60 seconds, the other NVIDIA models use 45 seconds and the default is 60
+  seconds.
 - Gateway failures spend the bounded attempt budget. Worker exhaustion has its
   own retry bound.
 - A queue deadline from NVIDIA returns `503` with `Retry-After: 15`.
