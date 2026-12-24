@@ -134,9 +134,14 @@ impl Sender for ChatSender<'_> {
         if let Some(b) = &self.body {
             req = req.body(b.clone());
         }
+        let asked = std::time::Instant::now();
         let resp = match tokio::time::timeout(timeout, req.send()).await {
             Err(_) => return SendResult::ReadTimeout,
-            Ok(Err(e)) if e.is_timeout() => return SendResult::ReadTimeout,
+            // A connection that never opens or dies also counts as a timeout for the client.
+            // Only a model that used up its own time is slow; the rest is the network, below.
+            Ok(Err(e)) if e.is_timeout() && asked.elapsed() + Duration::from_secs(1) >= timeout => {
+                return SendResult::ReadTimeout;
+            }
             // Every transport failure (connect, reset, broken body) is a network
             // fault: `Other` stays for a malformed local key header, never for
             // cooling a healthy key.
@@ -231,6 +236,33 @@ mod tests {
         assert!(s.starts_with("\n\ndata: {"));
         assert!(s.ends_with("data: [DONE]\n\n"));
         assert!(s.contains("upstream_error"));
+    }
+
+    /// A dead connection was reported as "model too slow": no second try, and a mark on the model.
+    #[tokio::test]
+    async fn a_connection_that_dies_early_is_not_a_slow_model() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", silent.local_addr().unwrap());
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .read_timeout(Duration::from_millis(150))
+            .build()
+            .unwrap();
+        let gate = UpstreamGate::default();
+        let sender = ChatSender {
+            client: &client,
+            gate: &gate,
+            method: reqwest::Method::GET,
+            url,
+            body: None,
+            forward: HeaderMap::new(),
+            prepare_chat_stream: false,
+            idle: Duration::from_secs(1),
+        };
+        let early = sender.send("k", 0, Duration::from_secs(30)).await;
+        assert!(matches!(early, SendResult::Connect(ref why) if why == "timeout"));
+        let late = sender.send("k", 0, Duration::from_millis(50)).await;
+        assert!(matches!(late, SendResult::ReadTimeout));
     }
 
     #[test]

@@ -553,3 +553,107 @@ async fn a_route_skips_a_model_that_only_failed_lately() {
     let (status, _, _) = post(&e.built.router, "/v1/chat/completions", ask).await;
     assert_eq!(status, 503);
 }
+
+fn hard_route(models: &[&str]) -> Value {
+    let entries: Vec<Value> = models.iter().map(|m| json!({"modello": m})).collect();
+    json!({"rotte": {"ragionamento:difficile:breve": entries}})
+}
+
+fn write_bench(e: &Env, scores: &[(&str, f64)]) {
+    let models: serde_json::Map<String, Value> = scores
+        .iter()
+        .map(|(m, score)| {
+            let hard = json!({"ruoli": {"difficile": {"punteggio": score, "secondi": 100}}});
+            (format!("openvidia/{m}"), hard)
+        })
+        .collect();
+    std::fs::write(
+        e._dir.path().join("banco.json"),
+        json!({"modelli": models}).to_string(),
+    )
+    .unwrap();
+}
+
+async fn asked_times(e: &Env, model: &str) -> usize {
+    let requests = e.server.received_requests().await.unwrap();
+    requests
+        .iter()
+        .filter(|r| {
+            serde_json::from_slice::<Value>(&r.body).is_ok_and(|body| body["model"] == model)
+        })
+        .count()
+}
+
+// 2026-12-24: the first model of the hard routes disappeared from the provider and the next ones
+// were silent. Every hard question paid for all of them and came back with an error.
+#[tokio::test]
+async fn a_hard_question_reaches_a_model_as_good_as_the_missing_ones() {
+    let gone = || ResponseTemplate::new(404).set_body_string("Not found for account");
+    let e = env_with_routing(hard_route(&[KIMI, DEAD])).await;
+    write_bench(&e, &[(KIMI, 0.75), (LIGHTNING, 0.4), (ALIVE, 1.0)]);
+    mount_model(&e.server, KIMI, gone()).await;
+    mount_model(&e.server, DEAD, gone()).await;
+    mount_model(&e.server, LIGHTNING, chat_ok(LIGHTNING)).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    assert_eq!(
+        headers["x-openvidia-failover"],
+        format!("{KIMI} -> {ALIVE}; motivo=not-served")
+    );
+
+    // The missing models rest: the next question goes straight to the one that answers.
+    let (status, headers, _) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200);
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    assert_eq!(asked_times(&e, KIMI).await, 1);
+    assert_eq!(asked_times(&e, DEAD).await, 1);
+    assert_eq!(asked_times(&e, LIGHTNING).await, 0, "a weaker model");
+}
+
+#[tokio::test]
+async fn a_stream_moves_to_the_next_model_before_the_first_byte() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    mount_model(
+        &e.server,
+        KIMI,
+        ResponseTemplate::new(404).set_body_string("404 page not found"),
+    )
+    .await;
+    let chunk = json!({"choices": [{"index": 0, "delta": {"content": "hello"}}]});
+    let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+    mount_model(
+        &e.server,
+        ALIVE,
+        ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"),
+    )
+    .await;
+    for uri in ["/v1/chat/completions", "/v1/messages"] {
+        let (status, _, _) = post(
+            &e.built.router,
+            uri,
+            json!({"model": "openvidia", "stream": true, "max_tokens": 16,
+                   "messages": [{"role": "user", "content": HARD}]}),
+        )
+        .await;
+        assert_eq!(status, 200, "{uri}");
+    }
+    assert_eq!(asked_times(&e, ALIVE).await, 2);
+    assert_eq!(asked_times(&e, KIMI).await, 1);
+}
+
+// A rest is an order of preference, never a refusal.
+#[tokio::test]
+async fn a_resting_model_still_answers_when_it_is_the_only_one() {
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    mount_model(&e.server, KIMI, chat_ok(KIMI)).await;
+    let pool = &e.built.state.pool;
+    pool.rest_model(KIMI, std::time::Duration::from_secs(300));
+    assert!(pool.is_resting(KIMI));
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!pool.is_resting(KIMI), "an answer ends the rest");
+}

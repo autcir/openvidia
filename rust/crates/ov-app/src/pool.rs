@@ -25,6 +25,11 @@ pub const POOL_429_DISTINCT_KEYS: usize = 3;
 pub const POOL_THROTTLE_PAUSE: Duration = Duration::from_secs(15);
 pub const CIRCUIT_OPEN_AFTER: u32 = 3;
 pub const CIRCUIT_RESET_AFTER: Duration = Duration::from_secs(120);
+/// How long a model rests after the provider said it does not serve it, or after it used up its
+/// time in silence. The rest doubles while it keeps failing and ends with the first answer.
+pub const REST_NOT_SERVED: Duration = Duration::from_secs(600);
+pub const REST_SLOW: Duration = Duration::from_secs(300);
+pub const REST_MAX: Duration = Duration::from_secs(3600);
 /// Outcomes kept for the failure-rate rule, and the minimum sample count.
 pub const RATE_WINDOW: usize = 20;
 pub const RATE_MIN_SAMPLES: usize = 5;
@@ -71,6 +76,9 @@ struct ModelState {
     rate_limited: u64,
     too_slow: u64,
     ttfts: VecDeque<f64>,
+    resting_until: Option<Instant>,
+    /// Rests in a row, without an answer between them.
+    rests: u32,
 }
 
 impl ModelState {
@@ -217,6 +225,26 @@ impl NativePool {
         }
     }
 
+    /// Leave `model` aside for a while: returns for how long.
+    pub fn rest_model(&self, model: &str, base: Duration) -> Duration {
+        let mut g = self.g();
+        let m = g.models.entry(model.to_string()).or_default();
+        let rest = base.saturating_mul(1 << m.rests.min(6)).min(REST_MAX);
+        m.rests += 1;
+        m.resting_until = Some(Instant::now() + rest);
+        rest
+    }
+
+    /// Whether another model should be tried first. It never refuses a request: a resting model
+    /// is still used when nothing else can answer.
+    pub fn is_resting(&self, model: &str) -> bool {
+        self.g()
+            .models
+            .get(model)
+            .and_then(|m| m.resting_until)
+            .is_some_and(|until| until > Instant::now())
+    }
+
     /// Whole seconds until an open circuit resets (0 when closed).
     pub fn circuit_retry_after_s(&self, model: &str) -> u64 {
         let g = self.g();
@@ -359,6 +387,9 @@ impl NativePool {
                     "failure_rate": round_to(rate, 2),
                     "circuit_open": circuit_open,
                     "consecutive_failures": s.failures,
+                    "resting_s": s.resting_until.map_or(0, |until| {
+                        until.saturating_duration_since(Instant::now()).as_secs()
+                    }),
                 }),
             ));
         }
@@ -507,6 +538,8 @@ impl KeyPool for NativePool {
         if r.ok {
             m.success += 1;
             m.failures = 0;
+            m.rests = 0;
+            m.resting_until = None;
             if !m.tripped() {
                 m.opened_at = None;
             }
@@ -704,6 +737,25 @@ mod tests {
         assert!(!p.key_can_send_rpm("k0"));
         tokio::time::advance(Duration::from_secs(61)).await;
         assert!(p.key_can_send_rpm("k0"));
+    }
+
+    #[test]
+    fn a_rest_doubles_until_an_answer() {
+        let p = pool(1);
+        let rest = |p: &NativePool| p.rest_model("m", REST_SLOW).as_secs();
+        assert_eq!([rest(&p), rest(&p), rest(&p)], [300, 600, 1200]);
+        for _ in 0..10 {
+            assert!(rest(&p) <= REST_MAX.as_secs());
+        }
+        p.record_model_result(
+            "m",
+            ModelResult {
+                ok: true,
+                ..ModelResult::default()
+            },
+        );
+        assert!(!p.is_resting("m"));
+        assert_eq!(rest(&p), 300);
     }
 
     #[tokio::test(start_paused = true)]

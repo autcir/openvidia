@@ -13,7 +13,7 @@ payload always gets the same key.
 
 ## Route file
 
-`~/.config/openvidia/instradamento.json` is read once at startup. OpenVidia never
+`~/.config/openvidia/instradamento.json` is read at every routed request. OpenVidia never
 writes it.
 
 ```json
@@ -63,6 +63,24 @@ Once a model has at least 5 samples in the last 20 completed requests:
 Models without enough samples stay after measured ones and keep the file order.
 The file therefore carries the quality decision; runtime measurements only
 break ties between models the route already considers equivalent.
+
+## When a model does not answer
+
+A model that the provider does not serve (404) rests for 10 minutes, one that used up its
+time in silence for 5. The rest doubles, up to an hour, while the model keeps failing, and
+ends with its first answer. A resting model goes to the end of the list: it is never refused,
+only tried last.
+
+The same question moves to the next model of the route. All the attempts share 170 seconds,
+and 45 of them are kept for the next model while there is one. A route whose difficulty is
+`difficile` continues, after its own models, with those that scored at least as well as the
+first scored model of the route on the hard tasks of the bench (`banco.json` next to the
+configuration, or the one the bench writes in the cache). Score decides, time only breaks a
+tie, and models of other providers are left out. Without a bench nothing is added.
+
+The answer carries `x-openvidia-served-model` and `x-openvidia-failover`, the log has a line
+for each move, and the dashboard shows the time left to rest. A request that names a model
+follows its own fallback setting.
 
 ## Traffic store
 

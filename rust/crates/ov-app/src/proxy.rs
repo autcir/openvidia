@@ -395,6 +395,7 @@ pub(crate) async fn models(
                 raw_body: None,
                 headers: &forward_headers,
                 strict_model: true,
+                alternatives: Vec::new(),
                 provider_fallback: false,
                 caller: Some(caller.label()),
             },
@@ -697,10 +698,12 @@ async fn catch_all(
         .unwrap_or_default()
         .to_string();
 
+    let mut alternatives = Vec::new();
     if let Some(p) = payload.as_mut() {
         match crate::route::choose(&st, &parts.headers, Some(p)) {
-            Ok(Some(chosen)) => {
-                p["model"] = json!(chosen);
+            Ok(Some(choice)) => {
+                p["model"] = json!(choice.model);
+                alternatives = choice.then;
                 raw_body = None;
             }
             Ok(None) => {}
@@ -814,6 +817,7 @@ async fn catch_all(
             raw_body,
             headers: &parts.headers,
             strict_model: strict,
+            alternatives,
             provider_fallback: true,
             caller: Some(caller.label()),
         },

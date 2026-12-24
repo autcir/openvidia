@@ -64,6 +64,32 @@ fn fresh(updated: Option<u64>, now_s: u64) -> Option<bool> {
     updated.map(|when| now_s.saturating_sub(when) < FRESH_HOURS * 3_600)
 }
 
+/// Models with a score on the hard tasks of the bench, best first; time only breaks a tie.
+/// Models of other providers are left out: a question goes there only when a person says so.
+pub fn hard_scores(banco: &Path) -> Vec<(String, f64)> {
+    let (data, _, _) = read_json(banco);
+    let Some(models) = data
+        .as_ref()
+        .and_then(|data| data.get("modelli"))
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    let mut scored: Vec<(String, f64, f64)> = models
+        .iter()
+        .filter_map(|(model, info)| {
+            let id = model.strip_prefix("openvidia/")?;
+            let own = crate::providers::resolve(id).0 == crate::providers::ProviderId::Nim;
+            let hard = info.get("ruoli")?.get("difficile")?;
+            let score = hard.get("punteggio").and_then(number)?;
+            let seconds = hard.get("secondi").and_then(number).unwrap_or(f64::MAX);
+            (own && id.contains('/') && score > 0.0).then(|| (id.to_string(), score, seconds))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.2.total_cmp(&b.2)));
+    scored.into_iter().map(|(m, score, _)| (m, score)).collect()
+}
+
 #[derive(Default)]
 struct Row {
     quality: Option<f64>,

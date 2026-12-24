@@ -89,15 +89,19 @@ fn with_provider(mut r: Response, provider: Option<&str>) -> Response {
     r
 }
 
-/// The model a shim request runs on. A client that names an explicit NVIDIA model
+/// The model a shim request runs on, and the ones to try after it. A client that names an explicit NVIDIA model
 /// (`provider/model`) gets that model; Claude Code and Codex send their own names
 /// (`claude-*`, `gpt-*`, `openvidia`), which carry no provider prefix and mean "the model
 /// the user selected". The Python shims always use the active selection
 /// (`anthropic_shim.py:195-198`, `responses_shim.py:792-798`); this follows the explicit
 /// request of the coordinator after the live comparison of 2026-12-07.
-pub fn choose_model(st: &AppState, headers: &HeaderMap, body: &Value) -> Result<String, Failure> {
-    if let Some(model) = crate::route::choose(st, headers, Some(body))? {
-        return Ok(model);
+pub fn choose_model(
+    st: &AppState,
+    headers: &HeaderMap,
+    body: &Value,
+) -> Result<(String, Vec<String>), Failure> {
+    if let Some(choice) = crate::route::choose(st, headers, Some(body))? {
+        return Ok((choice.model, choice.then));
     }
     let requested = body
         .get("model")
@@ -107,9 +111,9 @@ pub fn choose_model(st: &AppState, headers: &HeaderMap, body: &Value) -> Result<
         && requested.contains('/')
         && ov_probe::validation::is_valid_model_id(requested)
     {
-        return Ok(requested.to_string());
+        return Ok((requested.to_string(), Vec::new()));
     }
-    Ok(st.default_model())
+    Ok((st.default_model(), Vec::new()))
 }
 
 fn invalid_request(status: u16) -> bool {
@@ -359,8 +363,8 @@ pub async fn messages_handler(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let model = match choose_model(&st, &headers, &parsed) {
-        Ok(model) => model,
+    let (model, alternatives) = match choose_model(&st, &headers, &parsed) {
+        Ok(choice) => choice,
         Err(f) => {
             return with_retry(anthropic_error(f.status, "api_error", &message_of(&f)), &f);
         }
@@ -428,6 +432,7 @@ pub async fn messages_handler(
                     raw_body: None,
                     headers: &headers,
                     strict_model: strict,
+                    alternatives,
                     provider_fallback: false,
                     caller: Some(caller_label.clone()),
                 },
@@ -476,6 +481,7 @@ pub async fn messages_handler(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
+            alternatives,
             provider_fallback: true,
             caller: Some(caller.label()),
         },
@@ -539,8 +545,8 @@ pub async fn responses_handler(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let model = match choose_model(&st, &headers, &parsed) {
-        Ok(model) => model,
+    let (model, alternatives) = match choose_model(&st, &headers, &parsed) {
+        Ok(choice) => choice,
         Err(f) => {
             let status = f.status;
             return with_retry(json_response(status, f.body.clone()), &f);
@@ -592,6 +598,7 @@ pub async fn responses_handler(
                     raw_body: None,
                     headers: &headers,
                     strict_model: strict,
+                    alternatives,
                     provider_fallback: false,
                     caller: Some(caller_label.clone()),
                 },
@@ -630,6 +637,7 @@ pub async fn responses_handler(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
+            alternatives,
             provider_fallback: true,
             caller: Some(caller.label()),
         },

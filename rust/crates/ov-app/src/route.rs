@@ -11,11 +11,12 @@ use axum::http::HeaderMap;
 
 use crate::app::ROUTING_FILE;
 use crate::forward::{AppState, Failure};
-use crate::routing::{self, Rules, Selection, route_key};
+use crate::routing::{self, route_key};
 use serde_json::{Value, json};
 
 pub const ROUTE_HEADER: &str = "x-openvidia-route";
 pub const AGENT_HEADER: &str = "x-openvidia-agent";
+const RETRY_AFTER_S: u64 = 15;
 const TEXT_LIMIT: usize = 65_536;
 const LONG_REQUEST: usize = 12_000;
 /// A question this long states a case, not a one-line errand.
@@ -246,14 +247,24 @@ fn automatic_alias(model: &str) -> bool {
         || model.starts_with("gpt-")
 }
 
-/// `Ok(Some(model))` when a route picks a model, `Ok(None)` to keep the request as is,
+/// The model a route picked and the ones to try, in order, when it does not answer.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub model: String,
+    pub then: Vec<String>,
+}
+
+/// `Ok(Some(choice))` when a route picks a model, `Ok(None)` to keep the request as is,
 /// `Err` (503 with `Retry-After`) when the route has no usable model and no
 /// equal-or-stronger one: never a weaker model in silence.
+///
+/// A hard route is followed by the models that did at least as well as its own on the hard tasks
+/// of the bench. A resting model goes to the end of the list, so it is tried only as a last resort.
 pub fn choose(
     st: &AppState,
     headers: &HeaderMap,
     body: Option<&Value>,
-) -> Result<Option<String>, Failure> {
+) -> Result<Option<Choice>, Failure> {
     let explicit = headers
         .get(ROUTE_HEADER)
         .and_then(|v| v.to_str().ok())
@@ -280,28 +291,82 @@ pub fn choose(
             *routing = table;
         }
     }
-    let rules = Rules {
-        // Proof of capability is not stored yet: a model counts as usable while its circuit is
-        // closed and it answered at least one of its recent requests.
-        has_proof: &|m| !st.pool.is_model_circuit_open(m) && !st.traffic.is_silent(m),
-        order: &|models| st.traffic.order(models),
-        equal_or_stronger: &|_| None,
-        retry_after_s: 15,
+    let Some(listed) = routing.models(&key, agent) else {
+        return Ok(None);
     };
-    match routing.select(&key, agent, &rules) {
-        Selection::Model(m) | Selection::Fallback(m) => Ok(Some(m)),
-        Selection::NoRoute => Ok(None),
-        Selection::Unavailable { retry_after_s } => Err(Failure {
+    // Proof of capability is not stored yet: a model counts as usable while its circuit is
+    // closed and it answered at least one of its recent requests.
+    let usable = |m: &String| !st.pool.is_model_circuit_open(m) && !st.traffic.is_silent(m);
+    let mut chain = st
+        .traffic
+        .order(listed.iter().filter(|m| usable(m)).cloned().collect());
+    if key.split(':').nth(1) == Some("difficile") {
+        let scores = crate::bench::hard_scores(&bench_file(st));
+        chain.extend(
+            as_good_as(&listed, &scores)
+                .into_iter()
+                .filter(|m| usable(m)),
+        );
+    }
+    let (ready, resting): (Vec<_>, Vec<_>) =
+        chain.into_iter().partition(|m| !st.pool.is_resting(m));
+    let mut chain = ready.into_iter().chain(resting);
+    match chain.next() {
+        Some(model) => Ok(Some(Choice {
+            model,
+            then: chain.collect(),
+        })),
+        None => Err(Failure {
             status: 503,
-            body: json!({"error": format!("no model with a valid proof for route {key}; retry in {retry_after_s} seconds")}),
-            retry_after: Some(retry_after_s),
+            body: json!({"error": format!("no model with a valid proof for route {key}; retry in {RETRY_AFTER_S} seconds")}),
+            retry_after: Some(RETRY_AFTER_S),
         }),
     }
+}
+
+/// A bench next to the configuration wins over the one the Team job writes in the cache.
+fn bench_file(st: &AppState) -> std::path::PathBuf {
+    let own = st.config_dir.join("banco.json");
+    if own.exists() {
+        return own;
+    }
+    crate::bench::default_paths(&crate::setup::home()).0
+}
+
+/// Models outside `listed` whose hard score is not below the first scored model of the list.
+/// Without a score to compare with, nothing is added: a guess is not a proof.
+fn as_good_as(listed: &[String], scores: &[(String, f64)]) -> Vec<String> {
+    let Some(floor) = listed
+        .iter()
+        .find_map(|m| scores.iter().find(|(s, _)| s == m).map(|(_, score)| *score))
+    else {
+        return Vec::new();
+    };
+    scores
+        .iter()
+        .filter(|(m, score)| *score >= floor && !listed.contains(m))
+        .map(|(m, _)| m.clone())
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_model_as_good_on_hard_tasks_joins_a_hard_route() {
+        let scores: Vec<(String, f64)> = [
+            ("mini", 1.0),
+            ("super", 0.77),
+            ("first", 0.75),
+            ("light", 0.4),
+        ]
+        .map(|(m, s)| (m.to_string(), s))
+        .into();
+        let listed = ["first".to_string(), "mini".to_string()];
+        assert_eq!(as_good_as(&listed, &scores), ["super"]);
+        assert!(as_good_as(&["unknown".to_string()], &scores).is_empty());
+    }
 
     #[test]
     fn classifies_declared_task_families() {

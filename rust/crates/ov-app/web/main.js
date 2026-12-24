@@ -656,6 +656,7 @@ function renderModelList() {
       const h = m.health
       let cls = '', label = ''
       if (h.circuit_open) { cls = 'health-bad'; label = 'down' }
+      else if (h.resting_s > 0) { cls = 'health-slow'; label = restLabel(h) }
       else if (h.consecutive_failures > 0) { cls = 'health-bad'; label = 'failing' }
       else if (h.median_ttft > 5 && h.requests >= 4) { cls = 'health-slow'; label = `slow ${Math.round(h.median_ttft)}s` }
       if (cls) {
@@ -1029,7 +1030,7 @@ function renderHealth(list) {
   if (!box) return
   box.innerHTML = ''
   const models = allModels
-    .filter(m => m.health && (m.health.requests > 0 || m.health.circuit_open))
+    .filter(m => m.health && (m.health.requests > 0 || m.health.circuit_open || m.health.resting_s > 0))
     .sort((a, b) => Number(b.health.circuit_open) - Number(a.health.circuit_open) || String(a.id).localeCompare(String(b.id)))
   $('healthCount').textContent = String(models.length)
   $('healthStatus').className = 'catalog-status'
@@ -1055,6 +1056,10 @@ function renderHealth(list) {
     if (h.circuit_open) {
       const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'circuit open'
       info.appendChild(badge)
+    } else if (h.resting_s > 0) {
+      const badge = document.createElement('span'); badge.className = 'health-badge health-slow'; badge.textContent = restLabel(h)
+      badge.title = 'It was missing or silent. Other models go first until the rest is over, then it is tried again.'
+      info.appendChild(badge)
     } else if (h.consecutive_failures > 0) {
       const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'failing'
       info.appendChild(badge)
@@ -1062,6 +1067,10 @@ function renderHealth(list) {
     item.appendChild(info)
     box.appendChild(item)
   }
+}
+
+function restLabel(health) {
+  return `resting ${Math.max(1, Math.ceil(health.resting_s / 60))} min`
 }
 
 async function pollHealth() {

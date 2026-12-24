@@ -1089,19 +1089,20 @@ fn choose_model(
     envelope_model: &str,
     headers: &HeaderMap,
     body: &Value,
-) -> Result<String, crate::forward::Failure> {
+) -> Result<(String, Vec<String>), crate::forward::Failure> {
     if envelope_model != "openvidia"
         && envelope_model.contains('/')
         && ov_probe::validation::is_valid_model_id(envelope_model)
     {
-        return Ok(envelope_model.to_string());
+        return Ok((envelope_model.to_string(), Vec::new()));
     }
     if st.config_dir.join("instradamento.json").is_file()
-        && let Some(model) = crate::route::choose(st, headers, Some(body))?
+        && let Some(choice) = crate::route::choose(st, headers, Some(body))?
     {
-        return Ok(model);
+        return Ok((choice.model, choice.then));
     }
-    Ok(cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model()))
+    let model = cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model());
+    Ok((model, Vec::new()))
 }
 
 fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response {
@@ -1314,8 +1315,8 @@ pub async fn generate_content(
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
-    let model = match choose_model(&st, &envelope_model, &headers, inner) {
-        Ok(model) => model,
+    let (model, alternatives) = match choose_model(&st, &envelope_model, &headers, inner) {
+        Ok(choice) => choice,
         Err(f) => {
             return with_retry(json_response(503, json!({"error": message_of(&f)})), &f);
         }
@@ -1353,6 +1354,7 @@ pub async fn generate_content(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
+            alternatives,
             provider_fallback: true,
             caller: Some(caller.label()),
         },
@@ -1443,8 +1445,8 @@ pub async fn stream_generate_content(
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
-    let model = match choose_model(&st, &envelope_model, &headers, inner) {
-        Ok(model) => model,
+    let (model, alternatives) = match choose_model(&st, &envelope_model, &headers, inner) {
+        Ok(choice) => choice,
         Err(f) => {
             return with_retry(json_response(503, json!({"error": message_of(&f)})), &f);
         }
@@ -1486,6 +1488,7 @@ pub async fn stream_generate_content(
                 raw_body: None,
                 headers: &headers,
                 strict_model: strict,
+                alternatives,
                 provider_fallback: false,
                 caller: Some(caller_label.clone()),
             },
