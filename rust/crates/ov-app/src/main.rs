@@ -192,14 +192,8 @@ async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
             repaired.join(", ")
         );
     }
-    if config::load_keys(&dir).is_empty() {
-        return Err(format!(
-            "No keys found. Add keys to {} or run `openvidia-rs setup`",
-            dir.join("keys.json").display()
-        ));
-    }
     let built = build(&dir, port, true)?;
-    let keys = built.state.pool.key_count();
+    let keys = built.state.providers.total_keys();
     built.state.owner_present.store(true, Ordering::Relaxed);
     ov_app::prober::spawn_live_catalog(built.state.clone());
     let server = server::start(port, built.router).await?;
@@ -208,6 +202,13 @@ async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
         server.port
     );
     eprintln!("dashboard token: {}", built.token_path.display());
+    // The dashboard is where a first key is added, so a server without keys still starts.
+    if keys == 0 {
+        eprintln!(
+            "no provider keys yet: run `openvidia-rs` to open the dashboard and add one, or write {}",
+            dir.join("keys.json").display()
+        );
+    }
     if open_dashboard {
         let token = read_token(&built.token_path);
         open_browser(&dashboard_url(server.port, token.as_deref()));

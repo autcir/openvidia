@@ -188,8 +188,8 @@ mod tests {
         )
         .unwrap();
         let env = |name: &str| match name {
-            "ER0S_OPENROUTER_API_KEY" => Some("or-file,or-env".to_string()),
-            "TOKENROUTER_API_KEY_SOLISO" => Some("tkr-env".to_string()),
+            "OPENROUTER_API_KEY_2" => Some("or-file,or-env".to_string()),
+            "TOKENROUTER_API_KEY" => Some("tkr-env".to_string()),
             _ => None,
         };
         assert_eq!(

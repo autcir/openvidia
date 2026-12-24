@@ -42,22 +42,15 @@ const NIM_ENV: &[&str] = &["OPENVIDIA_NIM_KEYS", "NVIDIA_API_KEY"];
 const OPENROUTER_ENV: &[&str] = &[
     "OPENVIDIA_OPENROUTER_KEYS",
     "OPENROUTER_API_KEY",
-    "ER0S_OPENROUTER_API_KEY",
     "OPENROUTER_API_KEY_2",
-    "OPENROUTER_API_KEY_BARATTO",
-    "MARKETTINA_OPENROUTER_API_KEY",
 ];
 const TOKENROUTER_ENV: &[&str] = &[
     "OPENVIDIA_TOKENROUTER_KEYS",
     "TOKENROUTER_API_KEY",
-    "TOKENROUTER_API_KEY_BARATTO",
-    "TOKENROUTER_API_KEY_RUSSO",
-    "TOKENROUTER_API_KEY_SOLISO",
 ];
 const EXPERIENTIAL_ENV: &[&str] = &[
     "OPENVIDIA_EXPERIENTIAL_KEYS",
     "EXPERIENTIAL_API_KEY",
-    "EXPERIENTIAL_API_KEY_BARATTO",
 ];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -451,17 +444,17 @@ mod tests {
         assert!(
             ProviderId::OpenRouter
                 .env_names()
-                .contains(&"ER0S_OPENROUTER_API_KEY")
+                .contains(&"OPENROUTER_API_KEY_2")
         );
         assert!(
             ProviderId::TokenRouter
                 .env_names()
-                .contains(&"TOKENROUTER_API_KEY_SOLISO")
+                .contains(&"TOKENROUTER_API_KEY")
         );
         assert!(
             ProviderId::Experiential
                 .env_names()
-                .contains(&"EXPERIENTIAL_API_KEY_BARATTO")
+                .contains(&"EXPERIENTIAL_API_KEY")
         );
     }
 

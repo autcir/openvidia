@@ -156,3 +156,67 @@ fn foreground_refuses_a_busy_port() {
     let error = String::from_utf8_lossy(&out.stderr);
     assert!(error.contains("proxy failed to bind"), "{error}");
 }
+
+/// Starts `foreground`, returns the `/health` body once it answers, and stops the process.
+fn health_of_a_fresh_start(home: &Path) -> String {
+    use std::io::Read;
+
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut child = spawn(&["foreground", "--port", &port.to_string()], home);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut body = String::new();
+    while body.is_empty() && Instant::now() < deadline && child.try_wait().unwrap().is_none() {
+        if let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            stream
+                .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            stream.read_to_string(&mut body).unwrap();
+        } else {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let _ = child.kill();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        !body.is_empty(),
+        "no answer: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    body
+}
+
+#[test]
+fn a_new_user_without_keys_still_gets_the_server_and_its_dashboard() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(health_of_a_fresh_start(d.path()).starts_with("HTTP/1.1"));
+}
+
+#[test]
+fn a_key_of_another_provider_is_enough_to_start() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join(".config").join("openvidia");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("provider-keys.json"),
+        r#"{"openrouter":["or-test"]}"#,
+    )
+    .unwrap();
+    assert!(health_of_a_fresh_start(d.path()).starts_with("HTTP/1.1"));
+}
+
+#[test]
+fn setup_names_the_command_that_exists_and_the_next_step() {
+    let d = tempfile::tempdir().unwrap();
+    let out = run(&["setup"], d.path());
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(text.contains("openvidia-rs run codex"), "{text}");
+    assert!(!text.contains("openvidia run"), "{text}");
+    assert!(text.contains("Next: run `openvidia-rs`"), "{text}");
+}

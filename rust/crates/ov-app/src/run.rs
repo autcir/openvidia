@@ -250,7 +250,7 @@ fn exec_child(executable: &Path, argv: &[String], env: &BTreeMap<String, String>
 pub fn run_cmd(args: &[String], port: u16, dir: &Path) -> i32 {
     let targets = cli_targets(port, dir);
     let Some((name, rest)) = args.split_first() else {
-        println!("Usage: openvidia run <cli> [args...]");
+        println!("Usage: openvidia-rs run <cli> [args...]");
         println!(
             "Known: {}",
             targets.keys().cloned().collect::<Vec<_>>().join(", ")

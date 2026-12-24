@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extra provider keys from the environment go in `OPENVIDIA_OPENROUTER_KEYS`, `OPENVIDIA_TOKENROUTER_KEYS` and
+  `OPENVIDIA_EXPERIENTIAL_KEYS`, separated by commas.
 - Protocol adapters and the dashboard treat non-NIM providers as pass-through:
   only the upstream `model` field loses its prefix; NIM thinking/effort options
   and compaction apply only to NIM.
@@ -63,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and
+  point at `setup`, which never asked for one. A key of any provider is enough: only NVIDIA keys used to count.
+- `setup`, `run` and the dashboard snippets name the installed command, `openvidia-rs`.
 - A route no longer picks a model whose recent requests all failed: its circuit
   closes again after two minutes, so each hard request waited for the whole
   timeout. With no other model in the route the answer is an immediate 503.

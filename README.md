@@ -57,7 +57,8 @@ the static site lives in `site/`, and the Pages workflow publishes it to the
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
-openvidia-rs setup
+openvidia-rs setup    # configures OpenCode and Jcode if you have them
+openvidia-rs          # opens the dashboard, where you add your first provider key
 ```
 
 [`scripts/get.sh`](scripts/get.sh) downloads the tarball of the latest release (or `OPENVIDIA_VERSION`), checks it
@@ -261,9 +262,10 @@ prefix chooses the provider; only the upstream `model` field loses the prefix.
 
 - `keys.json` holds the NVIDIA NIM keys. `provider-keys.json` holds one key array
   per other provider (`openrouter`, `tokenrouter`, `experiential`), or the
-  documented environment variables (`OPENROUTER_API_KEY`, `ER0S_OPENROUTER_API_KEY`,
-  `TOKENROUTER_API_KEY`, `TOKENROUTER_API_KEY_SOLISO`, `EXPERIENTIAL_API_KEY`,
-  and their variants) can supply them.
+  environment variables `OPENROUTER_API_KEY`, `TOKENROUTER_API_KEY` and
+  `EXPERIENTIAL_API_KEY` can supply them. `OPENVIDIA_OPENROUTER_KEYS`,
+  `OPENVIDIA_TOKENROUTER_KEYS` and `OPENVIDIA_EXPERIENTIAL_KEYS` take several keys
+  separated by commas.
 - Base URLs can be overridden with `provider-endpoints.json`
   (`{"tokenrouter":"https://..."}`) or the environment variables
   `OPENVIDIA_OPENROUTER_BASE_URL`, `OPENVIDIA_TOKENROUTER_BASE_URL` and

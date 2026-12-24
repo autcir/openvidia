@@ -927,7 +927,7 @@ function renderUsage() {
     codex: {
       title: 'Codex CLI',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia run codex` },
+        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run codex` },
         { label: 'If Codex needs its own provider block: ~/.codex/config.toml', code: `model = "${m}"
 model_provider = "openvidia"
 
@@ -951,8 +951,8 @@ cost_output_tokens = 0` },
     claude: {
       title: 'Claude Code',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia run claude` },
-        { label: 'With arguments', code: `openvidia run claude -p "explain this file"` },
+        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run claude` },
+        { label: 'With arguments', code: `openvidia-rs run claude -p "explain this file"` },
         { label: 'Equivalent by hand: one shell, no config edits', code: `ANTHROPIC_BASE_URL=http://localhost:1919 \\
   ANTHROPIC_API_KEY=ignored \\
   claude --model ${m}` },
@@ -961,7 +961,7 @@ cost_output_tokens = 0` },
     grok: {
       title: 'Grok (xAI)',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia run grok` },
+        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run grok` },
         { label: 'If Grok needs its own provider block: ~/.grok/config.toml', code: `[models]
 default = "${m}"
 
