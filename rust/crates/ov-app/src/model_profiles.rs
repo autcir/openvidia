@@ -39,11 +39,9 @@ pub const DEFAULT_PROFILE: ModelProfile = profile("default", 60, 1, false);
 
 /// `EXACT_OVERRIDES`.
 const EXACT: [(&str, ModelProfile); 2] = [
-    // Without streaming the first byte comes when the whole answer is written. On a day of real
-    // traffic (23 December 2026) the 45 s of its family cut 52 of 460 requests to this model, while
-    // its complete answers took 69 s at p95 and 199 s at p99. 170 s stays below the
-    // 180 s our own callers wait, so they read the error instead of leaving first. The fast models
-    // keep the 45 s.
+    // Without streaming the first byte comes when the whole answer is written, and this model often
+    // needs more than the 45 s of its family. 170 s stays below the 180 s many clients wait, so
+    // they read the error instead of leaving first. The fast models keep the 45 s.
     (
         "nvidia/nemotron-3-ultra-550b-a55b",
         profile("nvidia/nemotron-3-ultra-550b-a55b", 170, 1, true),

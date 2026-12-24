@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (TokenRouter) and `on-exp/` (Experiential).
 - Per-provider key pools, endpoint breakers, base URLs, health, RPM tracking
   and catalog caches (`providers.rs`, `provider_registry.rs`).
-- `provider-keys.json` for non-NIM keys (env names supported too) and
+- `provider-keys.json` for non-NIM keys (or `OPENVIDIA_*_KEYS` variables) and
   `provider-endpoints.json` for base URL overrides.
 - Merged `/v1/models` catalog: legacy NIM rows stay unprefixed, each configured
   provider contributes prefixed rows with metadata, health, validation and
@@ -68,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A hard question asked in English or Spanish reaches the strong model. The words that marked a
+  request as hard were almost all Italian, so it went to a light one.
+- Nemotron 3 Ultra gets 170 seconds before the first byte instead of 45. Without streaming, long
+  answers came back as `504`.
+- When the proxy itself refuses a request, the error body and the traffic log carry a `reason`:
+  `slots_full`, `keys_resting` or `account_throttled`.
 - The harness never gives an order to a model that cannot chat, reads the model list from `OPENCODE_CONFIG_DIR` like its
   workers do, and reports the provider's own error when a worker fails.
 - A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and

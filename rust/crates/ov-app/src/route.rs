@@ -333,7 +333,7 @@ mod tests {
         );
     }
 
-    /// The question that went to the lightest model on 23 December, word for word.
+    /// The first one used to go to the lightest model.
     #[test]
     fn a_hard_question_is_hard_in_the_three_languages() {
         for question in [
