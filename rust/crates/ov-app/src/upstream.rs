@@ -19,6 +19,8 @@ pub const STRIPPED_RESPONSE_HEADERS: [&str; 4] = [
     "connection",
 ];
 const ERROR_BODY_LIMIT: usize = 64 * 1024;
+/// The events of one whole answer; far above what a model can write.
+const MAX_WHOLE_BYTES: usize = 64 * 1024 * 1024;
 const ERROR_BODY_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
@@ -111,6 +113,8 @@ pub struct ChatSender<'a> {
     pub forward: HeaderMap,
     /// Wait for the first SSE event before accepting a 200 (chat completions with `stream`).
     pub prepare_chat_stream: bool,
+    /// The body asks for a stream and the client for a whole answer: read it all, give the JSON.
+    pub whole: bool,
     pub idle: Duration,
 }
 
@@ -167,7 +171,25 @@ impl Sender for ChatSender<'_> {
                 retry_after,
             };
         }
-        let headers = resp.headers().clone();
+        let mut headers = resp.headers().clone();
+        let streamed = headers
+            .get("content-type")
+            .and_then(|kind| kind.to_str().ok())
+            .is_some_and(|kind| kind.starts_with("text/event-stream"));
+        // An upstream that does not stream answers whole anyway.
+        if self.whole && streamed {
+            let left = timeout.saturating_sub(asked.elapsed());
+            let mut rest = ChatStream::new(resp, self.idle);
+            let first = match tokio::time::timeout(left, rest.next()).await {
+                Err(_) => return SendResult::ReadTimeout,
+                Ok(first) => first,
+            };
+            let Some(body) = read_whole(first, rest).await else {
+                return SendResult::Interrupted("upstream stream broke before its end".into());
+            };
+            headers.insert("content-type", HeaderValue::from_static("application/json"));
+            return SendResult::Success(Opened { headers, body });
+        }
         if self.prepare_chat_stream {
             let mut rest = ChatStream::new(resp, self.idle);
             return match rest.next().await {
@@ -186,6 +208,22 @@ impl Sender for ChatSender<'_> {
             body: OpenedBody::Raw(resp),
         })
     }
+}
+
+/// Everything until `[DONE]`, as one JSON answer.
+async fn read_whole(
+    first: Result<Option<Bytes>, StreamError>,
+    mut rest: ChatStream,
+) -> Option<OpenedBody> {
+    let mut events = first.ok()??.to_vec();
+    while let Some(more) = rest.next().await.ok()? {
+        events.extend_from_slice(&more);
+        if events.len() > MAX_WHOLE_BYTES {
+            return None;
+        }
+    }
+    let answer = crate::whole::completion(&events)?;
+    crate::whole::response(&answer).map(OpenedBody::Raw)
 }
 
 /// Transport error text without the URL (which could carry a query token).
@@ -257,12 +295,73 @@ mod tests {
             body: None,
             forward: HeaderMap::new(),
             prepare_chat_stream: false,
+            whole: false,
             idle: Duration::from_secs(1),
         };
         let early = sender.send("k", 0, Duration::from_secs(30)).await;
         assert!(matches!(early, SendResult::Connect(ref why) if why == "timeout"));
         let late = sender.send("k", 0, Duration::from_millis(50)).await;
         assert!(matches!(late, SendResult::ReadTimeout));
+    }
+
+    /// Answers one request with the head of a stream, then each piece after its wait.
+    async fn dripping(pieces: Vec<(u64, &'static str)>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0u8; 4096]).await;
+            let head =
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let _ = socket.write_all(head.as_bytes()).await;
+            for (wait, piece) in pieces {
+                tokio::time::sleep(Duration::from_millis(wait)).await;
+                let _ = socket.write_all(piece.as_bytes()).await;
+            }
+        });
+        url
+    }
+
+    async fn whole(url: String, timeout_ms: u64) -> SendResult<Opened> {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let gate = UpstreamGate::default();
+        let sender = ChatSender {
+            client: &client,
+            gate: &gate,
+            method: reqwest::Method::POST,
+            url,
+            body: Some(Bytes::from_static(b"{}")),
+            forward: HeaderMap::new(),
+            prepare_chat_stream: false,
+            whole: true,
+            idle: Duration::from_secs(5),
+        };
+        sender.send("k", 0, Duration::from_millis(timeout_ms)).await
+    }
+
+    /// 24 Dec: a model was cut while it was writing, because its answer was longer than the wait.
+    #[tokio::test]
+    async fn a_model_that_started_may_finish_and_a_silent_one_may_not() {
+        let word = "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n";
+        let writing = dripping(vec![(0, word), (900, word), (0, "data: [DONE]\n\n")]).await;
+        let SendResult::Success(opened) = whole(writing, 500).await else {
+            panic!("cut while writing");
+        };
+        let OpenedBody::Raw(answer) = opened.body else {
+            panic!("not whole");
+        };
+        let answer: serde_json::Value =
+            serde_json::from_slice(&answer.bytes().await.unwrap()).unwrap();
+        assert_eq!(answer["choices"][0]["message"]["content"], "aa");
+
+        let silent = dripping(vec![(0, ": wait\n\n"), (3000, word)]).await;
+        assert!(matches!(whole(silent, 300).await, SendResult::ReadTimeout));
+        let broken = dripping(vec![(0, word)]).await;
+        assert!(matches!(
+            whole(broken, 500).await,
+            SendResult::Interrupted(_)
+        ));
     }
 
     #[test]

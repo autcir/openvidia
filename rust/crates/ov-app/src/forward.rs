@@ -72,11 +72,13 @@ pub struct AppState {
     pub in_flight: Arc<AtomicU64>,
     /// Dynamic cap applied while the host one-minute load average is above the threshold.
     pub load_cap: LoadCap,
-    /// Milliseconds a model may stay silent to a one-word question; see [`attempt`].
-    pub silence_ms: AtomicU64,
+    /// Milliseconds a model that has not answered lately has for its first word, while another one could
+    /// take the question.
+    pub first_word_ms: AtomicU64,
 }
 
-pub const SILENCE_DEFAULT_MS: u64 = 20_000;
+/// A model at work starts within seconds (24 Dec: under 2 s, while the dead ones gave nothing in 50).
+pub const FIRST_WORD_DEFAULT_MS: u64 = 25_000;
 
 /// Off unless somebody sets a threshold: a load of 16 is a busy laptop and an idle large server.
 pub const LOAD_THRESHOLD_DEFAULT: f64 = 0.0;
@@ -389,23 +391,30 @@ fn phase_config(model: &str, probe: bool) -> PhaseConfig {
 /// The probe deadline exists to detect a dead model quickly, not to cut a model that
 /// already answered. A model with a clean recent record uses its own profile timeout
 /// (13 Dec: kimi was cut at 90 s on every first attempt, while its profile allows 180 s).
-///
-/// Without streaming the first byte is the whole answer, so a long one looks like silence: it gets
-/// all the time of a question, and [`attempt`] finds the model that is really silent.
-fn phase_config_for(pool: &NativePool, model: &str, probe: bool, streaming: bool) -> PhaseConfig {
+fn phase_config_for(pool: &NativePool, model: &str, probe: bool) -> PhaseConfig {
     let mut cfg = phase_config(model, probe);
     if cfg.probe_timeout.is_some() && pool.answered_recently(model) {
         cfg.probe_timeout = None;
     }
-    if !streaming {
-        cfg.read_timeout = cfg.read_timeout.max(QUESTION_TIME);
-        cfg.probe_timeout = cfg.probe_timeout.map(|_| cfg.read_timeout);
-    }
     cfg
 }
 
-/// One question gets this long in all, whatever number of models it takes: many clients leave at
-/// 180 s, and an error they can read is better than a closed connection.
+/// How long `model` may take to start, when `left` is what remains of the question.
+fn time_to_start(st: &AppState, model: &str, left: Duration, another: bool) -> Duration {
+    if !another {
+        return left;
+    }
+    let left = left.saturating_sub(NEXT_MODEL_TIME).max(SHORTEST_TRY);
+    if st.pool.answered_recently(model) {
+        return left;
+    }
+    left.min(Duration::from_millis(
+        st.first_word_ms.load(Ordering::Relaxed),
+    ))
+}
+
+/// The models of one question have this long in all to start: many clients leave at 180 s, and an
+/// error they can read is better than a closed connection. A model that started may finish.
 const QUESTION_TIME: Duration = Duration::from_secs(170);
 /// Kept for the next model while there is one.
 const NEXT_MODEL_TIME: Duration = Duration::from_secs(45);
@@ -426,8 +435,6 @@ fn unanswered(outcome: &Outcome) -> Option<Unanswered> {
         (Some(_), _) => return None,
         (None, Some(504)) => ("slow", Some(crate::pool::REST_SLOW)),
         (None, Some(529)) => ("busy", None),
-        // The provider retired it, and says so.
-        (None, Some(410)) => ("not-served", Some(crate::pool::REST_NOT_SERVED)),
         (None, Some(500 | 502)) => ("failed", None),
         _ => return None,
     };
@@ -582,14 +589,14 @@ async fn forward_inner(
     let mut outcome = Outcome::default();
     let mut found: Option<(Opened, String, String)> = None; // opened, key, endpoint url
 
-    let first_limit =
-        (!req.alternatives.is_empty()).then_some(QUESTION_TIME.saturating_sub(NEXT_MODEL_TIME));
+    let another = !req.alternatives.is_empty();
+    let first_limit = another.then(|| time_to_start(st, &model, QUESTION_TIME, true));
     let endpoints = st.breaker.candidates_or_all();
     let mut last_url = String::new();
     for endpoint in endpoints {
         let url = format!("{endpoint}{}", req.path);
         last_url = url.clone();
-        let mut res = attempt(
+        let mut res = rotate_once(
             st,
             &st.pool,
             &req,
@@ -628,7 +635,7 @@ async fn forward_inner(
                     body = switch_model(st, &mut req, &t);
                     model = t;
                     eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
-                    res = attempt(
+                    res = rotate_once(
                         st,
                         &st.pool,
                         &req,
@@ -760,12 +767,8 @@ async fn forward_inner(
         model = target;
         asked.push(model.clone());
         eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
-        let limit = if next.len() > 0 && left > NEXT_MODEL_TIME + SHORTEST_TRY {
-            left - NEXT_MODEL_TIME
-        } else {
-            left
-        };
-        let retried = attempt(
+        let limit = time_to_start(st, &model, left, next.len() > 0);
+        let retried = rotate_once(
             st,
             &st.pool,
             &req,
@@ -936,7 +939,7 @@ async fn forward_explicit(
         let mut found: Option<(Opened, String)> = None;
         for endpoint in runtime.breaker.candidates_or_all() {
             let url = format!("{endpoint}{}", req.path);
-            let res = attempt(
+            let res = rotate_once(
                 st,
                 &runtime.pool,
                 &req,
@@ -1128,91 +1131,6 @@ fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<By
     serde_json::to_vec(&outbound).ok().map(Bytes::from)
 }
 
-/// One model gets the question. Without streaming, a model at work and a dead one look the same until the
-/// whole answer is there. So a model that has not answered lately and is still quiet after a moment is asked for one word as a stream: a working model starts within seconds
-/// (24 Dec: under 2 s, while the dead ones gave nothing in 50). Silence to that too, and the question goes on or ends with an error.
-#[allow(clippy::too_many_arguments)]
-async fn attempt(
-    st: &Arc<AppState>,
-    pool: &Arc<NativePool>,
-    req: &Request<'_>,
-    url: &str,
-    model: &str,
-    eligible: &HashSet<String>,
-    body: Option<Bytes>,
-    forward_headers: &reqwest::header::HeaderMap,
-    streaming_chat: bool,
-    initial_probe: bool,
-    limit: Option<Duration>,
-) -> ov_rotation::engine::PhaseResult<Opened> {
-    // The name the provider knows, which can differ from the one the pool counts by.
-    let asked = body
-        .as_deref()
-        .and_then(|body| serde_json::from_slice::<Value>(body).ok())
-        .and_then(|body| body.get("model")?.as_str().map(str::to_string));
-    let answer = rotate_once(
-        st,
-        pool,
-        req,
-        url,
-        model,
-        eligible,
-        body,
-        forward_headers,
-        streaming_chat,
-        initial_probe,
-        limit,
-    );
-    let asked = asked.filter(|_| req.path == "chat/completions" && !streaming_chat);
-    let Some(asked) = asked.filter(|_| !pool.answered_recently(model)) else {
-        return answer.await;
-    };
-    let silence = Duration::from_millis(st.silence_ms.load(Ordering::Relaxed));
-    let word = async {
-        tokio::time::sleep(silence / 4).await;
-        let mut word = json!({
-            "model": asked,
-            "messages": [{"role": "user", "content": "Say ok."}],
-            "max_tokens": 8,
-            "stream": true
-        });
-        let profile = crate::model_profiles::get(Some(model));
-        crate::model_profiles::normalize_payload(&profile, &mut word);
-        let word = Some(Bytes::from(word.to_string()));
-        let heard = rotate_once(
-            st,
-            pool,
-            req,
-            url,
-            model,
-            eligible,
-            word,
-            forward_headers,
-            true,
-            false,
-            Some(silence),
-        )
-        .await;
-        if let Some((_, key, _)) = &heard.resp {
-            drop(Claim {
-                pool: pool.clone(),
-                key: key.clone(),
-            });
-        }
-        heard
-    };
-    tokio::pin!(answer);
-    let heard = tokio::select! {
-        answered = &mut answer => return answered,
-        heard = word => heard,
-    };
-    if heard.resp.is_none() && unanswered(&heard.outcome).is_some_and(|why| why.reason == "slow") {
-        st.log(&format!("🔇 {model} is silent to one word too"));
-        return heard;
-    }
-    answer.await
-}
-
 #[allow(clippy::too_many_arguments)]
 async fn rotate_once(
     st: &Arc<AppState>,
@@ -1227,14 +1145,27 @@ async fn rotate_once(
     initial_probe: bool,
     limit: Option<Duration>,
 ) -> ov_rotation::engine::PhaseResult<Opened> {
+    // Other providers get the request as it was written: not all of them stream every model.
+    let streamed =
+        (req.path == "chat/completions" && !streaming_chat && Arc::ptr_eq(pool, &st.pool))
+            .then(|| crate::whole::as_stream(body.as_deref()?))
+            .flatten();
+    let whole = streamed.is_some();
+    let body = streamed.or(body);
+    let mut forward = forward_headers.clone();
+    if whole {
+        let events = reqwest::header::HeaderValue::from_static("text/event-stream");
+        forward.insert("accept", events);
+    }
     let sender = ChatSender {
         client: &st.up.client,
         gate: &st.up.gate,
         method: req.method.clone(),
         url: url.to_string(),
         body,
-        forward: forward_headers.clone(),
+        forward,
         prepare_chat_stream: streaming_chat,
+        whole,
         idle: st.up.between_chunks,
     };
     let log_tag = if req.path == "models" {
@@ -1247,15 +1178,7 @@ async fn rotate_once(
         &sender,
         model,
         eligible,
-        &limited(
-            phase_config_for(
-                pool,
-                model,
-                initial_probe,
-                streaming_chat || req.path != "chat/completions",
-            ),
-            limit,
-        ),
+        &limited(phase_config_for(pool, model, initial_probe), limit),
         log_tag,
         req.caller.as_deref().unwrap_or_default(),
     )
@@ -1498,7 +1421,7 @@ mod tests {
     #[test]
     fn a_model_that_answered_keeps_its_profile_timeout() {
         let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
-        let unknown = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true, true);
+        let unknown = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true);
         assert_eq!(unknown.probe_timeout, Some(MODEL_PROBE_TIMEOUT));
         pool.record_model_result(
             "moonshotai/kimi-k3.1-pro",
@@ -1508,21 +1431,9 @@ mod tests {
                 ..Default::default()
             },
         );
-        let known = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true, true);
+        let known = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true);
         assert_eq!(known.probe_timeout, None);
         assert_eq!(known.read_timeout, Duration::from_secs(180));
-    }
-
-    /// The strong model was cut at 90 s on every first answer without streaming.
-    #[test]
-    fn a_whole_answer_gets_the_time_of_the_question() {
-        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
-        let strong = "nvidia/nemotron-3-ultra-550b-a55b";
-        let first =
-            |model, streaming| phase_config_for(&pool, model, true, streaming).probe_timeout;
-        assert_eq!(first(strong, false), Some(Duration::from_secs(170)));
-        assert_eq!(first(strong, true), Some(MODEL_PROBE_TIMEOUT));
-        assert_eq!(first("vendor/m", false), Some(QUESTION_TIME));
     }
 
     /// A failure puts the short probe deadline back: the model has to prove itself again.
@@ -1545,7 +1456,7 @@ mod tests {
             },
         );
         assert_eq!(
-            phase_config_for(&pool, "vendor/m", true, true).probe_timeout,
+            phase_config_for(&pool, "vendor/m", true).probe_timeout,
             Some(MODEL_PROBE_TIMEOUT)
         );
     }
@@ -1556,7 +1467,7 @@ mod tests {
         let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
         for model in ["moonshotai/kimi-k3.1-pro", "vendor/m"] {
             assert_eq!(
-                phase_config_for(&pool, model, false, true).probe_timeout,
+                phase_config_for(&pool, model, false).probe_timeout,
                 None,
                 "{model}"
             );

@@ -644,20 +644,9 @@ async fn a_stream_moves_to_the_next_model_before_the_first_byte() {
     assert_eq!(asked_times(&e, KIMI).await, 1);
 }
 
-async fn mount_word(server: &MockServer, model: &str, template: ResponseTemplate) {
-    Mock::given(method("POST"))
-        .and(path("/v1/chat/completions"))
-        .and(body_partial_json(
-            json!({"model": model, "stream": true, "max_tokens": 8}),
-        ))
-        .respond_with(template)
-        .mount(server)
-        .await;
-}
-
 fn quiet(e: &Env) {
-    let silence = &e.built.state.silence_ms;
-    silence.store(800, std::sync::atomic::Ordering::Relaxed);
+    let first_word = &e.built.state.first_word_ms;
+    first_word.store(800, std::sync::atomic::Ordering::Relaxed);
 }
 
 // 2026-12-24: two silent models used 125 of the 170 seconds, and the third had no time to write.
@@ -679,21 +668,6 @@ async fn a_silent_model_does_not_use_up_the_time_of_the_next_one() {
     assert_eq!((live, valid), (1, 1), "the key is free again");
 }
 
-// Nobody else can answer: the error comes at once, not after the whole time of the question.
-#[tokio::test]
-async fn a_silent_model_alone_ends_in_an_early_error() {
-    let e = env_with_routing(hard_route(&[KIMI])).await;
-    quiet(&e);
-    let never = std::time::Duration::from_secs(60);
-    mount_model(&e.server, KIMI, chat_ok(KIMI).set_delay(never)).await;
-    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
-    let started = std::time::Instant::now();
-    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
-    assert_eq!(status, 504, "{body}");
-    assert!(body["error"].as_str().unwrap().contains(KIMI), "{body}");
-    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
-}
-
 #[tokio::test]
 async fn a_retired_model_rests_like_a_missing_one() {
     let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
@@ -709,23 +683,28 @@ async fn a_retired_model_rests_like_a_missing_one() {
     assert!(e.built.state.pool.is_resting(KIMI));
 }
 
+// The client wants one JSON; the provider is asked for a stream, so silence shows at once.
 #[tokio::test]
-async fn a_model_that_is_writing_is_left_to_finish() {
-    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
-    quiet(&e);
-    let chunk = json!({"choices": [{"index": 0, "delta": {"content": "ok"}}]});
-    let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
-    let word = ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream");
-    mount_word(&e.server, KIMI, word).await;
-    let long = std::time::Duration::from_secs(3);
-    mount_model(&e.server, KIMI, chat_ok(KIMI).set_delay(long)).await;
-    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+async fn a_whole_answer_is_put_together_from_a_stream() {
+    let e = env_with_routing(hard_route(&[ALIVE])).await;
+    let piece =
+        |text: &str| json!({"id": "c1", "choices": [{"index": 0, "delta": {"content": text}}]});
+    let sse = format!(
+        "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+        piece("he"),
+        piece("llo")
+    );
+    let streamed = ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream");
+    mount_model(&e.server, ALIVE, streamed).await;
     let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
     let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
     assert_eq!(status, 200, "{body}");
-    assert_eq!(headers["x-openvidia-served-model"], KIMI);
-    assert_eq!(asked_times(&e, KIMI).await, 2, "the question and the word");
-    assert_eq!(asked_times(&e, ALIVE).await, 0);
+    assert_eq!(headers["content-type"], "application/json");
+    assert_eq!(body["object"], "chat.completion");
+    assert_eq!(body["choices"][0]["message"]["content"], "hello");
+    let sent = &e.server.received_requests().await.unwrap()[0].body;
+    let sent: Value = serde_json::from_slice(sent).unwrap();
+    assert_eq!(sent["stream"], true);
 }
 
 // A rest is an order of preference, never a refusal.

@@ -71,12 +71,14 @@ time in silence for 5. The rest doubles, up to an hour, while the model keeps fa
 ends with its first answer. A resting model goes to the end of the list: it is never refused,
 only tried last.
 
-The same question moves to the next model of the route. All the attempts share 170 seconds,
-and 45 of them are kept for the next model while there is one. Without streaming, nothing tells a
-model at work from a dead one until the answer is complete. So a model that has not answered
-lately and is quiet for 5 seconds is also asked for one word, as a stream: if it is silent to
-that for 20 seconds too, the question moves on, or ends with an error when no other model is
-left; otherwise it keeps its time. A route whose difficulty is
+The same question moves to the next model of the route. All the attempts have 170 seconds to start,
+and 45 of them are kept for the next model while there is one. While
+another model can answer, one that has not answered lately has 25 seconds for its first word. The
+times are for the start: a model that is writing is left to finish.
+
+A client that does not stream is served the same way. OpenVidia asks NVIDIA for a stream, reads it
+to the end and gives the client one JSON answer, so a dead model is not mistaken for one that
+writes a long answer. Requests with `n` above 1, `logprobs` or audio are sent as they are. A route whose difficulty is
 `difficile` continues, after its own models, with those that scored at least as well as the
 first scored model of the route on the hard tasks of the bench (`banco.json` next to the
 configuration, or the one the bench writes in the cache). Score decides, time only breaks a

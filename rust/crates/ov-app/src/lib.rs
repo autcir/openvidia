@@ -35,3 +35,4 @@ pub mod swap;
 pub mod traffic;
 pub mod upstream;
 pub mod webui;
+pub mod whole;
