@@ -122,6 +122,16 @@ test('model health shows measured traffic and circuit state, with empty state', 
   assert.match(empty.nodes.get('healthStatus').textContent, /No model traffic yet/)
 })
 
+test('a resting model is listed with the time left, even without other traffic', async () => {
+  const d = dashboard(async url => url === '/api/model-health'
+    ? reply({'vendor/good': {requests: 0, success: 0, failure_rate: 0, median_ttft: 0, circuit_open: false, consecutive_failures: 0, resting_s: 290}})
+    : reply({}))
+  d.run("allModels = [{id:'vendor/good'}]")
+  await d.run('pollHealth()')
+  assert.equal(d.nodes.get('healthCount').textContent, '1')
+  assert.match(d.nodes.get('healthList').children[0].children[0].children[2].textContent, /resting 5 min/)
+})
+
 test('traffic store adds p95 TTFT and tokens/s to model health', async () => {
   const d = dashboard(async url => {
     if (url === '/api/model-health') return reply({'vendor/good': {requests: 2, success: 2, failure_rate: 0, median_ttft: 0.4, circuit_open: false, consecutive_failures: 0}})
