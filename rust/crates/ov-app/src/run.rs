@@ -182,7 +182,7 @@ fn is_executable(path: &Path) -> bool {
     }
 }
 
-fn which(command: &str) -> Option<PathBuf> {
+pub(crate) fn which(command: &str) -> Option<PathBuf> {
     let direct = Path::new(command);
     if direct.is_absolute() || command.contains(std::path::MAIN_SEPARATOR) {
         return is_executable(direct).then(|| direct.to_path_buf());

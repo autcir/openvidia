@@ -560,6 +560,8 @@ cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
 ```
 
+The harness tests need Node and `bwrap` on the `PATH`: without them some of them fail.
+
 From the repository root: the plugin, version and skills checks.
 
 ```bash

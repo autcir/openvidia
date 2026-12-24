@@ -835,7 +835,7 @@ fn process_order(
     let choice = match choose_and_probe_model(options, &mandate, repo) {
         Some(choice) => choice,
         None => {
-            let text = "no free model was available in the time allowed".to_string();
+            let text = "no free model answered. Start OpenVidia, run `openvidia-rs setup` to connect OpenCode to it, then try again".to_string();
             upsert_ui_worker(
                 options,
                 ui_worker(

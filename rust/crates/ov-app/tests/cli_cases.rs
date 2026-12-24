@@ -18,15 +18,17 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 fn spawn(args: &[&str], home: &Path) -> Child {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
+    spawn_in(args, home, &path)
+}
+
+fn spawn_in(args: &[&str], home: &Path, path: &std::ffi::OsStr) -> Child {
     Command::new(env!("CARGO_BIN_EXE_openvidia-rs"))
         .args(args)
         .env_clear()
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
-        .env(
-            "PATH",
-            std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into()),
-        )
+        .env("PATH", path)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -82,12 +84,33 @@ fn help_version_and_unknown_commands() {
 #[test]
 fn setup_creates_the_proxy_template_without_any_client() {
     let d = tempfile::tempdir().unwrap();
-    let out = run(&["setup"], d.path());
+    let empty = tempfile::tempdir().unwrap();
+    let out = spawn_in(&["setup"], d.path(), empty.path().as_os_str())
+        .wait_with_output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(0), "{:?}", out);
     let dir = config(d.path());
     let template = std::fs::read_to_string(dir.join("proxy_config.json")).unwrap();
     assert!(template.contains("outbound_proxy"));
     assert!(!d.path().join(".config/opencode/opencode.json").exists());
+}
+
+/// OpenCode writes no config file when it is installed, and setup used to skip it.
+#[cfg(unix)]
+#[test]
+fn setup_reaches_an_opencode_that_was_just_installed() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let program = bin.path().join("opencode");
+    std::fs::write(&program, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = spawn_in(&["setup"], d.path(), bin.path().as_os_str())
+        .wait_with_output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{:?}", out);
+    let written = std::fs::read_to_string(d.path().join(".config/opencode/opencode.json")).unwrap();
+    assert!(written.contains("http://localhost:1919/v1"), "{written}");
 }
 
 #[test]

@@ -70,6 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `openvidia-rs setup` connects an OpenCode that was just installed. It used to skip it, because
+  OpenCode writes no configuration file until somebody creates one.
+- `model: auto` no longer offers again a model that just failed, and says what to do when none answers.
 - A hard question asked in English or Spanish reaches the strong model. The words that marked a
   request as hard were almost all Italian, so it went to a light one.
 - Nemotron 3 Ultra gets 170 seconds before the first byte instead of 45. Without streaming, long

@@ -83,7 +83,18 @@ pub fn setup_proxy_config(dir: &Path) -> Result<(), String> {
 
 /// Add the provider to the opencode config. Returns whether the file was usable.
 pub fn setup_opencode(port: u16) -> Result<bool, String> {
-    setup_opencode_at(&opencode_config_path(), port)
+    let path = opencode_config_path();
+    // A fresh OpenCode has no config file until somebody writes one.
+    if !path.exists() && crate::run::which("opencode").is_some() {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)
+                .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+        }
+        atomic_write(&path, "{}\n", 0o644)
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+        println!("✓ Created {}", path.display());
+    }
+    setup_opencode_at(&path, port)
 }
 
 pub fn setup_opencode_at(path: &Path, port: u16) -> Result<bool, String> {

@@ -228,7 +228,7 @@ pub fn select_model(
     if order.model != "auto" {
         return Some(ModelChoice {
             model: order.model.clone(),
-            reason: format!("modello indicato nell'ordine: {}", order.model),
+            reason: format!("model named in the order: {}", order.model),
         });
     }
     let now = SystemTime::now()
@@ -254,19 +254,13 @@ pub fn select_model(
         candidates.push((score, seconds, state.fresh_ok, model.clone()));
     }
     if candidates.is_empty() {
-        // Last resort: the default DeepSeek Zen free model from the Node TeamSwarm.
-        let fallback = "opencode/deepseek-v4.1-flash-free".to_string();
-        if configured.iter().any(|m| m == &fallback) || configured.is_empty() {
-            return Some(ModelChoice {
-                model: fallback,
-                reason: "auto: nessun candidato nei dati, uso il modello predefinito gratuito"
-                    .to_string(),
-            });
-        }
-        return configured.first().map(|model| ModelChoice {
-            model: model.clone(),
-            reason: "auto: nessun candidato nei dati, uso il primo modello gratuito configurato"
-                .to_string(),
+        // OpenCode lists its own free models without a configuration: one is worth a try, once.
+        let own = "opencode/deepseek-v4.1-flash-free";
+        let tried =
+            unavailable(&provider_state, own, now) || sonda_state(&sonda, own, now).fresh_bad;
+        return (configured.is_empty() && !tried).then(|| ModelChoice {
+            model: own.to_string(),
+            reason: format!("auto: OpenCode has no model configured, trying its own «{own}»"),
         });
     }
     candidates.sort_by(|a, b| {
@@ -278,17 +272,17 @@ pub fn select_model(
     let (score, seconds, fresh, model) = candidates.remove(0);
     let reason = if fresh {
         format!(
-            "auto: «{model}» è libero e risponde alla sonda (qualità {:.2}, {} s, ruolo {role})",
+            "auto: «{model}» is available and answered a moment ago (quality {:.2}, {} s, role {role})",
             score.max(0.0),
             seconds
         )
     } else if score >= 0.0 {
         format!(
-            "auto: «{model}» è libero e ha qualità {:.2} nel banco (ruolo {role})",
+            "auto: «{model}» is available, quality {:.2} in the bench (role {role})",
             score
         )
     } else {
-        format!("auto: «{model}» è configurato e gratuito, nessun punteggio nel banco")
+        format!("auto: «{model}» is configured and free, not measured yet")
     };
     Some(ModelChoice { model, reason })
 }
@@ -544,5 +538,30 @@ mod tests {
             choice.model,
             "openvidea/a".replace("openvidea", "openvidia")
         );
+    }
+
+    /// The fixed model used to come back after it had just failed, four times in a row.
+    #[test]
+    fn a_model_that_just_failed_is_not_offered_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let opencode = dir.path().join("opencode.json");
+        let order = crate::order::Order {
+            model: "auto".into(),
+            kind: "file".into(),
+            ..Default::default()
+        };
+        let first = select_model(&order, dir.path(), &opencode).unwrap();
+        mark_broken(dir.path(), &first.model, "free usage limit");
+        assert!(select_model(&order, dir.path(), &opencode).is_none());
+
+        std::fs::write(
+            &opencode,
+            r#"{"provider":{"openvidia":{"models":{"openvidia":{}}}}}"#,
+        )
+        .unwrap();
+        let next = select_model(&order, dir.path(), &opencode).unwrap();
+        assert_eq!(next.model, "openvidia/openvidia");
+        mark_broken(dir.path(), &next.model, "timeout");
+        assert!(select_model(&order, dir.path(), &opencode).is_none());
     }
 }
