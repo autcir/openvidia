@@ -64,8 +64,44 @@ fn fresh(updated: Option<u64>, now_s: u64) -> Option<bool> {
     updated.map(|when| now_s.saturating_sub(when) < FRESH_HOURS * 3_600)
 }
 
-/// Models with a score on the hard tasks of the bench, the quickest at those tasks first. The caller
-/// decides which score is enough: past it, a client that waits is served by who ends in time.
+/// Finished tasks below which the time of a model says nothing.
+const TIMED_TASKS: usize = 3;
+
+/// How a model did in time on the hard tasks, best first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Pace {
+    Timed,
+    /// Too few tasks to know.
+    Unknown,
+    /// It left a task unfinished: that is no answer, not a slow one.
+    Expired,
+}
+
+/// The pace, and the seconds for one task when they are known: some models had more tasks than others.
+fn pace(hard: &Value) -> (Pace, f64) {
+    let tasks: Vec<&Value> = hard
+        .get("dettaglio")
+        .and_then(Value::as_object)
+        .map(|tasks| tasks.values().collect())
+        .unwrap_or_default();
+    // `6/8` is an answer with two errors; `0/0` and words are a task that did not end.
+    let finished = |task: &&&Value| {
+        let of = task.as_str().and_then(|text| text.split_once('/'));
+        of.is_some_and(|(_, all)| all.parse::<u32>().is_ok_and(|all| all > 0))
+    };
+    let done = tasks.iter().filter(finished).count();
+    if done < tasks.len() {
+        return (Pace::Expired, f64::MAX);
+    }
+    match hard.get("secondi").and_then(number) {
+        Some(seconds) if done >= TIMED_TASKS => (Pace::Timed, seconds / done as f64),
+        _ => (Pace::Unknown, f64::MAX),
+    }
+}
+
+/// Models with a score on the hard tasks of the bench: first those that finished them all, the
+/// quickest ahead, and last those that left one unfinished. The caller decides which score is
+/// enough: past it, a client that waits is served by who ends in time.
 /// Models of other providers are left out: a question goes there only when a person says so.
 pub fn hard_scores(banco: &Path) -> Vec<(String, f64)> {
     let (data, _, _) = read_json(banco);
@@ -76,18 +112,20 @@ pub fn hard_scores(banco: &Path) -> Vec<(String, f64)> {
     else {
         return Vec::new();
     };
-    let mut scored: Vec<(String, f64, f64)> = models
+    let mut scored: Vec<(String, f64, (Pace, f64))> = models
         .iter()
         .filter_map(|(model, info)| {
             let id = model.strip_prefix("openvidia/")?;
             let own = crate::providers::resolve(id).0 == crate::providers::ProviderId::Nim;
             let hard = info.get("ruoli")?.get("difficile")?;
             let score = hard.get("punteggio").and_then(number)?;
-            let seconds = hard.get("secondi").and_then(number).unwrap_or(f64::MAX);
-            (own && id.contains('/') && score > 0.0).then(|| (id.to_string(), score, seconds))
+            (own && id.contains('/') && score > 0.0).then(|| (id.to_string(), score, pace(hard)))
         })
         .collect();
-    scored.sort_by(|a, b| a.2.total_cmp(&b.2).then(b.1.total_cmp(&a.1)));
+    scored.sort_by(|(_, a_score, a), (_, b_score, b)| {
+        let pace = a.0.cmp(&b.0).then(a.1.total_cmp(&b.1));
+        pace.then(b_score.total_cmp(a_score))
+    });
     scored.into_iter().map(|(m, score, _)| (m, score)).collect()
 }
 
@@ -230,6 +268,33 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn time_counts_from_three_finished_tasks_and_an_unfinished_one_goes_last() {
+        let hard = |score: f64, seconds: u32, tasks: &[&str]| {
+            let tasks: serde_json::Map<String, Value> = tasks
+                .iter()
+                .enumerate()
+                .map(|(n, task)| (n.to_string(), json!(task)))
+                .collect();
+            json!({"ruoli": {"difficile": {
+                "punteggio": score, "secondi": seconds, "dettaglio": tasks}}})
+        };
+        let path = std::env::temp_dir().join(format!("ov-pace-{}.json", std::process::id()));
+        let bench = json!({"modelli": {
+            "openvidia/a/expired": hard(1.0, 10, &["8/8", "8/8", "8/8", "0/0"]),
+            "openvidia/a/broken": hard(0.9, 5, &["8/8", "non misurato", "8/8"]),
+            "openvidia/a/once": hard(1.0, 1, &["8/8"]),
+            "openvidia/a/three": hard(1.0, 300, &["8/8", "8/8", "8/8"]),
+            "openvidia/a/five": hard(0.8, 350, &["8/8", "8/8", "8/8", "4/8", "0/8"]),
+        }});
+        std::fs::write(&path, bench.to_string()).unwrap();
+        let order: Vec<String> = hard_scores(&path).into_iter().map(|(m, _)| m).collect();
+        std::fs::remove_file(&path).unwrap();
+        // Five tasks in 350 seconds are quicker than three in 300.
+        let expected = ["a/five", "a/three", "a/once", "a/expired", "a/broken"];
+        assert_eq!(order, expected);
     }
 
     #[test]

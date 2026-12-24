@@ -87,8 +87,9 @@ writes a long answer. Requests with `n` above 1, `logprobs` or audio are sent as
 `difficile` continues, after its own models, with those that scored at least as well as the
 first scored model of the route on the hard tasks of the bench (`banco.json` next to the
 configuration, or the one the bench writes in the cache). The score decides who may
-answer. Among those, the one that needed the least time for the same hard tasks comes first: a better
-score is of no use to a client that has left. Models of other providers are left out. Without a bench nothing is added.
+answer. Among those, the one that needed the least time for a hard task comes first: a better score is of no
+use to a client that has left. The time counts from three finished tasks on. A model that left one
+unfinished has expired, it is not slow: it comes last. Models of other providers are left out. Without a bench nothing is added.
 
 The answer carries `x-openvidia-served-model` and `x-openvidia-failover`, the log has a line
 for each move, and the dashboard shows the time left to rest. A request that names a model

@@ -568,7 +568,7 @@ fn write_timed_bench(e: &Env, scores: &[(&str, f64, u32)]) {
     let models: serde_json::Map<String, Value> = scores
         .iter()
         .map(|(m, score, seconds)| {
-            let hard = json!({"ruoli": {"difficile": {"punteggio": score, "secondi": seconds}}});
+            let hard = json!({"ruoli": {"difficile": {"punteggio": score, "secondi": seconds, "dettaglio": {"a": "8/8", "b": "8/8", "c": "6/8"}}}});
             (format!("openvidia/{m}"), hard)
         })
         .collect();
