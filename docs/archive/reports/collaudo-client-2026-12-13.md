@@ -4,7 +4,7 @@ Binario: `openvidia-rs 3.0.2` installato in `~/.local/bin/openvidia-rs`, PID 255
 (avviato alle 17:01 con `install.sh --service`, quindi con le correzioni dei log del
 13 dicembre). Rami `lavoro/log-fix` e `lavoro/plugin-manifest`.
 
-Chiude il buco P0 del piano in `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`:
+Chiude il buco P0 del piano in `docs/archive/reports/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`:
 «Prova viva dei tre programmi client».
 
 ## Metodo

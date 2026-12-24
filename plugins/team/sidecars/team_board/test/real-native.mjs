@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const PORT = 47811;
@@ -7,7 +9,7 @@ const cwd = new URL('..', import.meta.url).pathname;
 
 const child = spawn(process.execPath, [
   '--import',
-  '/home/autcir/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js',
+  join(homedir(), '.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js'),
   'main.mjs',
 ], {
   cwd,

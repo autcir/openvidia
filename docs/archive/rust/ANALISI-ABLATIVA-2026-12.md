@@ -1,7 +1,7 @@
 # OpenVidia: analisi ablativa e piano SOTA (revisione del 6 dicembre 2026, sera)
 
 > Documento storico. La revisione finale del port Rust è in
-> `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+> `docs/archive/reports/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 
 Riassunto in italiano semplice:
 
