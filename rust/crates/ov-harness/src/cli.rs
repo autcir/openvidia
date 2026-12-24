@@ -626,7 +626,8 @@ mod tests {
 
     #[test]
     fn every_english_option_in_the_help_is_known() {
-        for word in help().split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
+        let (usage, _) = help().split_once("The Italian names").unwrap();
+        for word in usage.split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
             if word.starts_with("--") && !["--json", "--cwd"].contains(&word) {
                 assert!(ENGLISH.iter().any(|(name, _)| *name == word), "{word}");
             }
