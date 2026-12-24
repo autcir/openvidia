@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- New load cap, on by default on Linux: while the one-minute load average is above 16, at most 3 requests are forwarded
+  at a time and the others get `429` with `Retry-After: 5`. On a large server raise `OPENVIDIA_LOAD_THRESHOLD`, or set it to 0.
 - Extra provider keys from the environment go in `OPENVIDIA_OPENROUTER_KEYS`, `OPENVIDIA_TOKENROUTER_KEYS` and
   `OPENVIDIA_EXPERIENTIAL_KEYS`, separated by commas.
 - Protocol adapters and the dashboard treat non-NIM providers as pass-through:
@@ -69,6 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workers do, and reports the provider's own error when a worker fails.
 - A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and
   point at `setup`, which never asked for one. A key of any provider is enough: only NVIDIA keys used to count.
+- `OPENVIDIA_LOAD_THRESHOLD=0` turns the load cap off, as the README says. It used to fall back to 16.
 - `setup`, `run` and the dashboard snippets name the installed command, `openvidia-rs`.
 - A route no longer picks a model whose recent requests all failed: its circuit
   closes again after two minutes, so each hard request waited for the whole

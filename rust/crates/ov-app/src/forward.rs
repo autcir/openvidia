@@ -88,7 +88,7 @@ pub struct LoadCap {
 impl LoadCap {
     pub fn from_env() -> Self {
         Self {
-            threshold: positive_f64(
+            threshold: load_threshold(
                 std::env::var("OPENVIDIA_LOAD_THRESHOLD").ok().as_deref(),
                 LOAD_THRESHOLD_DEFAULT,
             ),
@@ -107,10 +107,11 @@ impl LoadCap {
     }
 }
 
-fn positive_f64(value: Option<&str>, default: f64) -> f64 {
+/// `0` is a choice, it turns the load cap off; anything unreadable or negative keeps the default.
+fn load_threshold(value: Option<&str>, default: f64) -> f64 {
     value
         .and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|v| v.is_finite() && *v > 0.0)
+        .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(default)
 }
 
@@ -1083,9 +1084,24 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_threshold_turns_the_load_cap_off() {
+        let cap = |value| LoadCap {
+            threshold: load_threshold(value, LOAD_THRESHOLD_DEFAULT),
+            max_in_flight: LOAD_MAX_IN_FLIGHT_DEFAULT,
+        };
+        assert_eq!(effective_in_flight_limit(0, Some(40.0), &cap(Some("0"))), 0);
+        assert_eq!(effective_in_flight_limit(0, Some(40.0), &cap(None)), 3);
+        assert_eq!(
+            effective_in_flight_limit(0, Some(40.0), &cap(Some("-1"))),
+            3
+        );
+        assert_eq!(effective_in_flight_limit(0, Some(40.0), &cap(Some("x"))), 3);
+    }
+
+    #[test]
     fn load_cap_env_defaults_and_bounds() {
         let cap = LoadCap {
-            threshold: positive_f64(Some("16"), 16.0),
+            threshold: load_threshold(Some("16"), 16.0),
             max_in_flight: load_max_in_flight(Some("3")),
         };
         assert_eq!(cap.threshold, 16.0);
