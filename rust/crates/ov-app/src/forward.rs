@@ -390,15 +390,16 @@ fn phase_config(model: &str, probe: bool) -> PhaseConfig {
 /// already answered. A model with a clean recent record uses its own profile timeout
 /// (13 Dec: kimi was cut at 90 s on every first attempt, while its profile allows 180 s).
 ///
-/// Without streaming the first byte is the whole answer, so silence says nothing before the
-/// model's own time is over.
+/// Without streaming the first byte is the whole answer, so a long one looks like silence: it gets
+/// all the time of a question, and [`attempt`] finds the model that is really silent.
 fn phase_config_for(pool: &NativePool, model: &str, probe: bool, streaming: bool) -> PhaseConfig {
     let mut cfg = phase_config(model, probe);
     if cfg.probe_timeout.is_some() && pool.answered_recently(model) {
         cfg.probe_timeout = None;
     }
     if !streaming {
-        cfg.probe_timeout = cfg.probe_timeout.map(|probe| probe.max(cfg.read_timeout));
+        cfg.read_timeout = cfg.read_timeout.max(QUESTION_TIME);
+        cfg.probe_timeout = cfg.probe_timeout.map(|_| cfg.read_timeout);
     }
     cfg
 }
@@ -600,7 +601,6 @@ async fn forward_inner(
             streaming_chat,
             initial_probe,
             first_limit,
-            !req.alternatives.is_empty(),
         )
         .await;
         if res.outcome.class == Some(FailureClassTag::QueueTimeout) && is_chat {
@@ -640,7 +640,6 @@ async fn forward_inner(
                         streaming_chat,
                         initial_probe,
                         first_limit,
-                        !req.alternatives.is_empty(),
                     )
                     .await;
                 }
@@ -778,7 +777,6 @@ async fn forward_inner(
             streaming_chat,
             initial_probe,
             Some(limit),
-            next.len() > 0,
         )
         .await;
         if let Some((opened, key, _idx)) = retried.resp {
@@ -938,7 +936,7 @@ async fn forward_explicit(
         let mut found: Option<(Opened, String)> = None;
         for endpoint in runtime.breaker.candidates_or_all() {
             let url = format!("{endpoint}{}", req.path);
-            let res = rotate_once(
+            let res = attempt(
                 st,
                 &runtime.pool,
                 &req,
@@ -1131,9 +1129,8 @@ fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<By
 }
 
 /// One model gets the question. Without streaming, a model at work and a dead one look the same until the
-/// whole answer is there. So when another model could take over, a model that has not answered lately and is
-/// still quiet after a moment is asked for one word as a stream: a working model starts within seconds
-/// (24 Dec: under 2 s, while the dead ones gave nothing in 50). Silence to that too, and the question moves on.
+/// whole answer is there. So a model that has not answered lately and is still quiet after a moment is asked for one word as a stream: a working model starts within seconds
+/// (24 Dec: under 2 s, while the dead ones gave nothing in 50). Silence to that too, and the question goes on or ends with an error.
 #[allow(clippy::too_many_arguments)]
 async fn attempt(
     st: &Arc<AppState>,
@@ -1147,8 +1144,12 @@ async fn attempt(
     streaming_chat: bool,
     initial_probe: bool,
     limit: Option<Duration>,
-    another: bool,
 ) -> ov_rotation::engine::PhaseResult<Opened> {
+    // The name the provider knows, which can differ from the one the pool counts by.
+    let asked = body
+        .as_deref()
+        .and_then(|body| serde_json::from_slice::<Value>(body).ok())
+        .and_then(|body| body.get("model")?.as_str().map(str::to_string));
     let answer = rotate_once(
         st,
         pool,
@@ -1162,15 +1163,15 @@ async fn attempt(
         initial_probe,
         limit,
     );
-    let chat = req.path == "chat/completions" && req.payload.as_ref().is_some_and(Value::is_object);
-    if streaming_chat || !another || !chat || pool.answered_recently(model) {
+    let asked = asked.filter(|_| req.path == "chat/completions" && !streaming_chat);
+    let Some(asked) = asked.filter(|_| !pool.answered_recently(model)) else {
         return answer.await;
-    }
+    };
     let silence = Duration::from_millis(st.silence_ms.load(Ordering::Relaxed));
     let word = async {
         tokio::time::sleep(silence / 4).await;
         let mut word = json!({
-            "model": model,
+            "model": asked,
             "messages": [{"role": "user", "content": "Say ok."}],
             "max_tokens": 8,
             "stream": true
@@ -1247,7 +1248,12 @@ async fn rotate_once(
         model,
         eligible,
         &limited(
-            phase_config_for(pool, model, initial_probe, streaming_chat),
+            phase_config_for(
+                pool,
+                model,
+                initial_probe,
+                streaming_chat || req.path != "chat/completions",
+            ),
             limit,
         ),
         log_tag,
@@ -1509,14 +1515,14 @@ mod tests {
 
     /// The strong model was cut at 90 s on every first answer without streaming.
     #[test]
-    fn a_whole_answer_gets_the_time_of_its_model() {
+    fn a_whole_answer_gets_the_time_of_the_question() {
         let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
         let strong = "nvidia/nemotron-3-ultra-550b-a55b";
         let first =
             |model, streaming| phase_config_for(&pool, model, true, streaming).probe_timeout;
         assert_eq!(first(strong, false), Some(Duration::from_secs(170)));
         assert_eq!(first(strong, true), Some(MODEL_PROBE_TIMEOUT));
-        assert_eq!(first("vendor/m", false), Some(MODEL_PROBE_TIMEOUT));
+        assert_eq!(first("vendor/m", false), Some(QUESTION_TIME));
     }
 
     /// A failure puts the short probe deadline back: the model has to prove itself again.

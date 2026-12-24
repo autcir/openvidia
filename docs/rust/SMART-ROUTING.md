@@ -75,7 +75,8 @@ The same question moves to the next model of the route. All the attempts share 1
 and 45 of them are kept for the next model while there is one. Without streaming, nothing tells a
 model at work from a dead one until the answer is complete. So a model that has not answered
 lately and is quiet for 5 seconds is also asked for one word, as a stream: if it is silent to
-that for 20 seconds too, the question moves on; otherwise it keeps its time. A route whose difficulty is
+that for 20 seconds too, the question moves on, or ends with an error when no other model is
+left; otherwise it keeps its time. A route whose difficulty is
 `difficile` continues, after its own models, with those that scored at least as well as the
 first scored model of the route on the hard tasks of the bench (`banco.json` next to the
 configuration, or the one the bench writes in the cache). Score decides, time only breaks a

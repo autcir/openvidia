@@ -679,6 +679,21 @@ async fn a_silent_model_does_not_use_up_the_time_of_the_next_one() {
     assert_eq!((live, valid), (1, 1), "the key is free again");
 }
 
+// Nobody else can answer: the error comes at once, not after the whole time of the question.
+#[tokio::test]
+async fn a_silent_model_alone_ends_in_an_early_error() {
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    quiet(&e);
+    let never = std::time::Duration::from_secs(60);
+    mount_model(&e.server, KIMI, chat_ok(KIMI).set_delay(never)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let started = std::time::Instant::now();
+    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 504, "{body}");
+    assert!(body["error"].as_str().unwrap().contains(KIMI), "{body}");
+    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+}
+
 #[tokio::test]
 async fn a_retired_model_rests_like_a_missing_one() {
     let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
