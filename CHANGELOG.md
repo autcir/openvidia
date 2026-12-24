@@ -78,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `model: auto` no longer offers again a model that just failed, and says what to do when none answers.
 - A hard question asked in English or Spanish reaches the strong model. The words that marked a
   request as hard were almost all Italian, so it went to a light one.
-- A model that the provider no longer serves or has retired, or that stays silent, rests for a few minutes and is tried again later. The question moves to the next model of its route within the same 170 seconds, and the answer names both models. A hard question can also go to a model that did as well on the hard tasks of the bench. While another model can answer, one that has not answered lately has 25 seconds to start.
+- A model that the provider no longer serves or has retired, or that stays silent, rests for a few minutes and is tried again later. The question moves to the next model of its route within the same 170 seconds, and the answer names both models. A hard question can also go to a model that did as well on the hard tasks of the bench. While another model can answer, one that has not answered lately has 25 seconds to start and, for a whole answer, one minute to stop thinking and write. A model that spends every token on reasoning gives way to the next one instead of returning an empty answer.
 - NVIDIA is always asked to stream. A client that wants a whole answer still gets one JSON: OpenVidia puts it together. A model that writes a long answer is no longer cut, and a silent one is found at once.
 - A connection that breaks is tried again instead of being reported as a slow model.
 - A request without streaming is no longer cut after 90 seconds when its model is allowed more.

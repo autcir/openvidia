@@ -683,6 +683,35 @@ async fn a_retired_model_rests_like_a_missing_one() {
     assert!(e.built.state.pool.is_resting(KIMI));
 }
 
+// 2026-12-24: the best model of the bench spent 3000 tokens thinking. The client got 200 and no word.
+#[tokio::test]
+async fn a_model_that_only_thinks_gives_way_to_one_that_answers() {
+    let thinks = || {
+        let piece = json!({"choices": [{"index": 0, "delta": {"reasoning_content": "hm"}}]});
+        let end = json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]});
+        let sse = format!("data: {piece}\n\ndata: {end}\n\ndata: [DONE]\n\n");
+        ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream")
+    };
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    mount_model(&e.server, KIMI, thinks()).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    let said = headers["x-openvidia-failover"].to_str().unwrap();
+    assert!(said.ends_with("motivo=only-thinking"), "{said}");
+    assert!(e.built.state.pool.is_resting(KIMI));
+    assert_eq!(asked_times(&e, KIMI).await, 1, "another key thinks as much");
+
+    // Alone, it gives what it has: the reasoning, and the reason why it stopped.
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    mount_model(&e.server, KIMI, thinks()).await;
+    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["choices"][0]["finish_reason"], "length");
+}
+
 // The client wants one JSON; the provider is asked for a stream, so silence shows at once.
 #[tokio::test]
 async fn a_whole_answer_is_put_together_from_a_stream() {

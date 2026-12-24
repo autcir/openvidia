@@ -413,6 +413,18 @@ fn time_to_start(st: &AppState, model: &str, left: Duration, another: bool) -> D
     ))
 }
 
+/// How long `model` may think before the first word of its answer, while another one could answer.
+fn time_to_think(st: &AppState, model: &str, left: Duration) -> Duration {
+    let left = left.saturating_sub(NEXT_MODEL_TIME).max(SHORTEST_TRY);
+    if st.pool.answered_recently(model) {
+        return left;
+    }
+    left.min(THINKING_TIME)
+}
+
+/// For a model that has not answered lately: some spend every token of the client on reasoning.
+const THINKING_TIME: Duration = Duration::from_secs(60);
+
 /// The models of one question have this long in all to start: many clients leave at 180 s, and an
 /// error they can read is better than a closed connection. A model that started may finish.
 const QUESTION_TIME: Duration = Duration::from_secs(170);
@@ -431,6 +443,7 @@ struct Unanswered {
 fn unanswered(outcome: &Outcome) -> Option<Unanswered> {
     let (reason, rest) = match (&outcome.class, outcome.status) {
         (Some(FailureClassTag::NotServed), _) => ("not-served", Some(crate::pool::REST_NOT_SERVED)),
+        (Some(FailureClassTag::Wordless), _) => ("only-thinking", Some(crate::pool::REST_SLOW)),
         (Some(FailureClassTag::Exhausted | FailureClassTag::QueueTimeout), _) => ("busy", None),
         (Some(_), _) => return None,
         (None, Some(504)) => ("slow", Some(crate::pool::REST_SLOW)),
@@ -591,6 +604,7 @@ async fn forward_inner(
 
     let another = !req.alternatives.is_empty();
     let first_limit = another.then(|| time_to_start(st, &model, QUESTION_TIME, true));
+    let words = another.then(|| time_to_think(st, &model, QUESTION_TIME));
     let endpoints = st.breaker.candidates_or_all();
     let mut last_url = String::new();
     for endpoint in endpoints {
@@ -608,6 +622,7 @@ async fn forward_inner(
             streaming_chat,
             initial_probe,
             first_limit,
+            words,
         )
         .await;
         if res.outcome.class == Some(FailureClassTag::QueueTimeout) && is_chat {
@@ -647,6 +662,7 @@ async fn forward_inner(
                         streaming_chat,
                         initial_probe,
                         first_limit,
+                        words,
                     )
                     .await;
                 }
@@ -698,7 +714,9 @@ async fn forward_inner(
     }
     let exempt = matches!(
         outcome.class,
-        Some(FailureClassTag::Exhausted) | Some(FailureClassTag::QueueTimeout)
+        Some(
+            FailureClassTag::Exhausted | FailureClassTag::QueueTimeout | FailureClassTag::Wordless
+        )
     );
     if !exempt {
         record_final_model_failure(&st.pool, &model, &outcome);
@@ -767,7 +785,9 @@ async fn forward_inner(
         model = target;
         asked.push(model.clone());
         eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
-        let limit = time_to_start(st, &model, left, next.len() > 0);
+        let another = next.len() > 0;
+        let limit = time_to_start(st, &model, left, another);
+        let words = another.then(|| time_to_think(st, &model, left));
         let retried = rotate_once(
             st,
             &st.pool,
@@ -780,6 +800,7 @@ async fn forward_inner(
             streaming_chat,
             initial_probe,
             Some(limit),
+            words,
         )
         .await;
         if let Some((opened, key, _idx)) = retried.resp {
@@ -950,6 +971,7 @@ async fn forward_explicit(
                 &forward_headers,
                 streaming_chat,
                 initial_probe,
+                None,
                 None,
             )
             .await;
@@ -1144,6 +1166,7 @@ async fn rotate_once(
     streaming_chat: bool,
     initial_probe: bool,
     limit: Option<Duration>,
+    words: Option<Duration>,
 ) -> ov_rotation::engine::PhaseResult<Opened> {
     // Other providers get the request as it was written: not all of them stream every model.
     let streamed =
@@ -1166,6 +1189,7 @@ async fn rotate_once(
         forward,
         prepare_chat_stream: streaming_chat,
         whole,
+        words,
         idle: st.up.between_chunks,
     };
     let log_tag = if req.path == "models" {

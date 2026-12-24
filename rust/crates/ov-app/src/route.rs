@@ -302,11 +302,11 @@ pub fn choose(
         .order(listed.iter().filter(|m| usable(m)).cloned().collect());
     if key.split(':').nth(1) == Some("difficile") {
         let scores = crate::bench::hard_scores(&bench_file(st));
-        chain.extend(
-            as_good_as(&listed, &scores)
-                .into_iter()
-                .filter(|m| usable(m)),
-        );
+        let mut others = as_good_as(&listed, &scores);
+        others.retain(usable);
+        // All of them are good enough: the ones known to answer today come first.
+        others.sort_by_key(|m| !st.pool.answered_recently(m));
+        chain.extend(others);
     }
     let (ready, resting): (Vec<_>, Vec<_>) =
         chain.into_iter().partition(|m| !st.pool.is_resting(m));

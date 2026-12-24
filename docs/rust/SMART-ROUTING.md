@@ -76,6 +76,11 @@ and 45 of them are kept for the next model while there is one. While
 another model can answer, one that has not answered lately has 25 seconds for its first word. The
 times are for the start: a model that is writing is left to finish.
 
+Some models spend every token of the client on reasoning and return no word. While another model can
+answer, a whole answer that is still only reasoning after one minute, or that ends that way, is
+dropped and the next model is asked (`motivo=only-thinking`). The last model gives what it has. Among
+the models that the bench adds to a hard route, those that answered lately come first.
+
 A client that does not stream is served the same way. OpenVidia asks NVIDIA for a stream, reads it
 to the end and gives the client one JSON answer, so a dead model is not mistaken for one that
 writes a long answer. Requests with `n` above 1, `logprobs` or audio are sent as they are. A route whose difficulty is

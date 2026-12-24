@@ -149,6 +149,20 @@ pub fn response(answer: &Value) -> Option<reqwest::Response> {
         .map(reqwest::Response::from)
 }
 
+/// So far, or at its end, the answer holds nothing but reasoning.
+pub fn no_words(answer: &Value) -> bool {
+    let message = &answer["choices"][0]["message"];
+    let some = |name: &str| message[name].as_str().is_some_and(|text| !text.is_empty());
+    !some("content")
+        && message.get("tool_calls").is_none()
+        && (some("reasoning_content") || some("reasoning"))
+}
+
+/// The answer ended at the token limit and holds nothing but reasoning.
+pub fn only_thought(answer: &Value) -> bool {
+    answer["choices"][0]["finish_reason"] == "length" && no_words(answer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +220,23 @@ mod tests {
         );
         assert_eq!(message["tool_calls"][1]["id"], "b");
         assert_eq!(message["tool_calls"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn an_answer_cut_while_it_was_thinking_has_no_words() {
+        let ended = |delta: Value, reason: &str| {
+            let end = json!({"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]});
+            let piece = json!({"choices": [{"index": 0, "delta": delta}]});
+            only_thought(&completion(&events(&[piece, end])).unwrap())
+        };
+        let thought = json!({"reasoning_content": "hm"});
+        assert!(ended(thought.clone(), "length"));
+        assert!(!ended(thought, "stop"));
+        assert!(!ended(
+            json!({"reasoning_content": "hm", "content": "So"}),
+            "length"
+        ));
+        assert!(!ended(json!({"content": ""}), "length"));
     }
 
     #[test]

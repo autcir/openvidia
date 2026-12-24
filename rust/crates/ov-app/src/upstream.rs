@@ -115,6 +115,8 @@ pub struct ChatSender<'a> {
     pub prepare_chat_stream: bool,
     /// The body asks for a stream and the client for a whole answer: read it all, give the JSON.
     pub whole: bool,
+    /// Another model can still answer: this one has so long for the first word of its answer.
+    pub words: Option<Duration>,
     pub idle: Duration,
 }
 
@@ -184,8 +186,13 @@ impl Sender for ChatSender<'_> {
                 Err(_) => return SendResult::ReadTimeout,
                 Ok(first) => first,
             };
-            let Some(body) = read_whole(first, rest).await else {
-                return SendResult::Interrupted("upstream stream broke before its end".into());
+            let words = self.words.map(|words| asked + words);
+            let answer = match read_whole(first, rest, words).await {
+                Ok(answer) => answer,
+                Err(why) => return why,
+            };
+            let Some(body) = crate::whole::response(&answer).map(OpenedBody::Raw) else {
+                return SendResult::Interrupted("the answer could not be put together".into());
             };
             headers.insert("content-type", HeaderValue::from_static("application/json"));
             return SendResult::Success(Opened { headers, body });
@@ -210,20 +217,35 @@ impl Sender for ChatSender<'_> {
     }
 }
 
-/// Everything until `[DONE]`, as one JSON answer.
+/// Everything until `[DONE]`, as one JSON answer. With `words`, a model that is still only
+/// thinking at that moment, or that ends without a word, gives way to the next one.
 async fn read_whole(
     first: Result<Option<Bytes>, StreamError>,
     mut rest: ChatStream,
-) -> Option<OpenedBody> {
-    let mut events = first.ok()??.to_vec();
-    while let Some(more) = rest.next().await.ok()? {
+    words: Option<std::time::Instant>,
+) -> Result<serde_json::Value, SendResult<Opened>> {
+    let broken = || SendResult::Interrupted("upstream stream broke before its end".into());
+    let mut events = first.ok().flatten().ok_or_else(broken)?.to_vec();
+    let mut look = words;
+    while let Some(more) = rest.next().await.map_err(|_| broken())? {
         events.extend_from_slice(&more);
         if events.len() > MAX_WHOLE_BYTES {
-            return None;
+            return Err(broken());
+        }
+        if look.is_some_and(|at| std::time::Instant::now() >= at) {
+            look = None;
+            if crate::whole::completion(&events)
+                .is_some_and(|so_far| crate::whole::no_words(&so_far))
+            {
+                return Err(SendResult::Wordless);
+            }
         }
     }
-    let answer = crate::whole::completion(&events)?;
-    crate::whole::response(&answer).map(OpenedBody::Raw)
+    let answer = crate::whole::completion(&events).ok_or_else(broken)?;
+    if words.is_some() && crate::whole::only_thought(&answer) {
+        return Err(SendResult::Wordless);
+    }
+    Ok(answer)
 }
 
 /// Transport error text without the URL (which could carry a query token).
@@ -296,6 +318,7 @@ mod tests {
             forward: HeaderMap::new(),
             prepare_chat_stream: false,
             whole: false,
+            words: None,
             idle: Duration::from_secs(1),
         };
         let early = sender.send("k", 0, Duration::from_secs(30)).await;
@@ -324,6 +347,10 @@ mod tests {
     }
 
     async fn whole(url: String, timeout_ms: u64) -> SendResult<Opened> {
+        whole_with(url, timeout_ms, None).await
+    }
+
+    async fn whole_with(url: String, timeout_ms: u64, words: Option<u64>) -> SendResult<Opened> {
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let gate = UpstreamGate::default();
         let sender = ChatSender {
@@ -335,6 +362,7 @@ mod tests {
             forward: HeaderMap::new(),
             prepare_chat_stream: false,
             whole: true,
+            words: words.map(Duration::from_millis),
             idle: Duration::from_secs(5),
         };
         sender.send("k", 0, Duration::from_millis(timeout_ms)).await
@@ -362,6 +390,26 @@ mod tests {
             whole(broken, 500).await,
             SendResult::Interrupted(_)
         ));
+    }
+
+    /// 24 Dec: a model thought for 92 seconds, wrote nothing, and left no time to the next one.
+    #[tokio::test]
+    async fn a_model_that_only_thinks_gives_way_and_one_that_writes_goes_on() {
+        let hm = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hm\"}}]}\n\n";
+        let word = "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n";
+        let done = "data: [DONE]\n\n";
+        let thinking = || vec![(0, hm), (600, hm), (2500, word), (0, done)];
+        let started = std::time::Instant::now();
+        let url = dripping(thinking()).await;
+        let cut = whole_with(url, 500, Some(300)).await;
+        assert!(matches!(cut, SendResult::Wordless));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let writing = dripping(vec![(0, hm), (0, word), (600, word), (0, done)]).await;
+        let kept = whole_with(writing, 500, Some(300)).await;
+        assert!(matches!(kept, SendResult::Success(_)));
+        // Nobody else can answer: it may think as long as it likes.
+        let alone = whole(dripping(thinking()).await, 500).await;
+        assert!(matches!(alone, SendResult::Success(_)));
     }
 
     #[test]
