@@ -380,7 +380,8 @@ teamswarm --stato | --voto | --guardia --una-volta
 The Rune window has Board, Providers and Workers views, project and round
 navigation, order cards, a native "Plan worker" action, provider pool and free
 catalog status, and worker logs/status. The addressable state, commands and API
-are documented in [docs/rust/HARNESS.md](docs/rust/HARNESS.md). Rune is pinned
+are documented in [docs/rust/HARNESS.md](docs/rust/HARNESS.md). To write your first
+order, follow [docs/rust/ORDERS.md](docs/rust/ORDERS.md). Rune is pinned
 to its `dev` revision in `rust/Cargo.toml`; the existing web dashboard remains
 as a compatibility surface on the proxy port.
 

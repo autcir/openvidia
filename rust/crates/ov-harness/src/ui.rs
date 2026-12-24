@@ -137,21 +137,21 @@ impl HarnessUi {
 
     fn start_round(&mut self, round_id: &str) {
         let Some(project) = self.state.active_project() else {
-            self.error = Some("nessun progetto attivo".to_string());
+            self.error = Some("no active project".to_string());
             return;
         };
         let Some(round) = project.find_round(round_id) else {
-            self.error = Some(format!("giro sconosciuto: {round_id}"));
+            self.error = Some(format!("unknown round: {round_id}"));
             return;
         };
         let dir = PathBuf::from(&round.dir);
         let mut options = crate::swarm::RunOptions::default_cli();
         options.state_dir = self.state_dir.clone();
-        self.status_message = format!("giro avviato: {round_id}");
+        self.status_message = format!("round started: {round_id}");
         self.error = None;
         std::thread::spawn(move || {
             if let Err(error) = crate::swarm::run_round(&dir, &options) {
-                eprintln!("openvidia-harness giro: {error}");
+                eprintln!("openvidia-harness round: {error}");
             }
         });
     }
@@ -161,7 +161,7 @@ impl HarnessUi {
             .and_then(|runtime| runtime.stop_worker(worker_id));
         match result {
             Ok(worker) => {
-                self.status_message = format!("fermato {}", worker.id);
+                self.status_message = format!("stopped {}", worker.id);
                 self.reload_state();
             }
             Err(error) => self.error = Some(error),
@@ -174,11 +174,7 @@ pub fn init() -> HarnessUi {
         .ok()
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    let state_dir = std::env::var("OPENVIDIA_HARNESS_STATE_DIR")
-        .ok()
-        .map(PathBuf::from)
-        .unwrap_or_else(crate::state::default_state_dir);
-    HarnessUi::open(&root, &state_dir)
+    HarnessUi::open(&root, &crate::state::default_state_dir())
 }
 
 fn poll(ui: &mut HarnessUi, dt: f64, tx: &mut rune::Tx) -> bool {
@@ -535,7 +531,7 @@ fn board(ui: &HarnessUi, t: tok::Theme) -> El {
                     )
                     .child(
                         text(format!(
-                            "{} · gate steps: {} · descrizione: {}",
+                            "{} · gate steps: {} · {}",
                             project.config.giri,
                             project.config.cancello.len(),
                             if project.config.descrizione.is_empty() {
@@ -596,7 +592,7 @@ fn board(ui: &HarnessUi, t: tok::Theme) -> El {
             .child(
                 el().key(format!("run-{}", round.id))
                     .role("button")
-                    .label("Avvia giro")
+                    .label("Start round")
                     .h(30.0)
                     .px(space::S3)
                     .center()
@@ -605,7 +601,7 @@ fn board(ui: &HarnessUi, t: tok::Theme) -> El {
                     .border(1.0, t.card_border)
                     .on_press(move |s: &mut HarnessUi| s.start_round(&round_id))
                     .child(
-                        text("Avvia giro")
+                        text("Start round")
                             .font(type_::LABEL)
                             .color(tok::accent(0, ui.dark)),
                     ),
@@ -719,7 +715,7 @@ fn board(ui: &HarnessUi, t: tok::Theme) -> El {
                                     worker
                                         .as_ref()
                                         .map(|w| w.model.as_str())
-                                        .unwrap_or("model auto"),
+                                        .unwrap_or("no worker yet"),
                                     loaded.path
                                 ))
                                 .key(format!("order-path-{}", loaded.role))
@@ -871,6 +867,15 @@ fn providers(ui: &HarnessUi, t: tok::Theme) -> El {
     panel
 }
 
+/// The runner stops a worker at its time limit with code 124, as `timeout` does.
+fn exit_label(code: Option<i32>) -> String {
+    match code {
+        Some(124) => "stopped at the time limit".to_string(),
+        Some(code) => format!("exit {code}"),
+        None => "exit —".to_string(),
+    }
+}
+
 fn workers(ui: &HarnessUi, t: tok::Theme) -> El {
     let mut panel = col().key("workers-panel").w_full().gap(space::S3);
     if ui.state.workers.is_empty() {
@@ -921,17 +926,14 @@ fn workers(ui: &HarnessUi, t: tok::Theme) -> El {
             )
             .child(
                 text(format!(
-                    "role {} · model {} · pid {} · exit {} · {} files",
+                    "role {} · model {} · pid {} · {} · {} files",
                     worker.role,
                     worker.model,
                     worker
                         .pid
                         .map(|p| p.to_string())
                         .unwrap_or_else(|| "—".to_string()),
-                    worker
-                        .exit_code
-                        .map(|c| c.to_string())
-                        .unwrap_or_else(|| "—".to_string()),
+                    exit_label(worker.exit_code),
                     worker.files.len()
                 ))
                 .key(format!("worker-meta-{}", worker.id))
@@ -1149,6 +1151,13 @@ mod tests {
         .unwrap();
         let ui = HarnessUi::open(project.path(), state.path());
         (project, state, ui)
+    }
+
+    #[test]
+    fn a_worker_stopped_at_the_time_limit_says_so() {
+        assert_eq!(exit_label(Some(124)), "stopped at the time limit");
+        assert_eq!(exit_label(Some(1)), "exit 1");
+        assert_eq!(exit_label(None), "exit —");
     }
 
     #[test]

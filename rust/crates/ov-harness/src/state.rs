@@ -212,8 +212,19 @@ pub fn now_s() -> u64 {
         .unwrap_or_default()
 }
 
+/// One folder for the window, the server and the `teamswarm` command: a round started from the
+/// terminal is only visible in the window when both read the same place.
 pub fn default_state_dir() -> PathBuf {
-    crate::paths::cache_dir().join("harness")
+    state_dir_from(
+        std::env::var_os("OPENVIDIA_HARNESS_STATE_DIR"),
+        &crate::paths::cache_dir(),
+    )
+}
+
+fn state_dir_from(chosen: Option<std::ffi::OsString>, cache: &Path) -> PathBuf {
+    chosen
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| cache.join("harness"), PathBuf::from)
 }
 
 pub fn state_path(state_dir: &Path) -> PathBuf {
@@ -260,6 +271,20 @@ pub fn project_id_for(root: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chosen_state_folder_wins_over_the_cache() {
+        let cache = Path::new("/cache");
+        assert_eq!(state_dir_from(None, cache), cache.join("harness"));
+        assert_eq!(
+            state_dir_from(Some("".into()), cache),
+            cache.join("harness")
+        );
+        assert_eq!(
+            state_dir_from(Some("/chosen".into()), cache),
+            PathBuf::from("/chosen")
+        );
+    }
 
     #[test]
     fn state_round_trips_atomically() {

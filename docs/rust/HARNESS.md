@@ -8,6 +8,8 @@ and TeamSwarm is ported to Rust: `.teamswarm`/`.squadra` rules, order files,
 `docs/squadra/giro-N/*.md`, `~/.cache/teamswarm` state files and the `teamswarm`
 CLI. There is no Node or Python sidecar in the round path.
 
+New here? [ORDERS.md](ORDERS.md) goes from a failing check to a fixed file.
+
 ## Binaries and commands
 
 ```bash

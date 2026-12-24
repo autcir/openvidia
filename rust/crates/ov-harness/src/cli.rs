@@ -22,8 +22,7 @@ use crate::vote;
 
 pub fn default_paths() -> (PathBuf, PathBuf) {
     let cache = cache_dir();
-    let state_dir = cache.join("harness");
-    (cache, state_dir)
+    (cache, state::default_state_dir())
 }
 
 fn option_value(args: &[String], name: &str) -> Option<String> {

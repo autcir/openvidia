@@ -25,13 +25,13 @@ USAGE:
 SERVE OPTIONS:
     --root DIR            project root to register (default: current directory)
     --config-dir DIR      OpenVidia configuration directory (default: ~/.config/openvidia)
-    --state-dir DIR       harness state directory (default: data/openvidia/harness)
+    --state-dir DIR       harness state directory (default: ~/.cache/teamswarm/harness)
     --proxy-port PORT     embedded multi-provider bridge port (default: 1919)
     --api-port PORT       harness HTTP API port (default: 1918)
 
 UI ENVIRONMENT:
     OPENVIDIA_HARNESS_ROOT       project root to open
-    OPENVIDIA_HARNESS_STATE_DIR  state directory
+    OPENVIDIA_HARNESS_STATE_DIR  state directory, for the window, serve and teamswarm
 ";
 
 fn arg_value(args: &[String], name: &str) -> Option<String> {

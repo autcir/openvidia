@@ -49,7 +49,7 @@ impl RunOptions {
     pub fn default_cli() -> Self {
         let cache = cache_dir();
         Self {
-            state_dir: cache.join("harness"),
+            state_dir: state::default_state_dir(),
             cache_dir: cache,
             opencode_config: model::opencode_config_path(),
             opencode_bin: std::env::var("TEAMSWARM_OPENCODE_BIN")
@@ -1117,9 +1117,9 @@ fn process_order(
         duration_min
     );
     let report = if applied {
-        "applicato".to_string()
+        "applied".to_string()
     } else {
-        format!("NON applicato: {motivo}")
+        format!("not applied: {motivo}")
     };
     upsert_ui_worker(
         options,

@@ -13,13 +13,13 @@ fn default_giri() -> String {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateStep {
-    #[serde(default)]
+    #[serde(default, alias = "name")]
     pub nome: String,
-    #[serde(default)]
+    #[serde(default, alias = "when")]
     pub quando: String,
-    #[serde(default)]
+    #[serde(default, alias = "command")]
     pub comando: Vec<String>,
-    #[serde(default)]
+    #[serde(default, alias = "seconds")]
     pub secondi: Option<u64>,
     #[serde(default)]
     pub fuori: bool,
@@ -27,19 +27,19 @@ pub struct GateStep {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SandboxConfig {
-    #[serde(default)]
+    #[serde(default, alias = "read")]
     pub lettura: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwarmConfig {
-    #[serde(default)]
+    #[serde(default, alias = "description")]
     pub descrizione: String,
-    #[serde(default = "default_giri")]
+    #[serde(default = "default_giri", alias = "rounds")]
     pub giri: String,
     #[serde(default)]
     pub roadmap: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "gate")]
     pub cancello: Vec<GateStep>,
     #[serde(default)]
     pub sandbox: SandboxConfig,

@@ -165,7 +165,11 @@ fn parse_front_matter(lines: &[&str]) -> Result<OrderFront, String> {
         let Some((key, value)) = line.split_once(':') else {
             return Err(format!("front matter line without ':' : {line}"));
         };
-        let key = key.trim();
+        let key = match key.trim() {
+            "files" => "file",
+            "read" => "leggi",
+            key => key,
+        };
         let value = value.trim();
         match key {
             "modello" | "model" => model = Some(unquote(value)),
@@ -886,6 +890,32 @@ mod tests {
         assert_eq!(order.goal, "add a test.");
         assert_eq!(order.steps.len(), 2);
         assert_eq!(order.checks.len(), 2);
+    }
+
+    /// The guide is what a newcomer copies: its order and its configuration must keep parsing.
+    #[test]
+    fn the_example_in_the_guide_is_a_valid_order() {
+        let guide = include_str!("../../../../docs/rust/ORDERS.md");
+        let block = |language: &str| {
+            let start = guide.find(&format!("```{language}\n")).unwrap() + language.len() + 4;
+            &guide[start..start + guide[start..].find("\n```").unwrap() + 1]
+        };
+        let config: SwarmConfig = serde_json::from_str(block("json")).unwrap();
+        assert_eq!(config.giri, "rounds");
+        assert_eq!(config.cancello.len(), 1);
+        assert_eq!(
+            config.cancello[0].comando,
+            vec!["python3", "test_prices.py"]
+        );
+        assert_eq!(config.cancello[0].quando, "^prices\\.py$");
+        assert_eq!(config.cancello[0].secondi, Some(20));
+        let order = parse_order("rounds/giro-1/prices.md", block("markdown")).unwrap();
+        assert_eq!(order.model, "auto");
+        assert_eq!(order.kind, "file");
+        assert_eq!(order.files, vec!["prices.py"]);
+        assert_eq!(order.reads, vec!["test_prices.py"]);
+        assert_eq!(order.steps.len(), 2);
+        assert_eq!(order.checks.len(), 1);
     }
 
     #[test]
