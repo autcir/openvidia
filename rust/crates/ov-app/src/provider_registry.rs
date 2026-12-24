@@ -188,8 +188,8 @@ mod tests {
         )
         .unwrap();
         let env = |name: &str| match name {
-            "OPENROUTER_API_KEY_2" => Some("or-file,or-env".to_string()),
-            "TOKENROUTER_API_KEY" => Some("tkr-env".to_string()),
+            "OPENVIDIA_OPENROUTER_KEYS" => Some("or-file,or-env".to_string()),
+            "OPENVIDIA_TOKENROUTER_KEYS" => Some("tkr-env".to_string()),
             _ => None,
         };
         assert_eq!(
@@ -201,6 +201,16 @@ mod tests {
             vec!["tkr-file".to_string(), "tkr-env".to_string()]
         );
         assert!(load_keys_for_provider(dir.path(), ProviderId::Experiential, &env).is_empty());
+    }
+
+    /// A key somebody exported for another program may be a paid one.
+    #[test]
+    fn a_generic_key_in_the_environment_turns_no_provider_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = |name: &str| (!name.starts_with("OPENVIDIA_")).then(|| "paid-key".to_string());
+        for provider in ProviderId::all() {
+            assert!(load_keys_for_provider(dir.path(), *provider, &env).is_empty());
+        }
     }
 
     #[test]

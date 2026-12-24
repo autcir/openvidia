@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
   ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
   bridges.
+- `OPENVIDIA_LOAD_THRESHOLD`, off by default: above that one-minute load average at most 3 requests are forwarded at a time.
 - `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
   `site/package.json` and the page fallback, and the Site build job runs it, so
@@ -43,10 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- New load cap, on by default on Linux: while the one-minute load average is above 16, at most 3 requests are forwarded
-  at a time and the others get `429` with `Retry-After: 5`. On a large server raise `OPENVIDIA_LOAD_THRESHOLD`, or set it to 0.
+- `install.sh` copies a systemd unit that differs from ours to `openvidia-rs.service.bak-<date>` before it writes the new one,
+  and says so. Your own lines belong in `systemctl --user edit openvidia-rs.service`: no installer touches that file.
 - Extra provider keys from the environment go in `OPENVIDIA_OPENROUTER_KEYS`, `OPENVIDIA_TOKENROUTER_KEYS` and
-  `OPENVIDIA_EXPERIENTIAL_KEYS`, separated by commas.
+  `OPENVIDIA_EXPERIENTIAL_KEYS`, separated by commas. Generic names such as `OPENROUTER_API_KEY` are never read.
 - Protocol adapters and the dashboard treat non-NIM providers as pass-through:
   only the upstream `model` field loses its prefix; NIM thinking/effort options
   and compaction apply only to NIM.
@@ -71,7 +72,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workers do, and reports the provider's own error when a worker fails.
 - A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and
   point at `setup`, which never asked for one. A key of any provider is enough: only NVIDIA keys used to count.
-- `OPENVIDIA_LOAD_THRESHOLD=0` turns the load cap off, as the README says. It used to fall back to 16.
 - `setup`, `run` and the dashboard snippets name the installed command, `openvidia-rs`.
 - A route no longer picks a model whose recent requests all failed: its circuit
   closes again after two minutes, so each hard request waited for the whole

@@ -144,6 +144,9 @@ jobs:
       - run:
           name: Installer test
           command: sh scripts/get.test.sh
+      - run:
+          name: Installed unit test
+          command: sh scripts/install-unit.test.sh
 
 workflows:
   ci:

@@ -22,14 +22,13 @@ pub const PROVIDER_FAILOVER_FILE: &str = "provider-failover.json";
 
 const LOCAL_PREFIXES: [&str; 3] = ["http://localhost:", "http://127.0.0.1:", "http://[::1]:"];
 
-const NIM_ENV: &[&str] = &["OPENVIDIA_NIM_KEYS", "NVIDIA_API_KEY"];
-const OPENROUTER_ENV: &[&str] = &[
-    "OPENVIDIA_OPENROUTER_KEYS",
-    "OPENROUTER_API_KEY",
-    "OPENROUTER_API_KEY_2",
-];
-const TOKENROUTER_ENV: &[&str] = &["OPENVIDIA_TOKENROUTER_KEYS", "TOKENROUTER_API_KEY"];
-const EXPERIENTIAL_ENV: &[&str] = &["OPENVIDIA_EXPERIENTIAL_KEYS", "EXPERIENTIAL_API_KEY"];
+// Only names of our own. A generic one such as `OPENROUTER_API_KEY` may be a paid key that is there for
+// another program: a provider is used when somebody turns it on, never because a key was lying around.
+// NVIDIA keys come from `keys.json` alone.
+const NIM_ENV: &[&str] = &[];
+const OPENROUTER_ENV: &[&str] = &["OPENVIDIA_OPENROUTER_KEYS"];
+const TOKENROUTER_ENV: &[&str] = &["OPENVIDIA_TOKENROUTER_KEYS"];
+const EXPERIENTIAL_ENV: &[&str] = &["OPENVIDIA_EXPERIENTIAL_KEYS"];
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ProviderId {
@@ -443,21 +442,11 @@ mod tests {
             ),
             vec!["a".to_string(), "b".to_string(), "c".to_string()]
         );
-        assert!(
-            ProviderId::OpenRouter
-                .env_names()
-                .contains(&"OPENROUTER_API_KEY_2")
-        );
-        assert!(
-            ProviderId::TokenRouter
-                .env_names()
-                .contains(&"TOKENROUTER_API_KEY")
-        );
-        assert!(
-            ProviderId::Experiential
-                .env_names()
-                .contains(&"EXPERIENTIAL_API_KEY")
-        );
+        for provider in ProviderId::all() {
+            for name in provider.env_names() {
+                assert!(name.starts_with("OPENVIDIA_"), "{name} is not ours");
+            }
+        }
     }
 
     #[test]

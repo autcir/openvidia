@@ -74,11 +74,12 @@ pub struct AppState {
     pub load_cap: LoadCap,
 }
 
-pub const LOAD_THRESHOLD_DEFAULT: f64 = 16.0;
+/// Off unless somebody sets a threshold: a load of 16 is a busy laptop and an idle large server.
+pub const LOAD_THRESHOLD_DEFAULT: f64 = 0.0;
 pub const LOAD_MAX_IN_FLIGHT_DEFAULT: usize = 3;
 
-/// Host-load admission policy. A busy host forwards at
-/// most three requests at a time while its one-minute load is above 16.
+/// Host-load admission policy, opt-in. A busy host forwards at most three requests at a time while
+/// its one-minute load is above the chosen threshold.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadCap {
     pub threshold: f64,
@@ -107,7 +108,7 @@ impl LoadCap {
     }
 }
 
-/// `0` is a choice, it turns the load cap off; anything unreadable or negative keeps the default.
+/// `0` turns the load cap off; anything unreadable or negative keeps the default.
 fn load_threshold(value: Option<&str>, default: f64) -> f64 {
     value
         .and_then(|v| v.trim().parse::<f64>().ok())
@@ -1084,18 +1085,18 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_threshold_turns_the_load_cap_off() {
-        let cap = |value| LoadCap {
-            threshold: load_threshold(value, LOAD_THRESHOLD_DEFAULT),
-            max_in_flight: LOAD_MAX_IN_FLIGHT_DEFAULT,
+    fn the_load_cap_is_off_until_a_threshold_is_set() {
+        let limit = |value| {
+            let cap = LoadCap {
+                threshold: load_threshold(value, LOAD_THRESHOLD_DEFAULT),
+                max_in_flight: LOAD_MAX_IN_FLIGHT_DEFAULT,
+            };
+            effective_in_flight_limit(0, Some(40.0), &cap)
         };
-        assert_eq!(effective_in_flight_limit(0, Some(40.0), &cap(Some("0"))), 0);
-        assert_eq!(effective_in_flight_limit(0, Some(40.0), &cap(None)), 3);
-        assert_eq!(
-            effective_in_flight_limit(0, Some(40.0), &cap(Some("-1"))),
-            3
-        );
-        assert_eq!(effective_in_flight_limit(0, Some(40.0), &cap(Some("x"))), 3);
+        for off in [None, Some("0"), Some("-1"), Some("x")] {
+            assert_eq!(limit(off), 0, "{off:?}");
+        }
+        assert_eq!(limit(Some("16")), 3);
     }
 
     #[test]

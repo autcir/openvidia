@@ -260,11 +260,11 @@ prefix chooses the provider; only the upstream `model` field loses the prefix.
 | `on-exp/` | Experiential | `https://api.experientiallabs.ai/v1` |
 
 - `keys.json` holds the NVIDIA NIM keys. `provider-keys.json` holds one key array
-  per other provider (`openrouter`, `tokenrouter`, `experiential`), or the
-  environment variables `OPENROUTER_API_KEY`, `TOKENROUTER_API_KEY` and
-  `EXPERIENTIAL_API_KEY` can supply them. `OPENVIDIA_OPENROUTER_KEYS`,
-  `OPENVIDIA_TOKENROUTER_KEYS` and `OPENVIDIA_EXPERIENTIAL_KEYS` take several keys
-  separated by commas.
+  per other provider (`openrouter`, `tokenrouter`, `experiential`); the dashboard
+  writes it. `OPENVIDIA_OPENROUTER_KEYS`, `OPENVIDIA_TOKENROUTER_KEYS` and
+  `OPENVIDIA_EXPERIENTIAL_KEYS` take several keys separated by commas. A provider
+  is off until you add a key in one of these two ways: a generic variable such as
+  `OPENROUTER_API_KEY` is never read, it may be a paid key meant for another program.
 - Base URLs can be overridden with `provider-endpoints.json`
   (`{"tokenrouter":"https://..."}`) or the environment variables
   `OPENVIDIA_OPENROUTER_BASE_URL`, `OPENVIDIA_TOKENROUTER_BASE_URL` and
@@ -455,7 +455,7 @@ when they are set.
 | `OPENVIDIA_PORT` | `1919` | Port to listen on. `--port` wins over it. |
 | `OPENVIDIA_API_KEY` | unset | Key for one process. `openvidia-rs run` sets it for the child it starts and writes nothing. |
 | `OPENVIDIA_MAX_IN_FLIGHT` | off | A positive integer caps concurrent forwarded requests; when the cap is reached the proxy answers `429` with `Retry-After: 5`. |
-| `OPENVIDIA_LOAD_THRESHOLD` | 16 | While the host one-minute load average is above this value, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`. Set to 0 to disable the load cap. |
+| `OPENVIDIA_LOAD_THRESHOLD` | off | A positive number turns on a load cap (Linux): while the host one-minute load average is above it, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`, and the other requests get `429` with `Retry-After: 5`. 16 suits a laptop. |
 | `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. |
 | `OPENVIDIA_UPSTREAM_ENDPOINTS` | from `endpoints.json` | Comma-separated upstream endpoints, and it wins over the file. |
 | `OPENVIDIA_INCLUDE_PAID` | off | `1` includes paid models in prefixed provider catalogs; by default only free models are listed. |
