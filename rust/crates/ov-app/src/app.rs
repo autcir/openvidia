@@ -153,6 +153,7 @@ pub fn build_with_catalog(
         ),
         in_flight: Arc::new(AtomicU64::new(0)),
         load_cap: crate::forward::LoadCap::from_env(),
+        silence_ms: AtomicU64::new(crate::forward::SILENCE_DEFAULT_MS),
     });
     let token_path = config::control_token_path(dir);
     let guard = Guard::new(&token, port, &token_path.display().to_string());

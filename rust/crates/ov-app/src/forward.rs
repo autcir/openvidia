@@ -72,7 +72,11 @@ pub struct AppState {
     pub in_flight: Arc<AtomicU64>,
     /// Dynamic cap applied while the host one-minute load average is above the threshold.
     pub load_cap: LoadCap,
+    /// Milliseconds a model may stay silent to a one-word question; see [`attempt`].
+    pub silence_ms: AtomicU64,
 }
+
+pub const SILENCE_DEFAULT_MS: u64 = 20_000;
 
 /// Off unless somebody sets a threshold: a load of 16 is a busy laptop and an idle large server.
 pub const LOAD_THRESHOLD_DEFAULT: f64 = 0.0;
@@ -582,7 +586,7 @@ async fn forward_inner(
     for endpoint in endpoints {
         let url = format!("{endpoint}{}", req.path);
         last_url = url.clone();
-        let mut res = rotate_once(
+        let mut res = attempt(
             st,
             &st.pool,
             &req,
@@ -594,6 +598,7 @@ async fn forward_inner(
             streaming_chat,
             initial_probe,
             first_limit,
+            !req.alternatives.is_empty(),
         )
         .await;
         if res.outcome.class == Some(FailureClassTag::QueueTimeout) && is_chat {
@@ -621,7 +626,7 @@ async fn forward_inner(
                     body = switch_model(st, &mut req, &t);
                     model = t;
                     eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
-                    res = rotate_once(
+                    res = attempt(
                         st,
                         &st.pool,
                         &req,
@@ -633,6 +638,7 @@ async fn forward_inner(
                         streaming_chat,
                         initial_probe,
                         first_limit,
+                        !req.alternatives.is_empty(),
                     )
                     .await;
                 }
@@ -758,7 +764,7 @@ async fn forward_inner(
         } else {
             left
         };
-        let retried = rotate_once(
+        let retried = attempt(
             st,
             &st.pool,
             &req,
@@ -770,6 +776,7 @@ async fn forward_inner(
             streaming_chat,
             initial_probe,
             Some(limit),
+            next.len() > 0,
         )
         .await;
         if let Some((opened, key, _idx)) = retried.resp {
@@ -1119,6 +1126,88 @@ fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<By
         &mut outbound,
     );
     serde_json::to_vec(&outbound).ok().map(Bytes::from)
+}
+
+/// One model gets the question. Without streaming, a model at work and a dead one look the same until the
+/// whole answer is there. So when another model could take over, a model that has not answered lately and is
+/// still quiet after a moment is asked for one word as a stream: a working model starts within seconds
+/// (24 Dec: under 2 s, while the dead ones gave nothing in 50). Silence to that too, and the question moves on.
+#[allow(clippy::too_many_arguments)]
+async fn attempt(
+    st: &Arc<AppState>,
+    pool: &Arc<NativePool>,
+    req: &Request<'_>,
+    url: &str,
+    model: &str,
+    eligible: &HashSet<String>,
+    body: Option<Bytes>,
+    forward_headers: &reqwest::header::HeaderMap,
+    streaming_chat: bool,
+    initial_probe: bool,
+    limit: Option<Duration>,
+    another: bool,
+) -> ov_rotation::engine::PhaseResult<Opened> {
+    let answer = rotate_once(
+        st,
+        pool,
+        req,
+        url,
+        model,
+        eligible,
+        body,
+        forward_headers,
+        streaming_chat,
+        initial_probe,
+        limit,
+    );
+    let chat = req.path == "chat/completions" && req.payload.as_ref().is_some_and(Value::is_object);
+    if streaming_chat || !another || !chat || pool.answered_recently(model) {
+        return answer.await;
+    }
+    let silence = Duration::from_millis(st.silence_ms.load(Ordering::Relaxed));
+    let word = async {
+        tokio::time::sleep(silence / 4).await;
+        let mut word = json!({
+            "model": model,
+            "messages": [{"role": "user", "content": "Say ok."}],
+            "max_tokens": 8,
+            "stream": true
+        });
+        let profile = crate::model_profiles::get(Some(model));
+        crate::model_profiles::normalize_payload(&profile, &mut word);
+        let word = Some(Bytes::from(word.to_string()));
+        let heard = rotate_once(
+            st,
+            pool,
+            req,
+            url,
+            model,
+            eligible,
+            word,
+            forward_headers,
+            true,
+            false,
+            Some(silence),
+        )
+        .await;
+        if let Some((_, key, _)) = &heard.resp {
+            drop(Claim {
+                pool: pool.clone(),
+                key: key.clone(),
+            });
+        }
+        heard
+    };
+    tokio::pin!(answer);
+    let heard = tokio::select! {
+        answered = &mut answer => return answered,
+        heard = word => heard,
+    };
+    if heard.resp.is_none() && unanswered(&heard.outcome).is_some_and(|why| why.reason == "slow") {
+        st.log(&format!("🔇 {model} is silent to one word too"));
+        return heard;
+    }
+    answer.await
 }
 
 #[allow(clippy::too_many_arguments)]

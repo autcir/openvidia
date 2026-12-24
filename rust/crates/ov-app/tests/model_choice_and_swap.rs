@@ -644,6 +644,60 @@ async fn a_stream_moves_to_the_next_model_before_the_first_byte() {
     assert_eq!(asked_times(&e, KIMI).await, 1);
 }
 
+async fn mount_word(server: &MockServer, model: &str, template: ResponseTemplate) {
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(
+            json!({"model": model, "stream": true, "max_tokens": 8}),
+        ))
+        .respond_with(template)
+        .mount(server)
+        .await;
+}
+
+fn quiet(e: &Env) {
+    let silence = &e.built.state.silence_ms;
+    silence.store(800, std::sync::atomic::Ordering::Relaxed);
+}
+
+// 2026-12-24: two silent models used 125 of the 170 seconds, and the third had no time to write.
+#[tokio::test]
+async fn a_silent_model_does_not_use_up_the_time_of_the_next_one() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    quiet(&e);
+    let never = std::time::Duration::from_secs(60);
+    mount_model(&e.server, KIMI, chat_ok(KIMI).set_delay(never)).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let started = std::time::Instant::now();
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+    assert!(e.built.state.pool.is_resting(KIMI));
+    let (live, valid) = e.built.state.pool.count_live();
+    assert_eq!((live, valid), (1, 1), "the key is free again");
+}
+
+#[tokio::test]
+async fn a_model_that_is_writing_is_left_to_finish() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    quiet(&e);
+    let chunk = json!({"choices": [{"index": 0, "delta": {"content": "ok"}}]});
+    let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+    let word = ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream");
+    mount_word(&e.server, KIMI, word).await;
+    let long = std::time::Duration::from_secs(3);
+    mount_model(&e.server, KIMI, chat_ok(KIMI).set_delay(long)).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], KIMI);
+    assert_eq!(asked_times(&e, KIMI).await, 2, "the question and the word");
+    assert_eq!(asked_times(&e, ALIVE).await, 0);
+}
+
 // A rest is an order of preference, never a refusal.
 #[tokio::test]
 async fn a_resting_model_still_answers_when_it_is_the_only_one() {
