@@ -78,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `model: auto` no longer offers again a model that just failed, and says what to do when none answers.
 - A hard question asked in English or Spanish reaches the strong model. The words that marked a
   request as hard were almost all Italian, so it went to a light one.
-- A model that the provider no longer serves, or that stays silent, rests for a few minutes and is tried again later. The question moves to the next model of its route within the same 170 seconds, and the answer names both models. A hard question can also go to a model that did as well on the hard tasks of the bench. Without streaming, a model that is quiet for 5 seconds is also asked for one word: a working one starts to write at once and is left to finish, a silent one is left within 25 seconds instead of 90.
+- A model that the provider no longer serves or has retired, or that stays silent, rests for a few minutes and is tried again later. The question moves to the next model of its route within the same 170 seconds, and the answer names both models. A hard question can also go to a model that did as well on the hard tasks of the bench. Without streaming, a model that is quiet for 5 seconds is also asked for one word: a working one starts to write at once and is left to finish, a silent one is left within 25 seconds instead of 90.
 - A connection that breaks is tried again instead of being reported as a slow model.
 - A request without streaming is no longer cut after 90 seconds when its model is allowed more.
 - Nemotron 3 Ultra gets 170 seconds before the first byte instead of 45. Without streaming, long

@@ -425,7 +425,9 @@ fn unanswered(outcome: &Outcome) -> Option<Unanswered> {
         (Some(_), _) => return None,
         (None, Some(504)) => ("slow", Some(crate::pool::REST_SLOW)),
         (None, Some(529)) => ("busy", None),
-        (None, Some(410 | 500 | 502)) => ("failed", None),
+        // The provider retired it, and says so.
+        (None, Some(410)) => ("not-served", Some(crate::pool::REST_NOT_SERVED)),
+        (None, Some(500 | 502)) => ("failed", None),
         _ => return None,
     };
     Some(Unanswered { reason, rest })

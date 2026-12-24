@@ -680,6 +680,21 @@ async fn a_silent_model_does_not_use_up_the_time_of_the_next_one() {
 }
 
 #[tokio::test]
+async fn a_retired_model_rests_like_a_missing_one() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    let retired = "The model has reached its end of life and is no longer available.";
+    let retired = ResponseTemplate::new(410).set_body_string(retired);
+    mount_model(&e.server, KIMI, retired).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    let said = headers["x-openvidia-failover"].to_str().unwrap();
+    assert!(said.ends_with("motivo=not-served"), "{said}");
+    assert!(e.built.state.pool.is_resting(KIMI));
+}
+
+#[tokio::test]
 async fn a_model_that_is_writing_is_left_to_finish() {
     let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
     quiet(&e);
