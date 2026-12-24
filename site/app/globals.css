@@ -1473,3 +1473,15 @@ li {
     font-size: 1.0625rem;
   }
 }
+
+/* The smallest phones: the theme button keeps its icon and its label for screen readers. */
+@media (max-width: 360px) {
+  .theme-word {
+    display: none !important;
+  }
+
+  .theme-btn {
+    min-width: 44px;
+    justify-content: center;
+  }
+}

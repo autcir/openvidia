@@ -20,21 +20,20 @@ Experiential.
 
 - **One setup.** `openvidia-rs setup` configures OpenCode and Jcode and backs up
   every file it changes.
+- **Several keys per provider.** It rotates them and tracks cooldowns and requests
+  per minute, so one failing key does not stop you.
 - **It tells you who answered.** Failover to another provider is off until you
   write it down, and the response headers name the provider and the model that
   served the request.
 - **It gives up in time.** Slow or broken models are skipped, with timeouts per
   model instead of a client that hangs.
 - **You can see it.** A local dashboard shows keys, models, health and the live
-  log. Nothing is sent anywhere except to the providers you configured.
+  log. There is no telemetry.
 
 It is one Rust binary, without Python, Docker or a database.
 
-> **Provider terms apply to you.** OpenVidia is not affiliated with any provider.
-> NVIDIA's [API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf)
-> allow the free hosted endpoints for testing and evaluation, not in production,
-> and do not let you make them available to others. Use your own keys, on your
-> own machine, within each provider's limits.
+You use your own keys, and the terms of your provider account apply, for NVIDIA the
+[API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf).
 
 **This project is built by directing AI coding agents**, with tests and checks
 on every change. That makes outside eyes valuable: try to break it and
