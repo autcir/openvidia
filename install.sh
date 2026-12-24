@@ -36,7 +36,8 @@ for arg in "$@"; do
 done
 
 echo '▶ building openvidia-rs'
-cargo build --release --locked --manifest-path "$ROOT/rust/Cargo.toml" -p ov-app
+# From inside rust/: rustup picks the pinned toolchain by folder, not by manifest path.
+(cd "$ROOT/rust" && cargo build --release --locked -p ov-app)
 
 mkdir -p "$BIN_DIR" "$UNIT_DIR" "$ICON_DIR"
 install -m 755 "$ROOT/rust/target/release/openvidia-rs" "$BIN_DIR/openvidia-rs"

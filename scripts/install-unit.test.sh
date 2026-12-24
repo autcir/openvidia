@@ -32,7 +32,7 @@ cp "$here/install.sh" "$work/source/"
 cp "$here/packaging/systemd/openvidia-rs.service" "$work/source/packaging/systemd/"
 cp "$here/rust/crates/ov-app/web/assets/logo.png" "$work/source/rust/crates/ov-app/web/assets/"
 printf '#!/bin/sh\n' >"$work/source/rust/target/release/openvidia-rs"
-printf '#!/bin/sh\n' >"$work/bin/cargo"
+printf '#!/bin/sh\npwd >"%s"\n' "$work/cargo-ran-in" >"$work/bin/cargo"
 chmod +x "$work/bin/cargo"
 
 for kind in package source; do
@@ -60,6 +60,8 @@ for kind in package source; do
   check "$kind: the screen says where changes belong" grep -q "systemctl --user edit openvidia-rs.service" "$work/out.txt"
   check "$kind: the override file is not touched" cmp -s "$work/override.before" "$unit.d/override.conf"
 done
+
+check "source: cargo runs where the toolchain is pinned" test "$(cat "$work/cargo-ran-in")" = "$(cd "$work/source/rust" && pwd)"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures check(s) failed"

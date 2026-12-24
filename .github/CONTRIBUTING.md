@@ -11,6 +11,7 @@ required to build or run the proxy. The last Python tree is archived on the
 
 ```bash
 cd rust
+cargo fetch --locked   # once: the checks below run offline
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
@@ -64,8 +65,8 @@ isolated validation.
 Include the problem, resulting behavior, relevant checks and remaining limits
 in the PR. Update behavior documentation and the changelog when appropriate.
 Keep release publication, main-branch deployment and changes to user machines
-explicitly separate. See [automation](../docs/automation.md) and
-[rollback](../docs/rust/ROLLBACK.md) for operational details.
+explicitly separate. See [rollback](../docs/rust/ROLLBACK.md) for operational
+details.
 
 ## Issues and security
 

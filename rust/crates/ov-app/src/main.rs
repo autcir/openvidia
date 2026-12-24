@@ -15,7 +15,7 @@ use std::time::Duration;
 use ov_app::app::{DEFAULT_PORT, build};
 use ov_app::{config, run, server, setup};
 
-const HELP: &str = "openvidia-rs: multi-key proxy for NVIDIA NIM (Rust)\n\n\
+const HELP: &str = "openvidia-rs: one local address for your own NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys\n\n\
 USAGE:\n    openvidia-rs [--port N]              open the dashboard, start the server if needed\n    \
 openvidia-rs foreground [--port N]   run the server in the foreground\n    \
 openvidia-rs serve [--port N]        alias of foreground\n    \

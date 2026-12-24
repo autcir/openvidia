@@ -117,7 +117,9 @@ cd openvidia
 ./install.sh --service    # also enable and restart the user service
 ```
 
-`./install.sh` builds `rust/Cargo.toml`, so Rust 1.89 or newer is required.
+`./install.sh` builds from source. With [rustup](https://rustup.rs) the pinned
+toolchain (`rust/rust-toolchain.toml`) is installed for you; without it, Rust
+1.89 or newer is required.
 Python and Node are not required to run the proxy. Node is used only by the
 dashboard behavior tests.
 
