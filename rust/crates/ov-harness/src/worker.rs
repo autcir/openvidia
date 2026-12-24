@@ -53,6 +53,30 @@ fn read_log(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The message of the last `error` event in an OpenCode JSON log.
+fn last_error(log: &str) -> Option<String> {
+    log.lines().rev().find_map(|line| {
+        let event: serde_json::Value = serde_json::from_str(line).ok()?;
+        if event.get("type")?.as_str()? != "error" {
+            return None;
+        }
+        let error = event.get("error")?;
+        let message = error
+            .get("message")
+            .or_else(|| error.pointer("/data/message"))
+            .and_then(serde_json::Value::as_str)?;
+        Some(message.chars().take(300).collect())
+    })
+}
+
+fn exit_reason(exit_code: Option<i32>, error: Option<String>) -> String {
+    let code = exit_code.map_or_else(|| "a signal".to_string(), |code| format!("code {code}"));
+    match error {
+        Some(message) => format!("OpenCode exited with {code}: {message}"),
+        None => format!("OpenCode exited with {code}"),
+    }
+}
+
 /// Run one OpenCode turn headless in `cwd`. The agent profile is
 /// `.opencode/agents/squadra-<role>.md`; the same session id is reused for
 /// correction turns.
@@ -89,6 +113,8 @@ pub fn run_turn_with(
     program_override: Option<&str>,
 ) -> TurnResult {
     let started = Instant::now();
+    // Correction turns append to the same log: only this turn's errors count.
+    let log_start = read_log(log_path).len();
     let mut log_file = match open_log(log_path) {
         Ok(file) => file,
         Err(reason) => {
@@ -200,7 +226,7 @@ pub fn run_turn_with(
     } else if ok {
         String::new()
     } else {
-        format!("OpenCode è uscito con codice {:?}", exit_code)
+        exit_reason(exit_code, last_error(&log[log_start.min(log.len())..]))
     };
     TurnResult {
         ok,
@@ -318,6 +344,23 @@ fn collect_text(value: &serde_json::Value, out: &mut Vec<String>) {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_failed_turn_says_what_the_provider_answered() {
+        let log = concat!(
+            "--- worker prezzi turn ---\n",
+            "{\"type\":\"step_start\"}\n",
+            "{\"type\":\"error\",\"error\":{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached.\"}}\n",
+        );
+        assert_eq!(
+            exit_reason(Some(1), last_error(log)),
+            "OpenCode exited with code 1: Free usage limit reached."
+        );
+        assert_eq!(
+            exit_reason(None, last_error("{\"type\":\"text\"}\n")),
+            "OpenCode exited with a signal"
+        );
+    }
 
     #[test]
     fn fake_opencode_turn_is_logged_and_parsed() {

@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The harness never gives an order to a model that cannot chat, reads the model list from `OPENCODE_CONFIG_DIR` like its
+  workers do, and reports the provider's own error when a worker fails.
 - A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and
   point at `setup`, which never asked for one. A key of any provider is enough: only NVIDIA keys used to count.
 - `setup`, `run` and the dashboard snippets name the installed command, `openvidia-rs`.

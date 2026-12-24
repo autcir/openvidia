@@ -97,7 +97,10 @@ pub fn configured_models(opencode_config: &Path) -> Vec<String> {
         };
         for model in entries.keys() {
             let full = format!("{provider}/{model}");
-            if is_free_model(&full) && !models.contains(&full) {
+            if is_free_model(&full)
+                && crate::sonda::modello_di_chat(&full)
+                && !models.contains(&full)
+            {
                 models.push(full);
             }
         }
@@ -434,8 +437,19 @@ pub fn register_provider_outcome(cache: &Path, model: &str, failed: bool, reason
     }
 }
 
-/// Default locations used by the CLI.
+/// Default locations used by the CLI. The worker inherits `OPENCODE_CONFIG_DIR`, so the list of
+/// models comes from the same place.
 pub fn opencode_config_path() -> PathBuf {
+    config_path_from(std::env::var_os("OPENCODE_CONFIG_DIR").map(PathBuf::from))
+}
+
+fn config_path_from(config_dir: Option<PathBuf>) -> PathBuf {
+    if let Some(file) = config_dir
+        .map(|dir| dir.join("opencode.json"))
+        .filter(|file| file.is_file())
+    {
+        return file;
+    }
     home_dir()
         .join(".config")
         .join("opencode")
@@ -469,6 +483,31 @@ mod tests {
         assert_eq!(parse_iso("2026-12-19T16:00:00Z"), Some(1_797_696_000));
         assert_eq!(format_iso(1_797_696_000), "2026-12-19T16:00:00Z");
         assert!(parse_iso("bad").is_none());
+    }
+
+    #[test]
+    fn automatic_choice_never_lists_a_model_that_cannot_chat() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("opencode.json");
+        std::fs::write(
+            &config,
+            r#"{"provider":{"experiential":{"models":{"gpt-6-luna-decisions:free":{},"clef:free":{},"deepseek-v4.1-flash:free":{}}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            configured_models(&config),
+            vec!["experiential/deepseek-v4.1-flash:free".to_string()]
+        );
+    }
+
+    #[test]
+    fn models_come_from_the_configuration_the_worker_uses() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("opencode.json");
+        let default = config_path_from(None);
+        assert_eq!(config_path_from(Some(dir.path().to_path_buf())), default);
+        std::fs::write(&file, "{}").unwrap();
+        assert_eq!(config_path_from(Some(dir.path().to_path_buf())), file);
     }
 
     #[test]
