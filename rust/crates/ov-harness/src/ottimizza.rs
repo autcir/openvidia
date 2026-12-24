@@ -205,7 +205,9 @@ fn leggi_rapporti(repo: &Path) -> Vec<Value> {
             let Some(c) = cur.as_mut() else {
                 continue;
             };
-            if riga.contains("File presi:") && riga.contains("(applicati)") {
+            if (riga.contains("Files taken:") && riga.contains("(applied)"))
+                || (riga.contains("File presi:") && riga.contains("(applicati)"))
+            {
                 c.insert("applicato".into(), json!(true));
             }
             if riga.contains("LEARNED:") {

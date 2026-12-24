@@ -368,10 +368,10 @@ pub fn installa_timer() -> Result<(), String> {
         let _ = Command::new("systemctl").args(&args).status();
     }
     println!(
-        "timer installato: {} (ogni 2 minuti, --richiama)",
+        "timer installed: {} (every 2 minutes)",
         timer_path.display()
     );
-    println!("servizio: {}", service_path.display());
+    println!("service: {}", service_path.display());
     Ok(())
 }
 
@@ -538,10 +538,10 @@ pub fn sonda(args: &[String]) -> Result<(), String> {
     }
     models.retain(|m| crate::order::is_free_model(m));
     if models.is_empty() {
-        return Err("nessun modello gratuito configurato".into());
+        return Err("no free model is configured".into());
     }
     println!(
-        "Provo {} modelli con «opencode run», 6 alla volta (60 s al massimo ciascuno).",
+        "Trying {} models with «opencode run», 6 at a time (60 s each at most).",
         models.len()
     );
     let queue = Arc::new(Mutex::new(models.clone()));
@@ -577,7 +577,7 @@ pub fn sonda(args: &[String]) -> Result<(), String> {
                     );
                     println!(
                         "{} {:>5.1}s {model}",
-                        if ok { "ok   " } else { "ROTTO" },
+                        if ok { "ok   " } else { "DOWN " },
                         seconds
                     );
                     results
@@ -595,7 +595,7 @@ pub fn sonda(args: &[String]) -> Result<(), String> {
         println!(
             "{:<58} {:<5} {:>5.1}s",
             model,
-            if ok { "ok" } else { "rotto" },
+            if ok { "ok" } else { "down" },
             seconds
         );
     }
@@ -637,10 +637,10 @@ pub fn limiti(args: &[String]) -> Result<(), String> {
         }
         let hit = ok_count < max;
         println!(
-            "{} {model}: {} chiamate buone{}",
-            if hit { "LIMITE" } else { "ok    " },
+            "{} {model}: {} good calls{}",
+            if hit { "LIMIT " } else { "ok    " },
             ok_count,
-            if hit { " → limite raggiunto" } else { "" }
+            if hit { " → limit reached" } else { "" }
         );
         if hit {
             crate::model::record_probe(&cache, model, false, 0.0, "limite raggiunto");
@@ -658,10 +658,7 @@ pub fn benchmark_pubblici(args: &[String]) -> Result<(), String> {
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(Value::Null);
     if value.is_null() {
-        println!(
-            "Nessun dato in {}: lancia «teamswarm --benchmark-pubblici --aggiorna».",
-            path.display()
-        );
+        println!("No data in {}.", path.display());
         return Ok(());
     }
     let updated = value
@@ -674,12 +671,12 @@ pub fn benchmark_pubblici(args: &[String]) -> Result<(), String> {
         .map(|m| m.len())
         .unwrap_or(0);
     println!(
-        "Benchmark pubblici del {}: {} modelli in cache",
+        "Public benchmarks of {}: {} models in the cache",
         updated[..updated.len().min(16)].replace('T', " "),
         count
     );
     if args.iter().any(|a| a == "--aggiorna") {
-        println!("Aggiornamento di rete non ancora portato in questa fetta; uso la cache di oggi.");
+        println!("This version cannot refresh them from the network; using the cache.");
     }
     Ok(())
 }
@@ -730,30 +727,30 @@ pub fn bacheca_task(command: &str, args: &[String]) -> Result<(), String> {
                 }
             }
             let Some(task) = target else {
-                return Err(format!("compito sconosciuto: {id}"));
+                return Err(format!("unknown task: {id}"));
             };
             match command {
                 "--prendi" => {
                     task["stato"] = json!("preso");
                     task["proprietario"] = json!(agent);
-                    println!("preso {id} da {agent}");
+                    println!("{id} taken by {agent}");
                 }
                 "--lascia" => {
                     task["stato"] = json!("aperto");
                     task["proprietario"] = Value::Null;
-                    println!("lasciato {id}");
+                    println!("{id} given back");
                 }
                 "--fatto" => {
                     task["stato"] = json!("fatto");
                     if let Some(pr) = arg_value(args, "--pr") {
                         task["pr"] = json!(pr);
                     }
-                    println!("fatto {id}");
+                    println!("{id} done");
                 }
                 _ => {
                     task["stato"] = json!("bloccato");
                     task["motivo"] = json!(pos.get(1..).unwrap_or(&[]).join(" "));
-                    println!("bloccato {id}");
+                    println!("{id} blocked");
                 }
             }
             root["compiti"] = Value::Array(compiti);
@@ -782,7 +779,7 @@ pub fn bacheca_stato(cache: &Path) -> Result<(), String> {
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.get("compiti").and_then(Value::as_array).cloned())
         .unwrap_or_default();
-    println!("bacheca: {} messaggi, {} compiti", rows.len(), tasks.len());
+    println!("board: {} messages, {} tasks", rows.len(), tasks.len());
     for task in tasks {
         println!(
             "{} [{}] {}",
@@ -817,7 +814,7 @@ pub fn registro(args: &[String]) -> Result<(), String> {
             serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?
         );
     } else if rows.is_empty() {
-        println!("registro vuoto");
+        println!("the log is empty");
     } else {
         for row in rows.iter().rev().take(50).rev() {
             println!("{}", row);
@@ -842,7 +839,7 @@ pub fn prova_guardia(args: &[String]) -> Result<i32, String> {
         richiama: true,
     };
     let lines = crate::guard::guard_once(&options)?;
-    println!("ok: guardia eseguita ({} righe)", lines.len());
+    println!("ok: the guard ran ({} lines)", lines.len());
     let _ = args;
     Ok(0)
 }

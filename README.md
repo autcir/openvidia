@@ -361,7 +361,7 @@ overflow rejection and stores it in `model_limits.json`.
 ## Native harness (preview)
 
 The harness is a preview: it is not in the release packages yet, you build it
-from source, and its commands and messages are partly in Italian.
+from source, and some of its messages are still in Italian.
 
 `openvidia-harness` is the native Rust desktop harness in this workspace. It is
 like herdr in shape: a persistent headless runtime owns projects, workers,
@@ -376,8 +376,8 @@ the bridge, so `openvidia-harness serve` offers `/v1/*`, `/v1/messages`,
 cargo build --release -p ov-harness --bins    # openvidia-harness and teamswarm
 openvidia-harness --snap harness.png          # headless proof of the Rune client
 openvidia-harness serve --root .
-teamswarm docs/squadra/giro-N --parallelo 2   # native round engine (OpenCode workers in ~/.cache/teamswarm)
-teamswarm --stato | --voto | --guardia --una-volta
+teamswarm docs/squadra/giro-N --parallel 2    # native round engine (OpenCode workers in ~/.cache/teamswarm)
+teamswarm --status | --vote | --guard --once
 ```
 
 The Rune window has Board, Providers and Workers views, project and round

@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
   ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
   bridges.
+- `teamswarm` options have English names (`--parallel`, `--check`, `--status`, ...), and a round speaks
+  English from the start to its report. The Italian names still work.
 - `OPENVIDIA_LOAD_THRESHOLD`, off by default: above that one-minute load average at most 3 requests are forwarded at a time.
 - `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with

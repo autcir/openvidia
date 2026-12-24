@@ -129,7 +129,7 @@ pub fn load_mandates(giro: &Path, repo: &Path) -> Result<Vec<Order>, String> {
         .collect();
     entries.sort();
     if entries.is_empty() {
-        return Err("nessun mandato in questa cartella".to_string());
+        return Err("no order in this folder".to_string());
     }
     let mut mandates = Vec::new();
     for path in entries {
@@ -142,7 +142,7 @@ pub fn load_mandates(giro: &Path, repo: &Path) -> Result<Vec<Order>, String> {
                 config::read_role(repo, &base)
             else {
                 return Err(format!(
-                    "{}: il ruolo base «{base}» non esiste (cerca in ~/.teamswarm/ruoli e .teamswarm/ruoli, o nei vecchi .squadra)",
+                    "{}: the base role «{base}» does not exist (looked in ~/.teamswarm/ruoli and .teamswarm/ruoli, and in the old .squadra)",
                     order.role
                 ));
             };
@@ -259,7 +259,7 @@ fn validate_mandates(mandates: &[Order], repo: &Path, config: &SwarmConfig) -> R
     }
     if !difetti.is_empty() {
         return Err(format!(
-            "ordine non adatto a un operaio (riscrivilo, o SQUADRA_ORDINE_LIBERO=1):\n  {}",
+            "this order is not ready for a worker (rewrite it, or set SQUADRA_ORDINE_LIBERO=1):\n  {}",
             difetti.join("\n  ")
         ));
     }
@@ -277,7 +277,7 @@ fn validate_mandates(mandates: &[Order], repo: &Path, config: &SwarmConfig) -> R
                 .exists()
         {
             return Err(format!(
-                "{}: la voce {} non è nella roadmap ({})",
+                "{}: item {} is not in the roadmap ({})",
                 mandate.role,
                 voce,
                 config.roadmap.clone().unwrap_or_default()
@@ -309,7 +309,10 @@ pub fn validate_round(giro: &Path, repo: &Path) -> Result<Vec<Order>, String> {
     validate_mandates(&mandates, repo, &config)?;
     let doppi = overlaps(&mandates, &repo_files(repo));
     if !doppi.is_empty() {
-        return Err(format!("file assegnati a più ruoli:\n{}", doppi.join("\n")));
+        return Err(format!(
+            "files given to more than one worker:\n{}",
+            doppi.join("\n")
+        ));
     }
     Ok(mandates)
 }
@@ -338,7 +341,7 @@ fn prepare_copy(repo: &Path, copy: &Path) -> Result<(), String> {
         .map_err(|error| format!("tar: {error}"))?;
     let _ = fs::remove_file(&archive);
     if !status.success() {
-        return Err(format!("tar non è riuscito a estrarre {}", copy.display()));
+        return Err(format!("tar could not extract {}", copy.display()));
     }
     run_git(copy, &["init", "--quiet"])?;
     run_git(copy, &["add", "--all", "--force"])?;
@@ -500,12 +503,8 @@ fn run_gate(
     let mancanti = missing_files(copy, &mandate.files);
     if !mancanti.is_empty() {
         let testo = format!(
-            "Manca {} {}: la consegna è incompleta. Scrivilo adesso, completo, seguendo il mandato.",
-            if mancanti.len() == 1 {
-                "il file"
-            } else {
-                "i file"
-            },
+            "{} {} missing: the work is incomplete. Write it now, in full, following the order.",
+            if mancanti.len() == 1 { "File" } else { "Files" },
             mancanti.join(", ")
         );
         return GateResult {
@@ -609,7 +608,7 @@ fn run_gate(
             let timed_out = code == 124 || code == 137;
             let testo = if timed_out {
                 format!(
-                    "{name}: nessuna risposta in {seconds} secondi. Cerca un ciclo infinito o una simulazione troppo lunga (più di 400 giorni di gioco)."
+                    "{name}: no answer in {seconds} seconds. Look for an endless loop or a simulation that runs too long."
                 )
             } else {
                 error_tail(&output, 40)
@@ -836,7 +835,7 @@ fn process_order(
     let choice = match choose_and_probe_model(options, &mandate, repo) {
         Some(choice) => choice,
         None => {
-            let text = "nessun modello gratuito libero entro il tempo concesso".to_string();
+            let text = "no free model was available in the time allowed".to_string();
             upsert_ui_worker(
                 options,
                 ui_worker(
@@ -865,7 +864,7 @@ fn process_order(
     };
     println!("{}: {}", mandate.role, choice.reason);
     mandate.model = choice.model.clone();
-    println!("avvio {}", mandate.role);
+    println!("start {}", mandate.role);
     upsert_ui_worker(
         options,
         ui_worker(
@@ -908,7 +907,7 @@ fn process_order(
     if let Err(error) =
         write_worker_files(&copy, &mandate, &config.descrizione, regole, &order_text)
     {
-        let reason = format!("profilo operaio: {error}");
+        let reason = format!("worker profile: {error}");
         upsert_ui_worker(
             options,
             ui_worker(
@@ -982,7 +981,7 @@ fn process_order(
                 WorkerStatus::Gate,
                 &mandate.model,
                 None,
-                Some(format!("cancello su {}", changes.buoni.join(", "))),
+                Some(format!("gate on {}", changes.buoni.join(", "))),
                 None,
             ),
         );
@@ -995,11 +994,11 @@ fn process_order(
             break;
         }
         println!(
-            "cancello {}: {} rosso{}",
+            "gate {}: {} red{}",
             mandate.role,
             gate.passo,
             if correzioni < MAX_CORREZIONI {
-                ", rimando gli errori all'agente"
+                ", sending the errors back to the worker"
             } else {
                 ""
             }
@@ -1031,10 +1030,7 @@ fn process_order(
                 WorkerStatus::Running,
                 &mandate.model,
                 None,
-                Some(format!(
-                    "correzione {correzioni} dopo cancello {}",
-                    gate.passo
-                )),
+                Some(format!("correction {correzioni} after gate {}", gate.passo)),
                 None,
             ),
         );
@@ -1074,19 +1070,19 @@ fn process_order(
             && !gate.ok
         {
             motivo = format!(
-                "cancello: {} rosso dopo {} correzioni",
+                "gate: {} still red after {} corrections",
                 gate.passo, correzioni
             );
         } else if changes.buoni.is_empty() {
             motivo = if turn.ok {
-                "nessun file del mandato modificato".to_string()
+                "no file of the order was changed".to_string()
             } else {
                 turn.reason.clone()
             };
         } else if !turn.ok {
             motivo = turn.reason.clone();
         } else if motivo.is_empty() {
-            motivo = "lavoro non applicato".to_string();
+            motivo = "work not applied".to_string();
         }
     }
     let duration_min = now_s().saturating_sub(started_at) / 60;
@@ -1097,23 +1093,19 @@ fn process_order(
         model::mark_broken(
             &options.cache_dir,
             &mandate.model,
-            &error_reason(&turn.reason, &tail, "uscito subito senza lavorare"),
+            &error_reason(&turn.reason, &tail, "left at once without working"),
         );
     }
     model::register_provider_outcome(
         &options.cache_dir,
         &mandate.model,
         !applied,
-        &error_reason(&motivo, "", if applied { "ok" } else { "non applicato" }),
+        &error_reason(&motivo, "", if applied { "ok" } else { "not applied" }),
     );
     println!(
-        "fine {}: {}, {} min",
+        "done {}: {}, {} min",
         mandate.role,
-        if applied {
-            "applicato"
-        } else {
-            "NON applicato"
-        },
+        if applied { "applied" } else { "NOT applied" },
         duration_min
     );
     let report = if applied {
@@ -1246,10 +1238,10 @@ fn write_resume(path: &Path, map: &HashMap<String, String>) {
 
 fn write_report(giro: &Path, lavoro: &Path, outcomes: &[Outcome]) {
     let mut lines = vec![
-        "# Rapporto del giro".to_string(),
+        "# Round report".to_string(),
         String::new(),
         format!(
-            "Cartella di lavoro: `{}`. Da verificare: diff, test, build, partita.",
+            "Working folder: `{}`. Still to check by a person: diff, tests, build.",
             lavoro.display()
         ),
     ];
@@ -1258,50 +1250,47 @@ fn write_report(giro: &Path, lavoro: &Path, outcomes: &[Outcome]) {
         lines.push(format!("## {}", outcome.role));
         lines.push(String::new());
         lines.push(format!(
-            "- Modello: {}. Durata: {} min.",
+            "- Model: {}. Time: {} min.",
             outcome.model, outcome.duration_min
         ));
         lines.push(format!(
-            "- Voce di roadmap: {}.",
-            outcome
-                .voce
-                .clone()
-                .unwrap_or_else(|| "senza voce di roadmap".to_string())
+            "- Roadmap item: {}.",
+            outcome.voce.clone().unwrap_or_else(|| "none".to_string())
         ));
         lines.push(format!(
-            "- File presi: {}{}.",
+            "- Files taken: {}{}.",
             if outcome.buoni.is_empty() {
-                "nessuno".to_string()
+                "none".to_string()
             } else {
                 outcome.buoni.join(", ")
             },
             if outcome.applied {
-                " (applicati)"
+                " (applied)"
             } else {
-                " (NON applicati)"
+                " (NOT applied)"
             }
         ));
         lines.push(format!(
-            "- Scartati perché fuori dal mandato: {}.",
+            "- Dropped, outside the order: {}.",
             if outcome.fuori.is_empty() {
-                "nessuno".to_string()
+                "none".to_string()
             } else {
                 outcome.fuori.join(", ")
             }
         ));
         lines.push(format!(
-            "- Cancellazioni respinte: {}.",
+            "- Deletions refused: {}.",
             if outcome.cancellati.is_empty() {
-                "nessuna".to_string()
+                "none".to_string()
             } else {
                 outcome.cancellati.join(", ")
             }
         ));
         if !outcome.motivo.is_empty() {
-            lines.push(format!("- Fermato: {}", outcome.motivo));
+            lines.push(format!("- Stopped: {}", outcome.motivo));
         }
         if outcome.learned.is_empty() {
-            lines.push("- LEARNED: nessuna".to_string());
+            lines.push("- LEARNED: none".to_string());
         } else {
             lines.push("- LEARNED:".to_string());
             for item in &outcome.learned {
@@ -1329,7 +1318,10 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
     validate_mandates(&mandates, &repo, &config)?;
     let doppi = overlaps(&mandates, &repo_files(&repo));
     if !doppi.is_empty() {
-        return Err(format!("file assegnati a più ruoli:\n{}", doppi.join("\n")));
+        return Err(format!(
+            "files given to more than one worker:\n{}",
+            doppi.join("\n")
+        ));
     }
     let roadmap = roadmap_items(&repo, &config);
     for mandate in &mandates {
@@ -1337,7 +1329,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
             .voce
             .as_ref()
             .map(|v| format!("[{v}]"))
-            .unwrap_or_else(|| "[senza voce di roadmap]".to_string());
+            .unwrap_or_else(|| "[no roadmap item]".to_string());
         println!(
             "{}: {}: {} {}",
             mandate.role,
@@ -1357,7 +1349,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
                 .exists()
         {
             return Err(format!(
-                "{}: la voce {} non è nella roadmap ({})",
+                "{}: item {} is not in the roadmap ({})",
                 mandate.role,
                 v,
                 config.roadmap.clone().unwrap_or_default()
@@ -1370,7 +1362,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
     let sporchi = dirty_files(&repo);
     if !sporchi.is_empty() {
         return Err(format!(
-            "ci sono modifiche non salvate: prima il commit ({})",
+            "there are changes not committed yet: commit first ({})",
             sporchi
                 .iter()
                 .take(3)
@@ -1389,7 +1381,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
         && Path::new(&format!("/proc/{pid}")).exists()
     {
         return Err(format!(
-            "c'è già un giro in corso (PID {pid}): aspetta che finisca o fermalo con kill {pid}"
+            "a round is already running (PID {pid}): wait for it, or stop it with kill {pid}"
         ));
     }
     let _ = fs::write(&lock_path, std::process::id().to_string());
@@ -1422,7 +1414,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
             .unwrap_or_default();
         if fatti.get(&mandate.role) == Some(&impronta) {
             println!(
-                "{}: già applicato in un lancio precedente, salto (--rifai per rifarlo)",
+                "{}: already applied in an earlier run, skipped (--redo does it again)",
                 mandate.role
             );
             continue;
@@ -1431,7 +1423,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
         queue.push_back(mandate);
     }
     if queue.is_empty() {
-        println!("tutto già applicato: niente da fare");
+        println!("everything is already applied: nothing to do");
         return Ok(0);
     }
     let regole = config::read_rules(&repo);
@@ -1494,7 +1486,7 @@ pub fn run_round(giro: &Path, options: &RunOptions) -> Result<i32, String> {
     let mut final_outcomes = outcomes.lock().unwrap_or_else(|p| p.into_inner()).clone();
     final_outcomes.sort_by(|a, b| a.role.cmp(&b.role));
     write_report(&giro, &lavoro, &final_outcomes);
-    println!("rapporto: {}", giro.join("RAPPORTO.md").display());
+    println!("report: {}", giro.join("RAPPORTO.md").display());
     Ok(if final_outcomes.iter().any(|item| !item.applied) {
         1
     } else {
@@ -1525,14 +1517,14 @@ pub fn format_controlla(giro: &Path) -> Result<bool, String> {
         if let Some(voce) = &mandate.voce {
             let roadmap = roadmap_items(&repo, &config);
             if !roadmap.contains(voce) {
-                defects.push(format!("la voce {voce} non è nella roadmap"));
+                defects.push(format!("item {voce} is not in the roadmap"));
             }
         }
         if defects.is_empty() {
             println!("ok           {}", mandate.role);
         } else {
             ok = false;
-            println!("DA RISCRIVERE {}: {}", mandate.role, defects.join("; "));
+            println!("REWRITE {}: {}", mandate.role, defects.join("; "));
         }
     }
     Ok(ok)
@@ -1643,7 +1635,7 @@ echo '{"type":"text","text":"STEP 1: DONE\nLEARNED:\n- ok | prova: check"}'
         let report =
             std::fs::read_to_string(repo.path().join("docs/squadra/giro-1/RAPPORTO.md")).unwrap();
         assert!(report.contains("## alpha"));
-        assert!(report.contains("applicati"));
+        assert!(report.contains("(applied)"));
         let state = state::load_state(&cache.join("harness")).unwrap();
         assert_eq!(state.workers.len(), 1);
     }
@@ -1723,7 +1715,7 @@ echo '{"type":"text","text":"STEP 1: DONE"}'
             },
         )
         .unwrap_err();
-        assert!(err.contains("ordine non adatto"));
+        assert!(err.contains("not ready for a worker"));
     }
 
     #[test]

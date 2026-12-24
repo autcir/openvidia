@@ -616,6 +616,12 @@ fn parse_linea_file(riga: &str) -> Option<(String, Vec<String>)> {
     Some((ordine.to_string(), files))
 }
 
+/// The launcher writes in English; logs of an older one are in Italian.
+fn after_either<'a>(line: &'a str, english: &str, italian: &str) -> Option<&'a str> {
+    line.strip_prefix(english)
+        .or_else(|| line.strip_prefix(italian))
+}
+
 /// Lines printed by the round launcher: model choice, start, gate, end.
 pub fn leggi_registro_giro(schermo: &str) -> Value {
     let mut mappa: BTreeMap<String, Value> = BTreeMap::new();
@@ -624,7 +630,7 @@ pub fn leggi_registro_giro(schermo: &str) -> Value {
         if riga.is_empty() {
             continue;
         }
-        if let Some(rest) = riga.strip_prefix("avvio ") {
+        if let Some(rest) = after_either(riga, "start ", "avvio ") {
             let nome = rest.trim();
             if !nome.is_empty() && !nome.chars().any(char::is_whitespace) {
                 let v = voce_registro(&mut mappa, nome);
@@ -633,7 +639,7 @@ pub fn leggi_registro_giro(schermo: &str) -> Value {
                 continue;
             }
         }
-        if let Some(rest) = riga.strip_prefix("fine ")
+        if let Some(rest) = after_either(riga, "done ", "fine ")
             && let Some((nome, resto)) = rest.split_once(": ")
             && !nome.is_empty()
             && !nome.chars().any(char::is_whitespace)
@@ -642,7 +648,8 @@ pub fn leggi_registro_giro(schermo: &str) -> Value {
                 Some((a, b)) => (a, Some(b)),
                 None => (resto, None),
             };
-            if stato == "applicato" || stato == "NON applicato" {
+            let applied = matches!(stato, "applied" | "applicato");
+            if applied || matches!(stato, "NOT applied" | "NON applicato") {
                 let mut minuti: Option<i64> = None;
                 let mut motivo: Option<String> = None;
                 if let Some(t) = tail {
@@ -654,22 +661,28 @@ pub fn leggi_registro_giro(schermo: &str) -> Value {
                 }
                 let v = voce_registro(&mut mappa, nome);
                 v["fine"] = json!({
-                    "applicato": stato == "applicato",
+                    "applicato": applied,
                     "minuti": minuti,
                     "motivo": motivo,
                 });
                 continue;
             }
         }
-        if let Some(rest) = riga.strip_prefix("cancello ")
+        if let Some(rest) = after_either(riga, "gate ", "cancello ")
             && let Some((nome, resto)) = rest.split_once(": ")
         {
-            if let Some(passo) = resto.strip_suffix(" rosso") {
+            if let Some(passo) = resto
+                .strip_suffix(" red")
+                .or_else(|| resto.strip_suffix(" rosso"))
+            {
                 let v = voce_registro(&mut mappa, nome);
                 v["cancello"] = json!({"passo": passo, "esito": "rosso", "rimandato": false});
                 continue;
             }
-            if let Some(idx) = resto.rfind(" rosso, rimando gli errori all") {
+            if let Some(idx) = resto
+                .rfind(" red, sending the errors back")
+                .or_else(|| resto.rfind(" rosso, rimando gli errori all"))
+            {
                 let passo = &resto[..idx];
                 let v = voce_registro(&mut mappa, nome);
                 v["cancello"] = json!({"passo": passo, "esito": "rosso", "rimandato": true});
@@ -1447,6 +1460,27 @@ mod tests {
         let p3 = passo_di(reg3.get("revisore"), "", true);
         assert_eq!(p3["codice"], json!("rifiutato"));
         assert!(p3["testo"].as_str().unwrap().contains("clippy"));
+    }
+
+    #[test]
+    fn the_english_lines_of_the_launcher_are_read_too() {
+        let sent_back = leggi_registro_giro(
+            "prices: auto: «nim/a» is the best for «file» (score 8.00 over 3 jobs).\n\
+             start prices\n\
+             gate prices: tests red, sending the errors back to the worker\n",
+        );
+        assert_eq!(sent_back["prices"]["avviato"], json!(true));
+        assert_eq!(sent_back["prices"]["cancello"]["passo"], json!("tests"));
+        assert_eq!(sent_back["prices"]["cancello"]["rimandato"], json!(true));
+        let ended = leggi_registro_giro(
+            "gate prices: tests red\ndone prices: NOT applied, 4 min\ndone stock: applied, 1 min\n",
+        );
+        assert_eq!(ended["prices"]["cancello"]["rimandato"], json!(false));
+        assert_eq!(ended["prices"]["fine"]["applicato"], json!(false));
+        assert_eq!(
+            ended["stock"]["fine"],
+            json!({"applicato": true, "minuti": 1, "motivo": null})
+        );
     }
 
     #[test]

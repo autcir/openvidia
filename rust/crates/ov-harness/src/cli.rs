@@ -104,11 +104,12 @@ fn avvia_worker(args: &[String]) -> Result<(), String> {
         .find(|arg| !arg.starts_with("--"))
         .cloned()
         .ok_or_else(|| {
-            "uso: teamswarm --avvia <nome> --cwd <dir> --ordine <file> [--modello <testo>]"
+            "usage: teamswarm --start <name> --cwd <dir> --order <file> [--model <text>]"
                 .to_string()
         })?;
-    let cwd = option_value(args, "--cwd").ok_or_else(|| "manca --cwd".to_string())?;
-    let order_file = option_value(args, "--ordine").ok_or_else(|| "manca --ordine".to_string())?;
+    let cwd = option_value(args, "--cwd").ok_or_else(|| "--cwd is missing".to_string())?;
+    let order_file =
+        option_value(args, "--ordine").ok_or_else(|| "--order is missing".to_string())?;
     let cwd_text = cwd.clone();
     let cwd = PathBuf::from(cwd)
         .canonicalize()
@@ -263,7 +264,7 @@ fn vote_command(args: &[String]) -> Result<i32, String> {
             let verdetto = positional[2];
             if !["ok", "ritoccato", "rifatto"].contains(&verdetto.as_str()) {
                 return Err(format!(
-                    "verdetto «{verdetto}» non valido: usa ok, ritoccato o rifatto"
+                    "verdict «{verdetto}» is not valid: use ok, ritoccato (touched up) or rifatto (redone)"
                 ));
             }
             let path = cache.join("provider-storico.json");
@@ -288,16 +289,14 @@ fn vote_command(args: &[String]) -> Result<i32, String> {
                 }
             }
             if !found {
-                return Err(format!(
-                    "nessun lavoro trovato per il giro «{giro}» con nome «{lavoro}»"
-                ));
+                return Err(format!("no job named «{lavoro}» in round «{giro}»"));
             }
             fs::write(
                 &path,
                 serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
-            println!("verdetto «{verdetto}» registrato per {giro}/{lavoro}");
+            println!("verdict «{verdetto}» recorded for {giro}/{lavoro}");
             return Ok(0);
         }
     }
@@ -350,7 +349,7 @@ fn guard_command(args: &[String]) -> Result<i32, String> {
 
 fn check_command(args: &[String]) -> Result<i32, String> {
     let Some(giro) = args.iter().find(|arg| !arg.starts_with("--")) else {
-        return Err("uso: teamswarm --controlla docs/squadra/<giro>".to_string());
+        return Err("usage: teamswarm --check <rounds>/<round>".to_string());
     };
     let ok = swarm::format_controlla(Path::new(giro))?;
     Ok(if ok { 0 } else { 1 })
@@ -360,7 +359,7 @@ fn round_command(args: &[String]) -> Result<i32, String> {
     let giro = args
         .iter()
         .find(|arg| !arg.starts_with("--"))
-        .ok_or_else(|| "uso: teamswarm <cartella-dei-giri>/<giro>".to_string())?;
+        .ok_or_else(|| "usage: teamswarm <rounds>/<round>, or teamswarm --help".to_string())?;
     let mut options = RunOptions::default_cli();
     options.parallel = option_u64(args, "--parallelo", 3).clamp(1, 10) as usize;
     options.minutes = option_u64(args, "--minuti", 30);
@@ -403,15 +402,59 @@ fn choose_command(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         None => {
-            eprintln!("auto: nessun modello gratuito libero");
+            eprintln!("auto: no free model is available");
             Ok(1)
         }
     }
 }
 
+/// English names of the options. The Italian ones came first and still work.
+const ENGLISH: [(&str, &str); 28] = [
+    ("--parallel", "--parallelo"),
+    ("--minutes", "--minuti"),
+    ("--dry-run", "--prova"),
+    ("--redo", "--rifai"),
+    ("--status", "--stato"),
+    ("--status-json", "--stato-json"),
+    ("--vote", "--voto"),
+    ("--night", "--notte"),
+    ("--guard", "--guardia"),
+    ("--once", "--una-volta"),
+    ("--read-only", "--solo-leggi"),
+    ("--no-reminders", "--senza-richiami"),
+    ("--check", "--controlla"),
+    ("--start", "--avvia"),
+    ("--order", "--ordine"),
+    ("--model", "--modello"),
+    ("--write-to", "--scrivi-a"),
+    ("--reply-to", "--rispondi-a"),
+    ("--as", "--come"),
+    ("--inbox", "--posta"),
+    ("--board", "--bacheca"),
+    ("--close", "--chiudi"),
+    ("--all-finished", "--tutti-finiti"),
+    ("--choose", "--scegli"),
+    ("--providers", "--provider"),
+    ("--draft", "--bozza"),
+    ("--probe", "--sonda"),
+    ("--limits", "--limiti"),
+];
+
+fn known_names(args: &[String]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            ENGLISH
+                .iter()
+                .find(|(english, _)| english == arg)
+                .map_or_else(|| arg.clone(), |(_, name)| (*name).to_string())
+        })
+        .collect()
+}
+
 pub fn run(args: &[String]) -> Result<i32, String> {
+    let args = &known_names(args)[..];
     let Some(first) = args.first() else {
-        return Err("uso: teamswarm <cartella-dei-giri>/<giro>".to_string());
+        return Err("usage: teamswarm <rounds>/<round>, or teamswarm --help".to_string());
     };
     match first.as_str() {
         "--help" | "-h" => {
@@ -526,7 +569,7 @@ pub fn run(args: &[String]) -> Result<i32, String> {
                 .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
                 .unwrap_or(serde_json::Value::Null);
             if let Some(models) = sonda.get("modelli").and_then(serde_json::Value::as_object) {
-                println!("MODELLO                                                    SONDA");
+                println!("MODEL                                                      PROBE");
                 let mut rows: Vec<(&String, &serde_json::Value)> = models.iter().collect();
                 rows.sort_by_key(|(name, _)| name.as_str());
                 for (name, value) in rows {
@@ -538,15 +581,15 @@ pub fn run(args: &[String]) -> Result<i32, String> {
                         .get("quando")
                         .and_then(serde_json::Value::as_str)
                         .unwrap_or("");
-                    println!("{name:<58} {:<5} {quando}", if ok { "ok" } else { "rotto" });
+                    println!("{name:<58} {:<5} {quando}", if ok { "ok" } else { "down" });
                 }
             } else {
-                println!("nessun dato in {}", cache.join("sonda.json").display());
+                println!("no data in {}", cache.join("sonda.json").display());
             }
             Ok(0)
         }
         // The round runner is the default for any positional path.
-        value if value.starts_with("--") => Err(format!("opzione non riconosciuta: {value}")),
+        value if value.starts_with("--") => Err(format!("unknown option: {value}")),
         _ => round_command(args),
     }
 }
@@ -555,15 +598,17 @@ pub fn help() -> &'static str {
     "teamswarm: native Rust TeamSwarm harness for OpenVidia
 
 USAGE:
-    teamswarm <giri>/<giro-N> [--parallelo N] [--minuti N] [--prova] [--rifai]
-    teamswarm --stato [--json] | --stato-json
-    teamswarm --voto [--notte] [--json]
-    teamswarm --guardia --una-volta [--solo-leggi] [--senza-richiami]
-    teamswarm --controlla <giri>/<giro-N>
-    teamswarm --avvia <nome> --cwd <dir> --ordine <file> [--modello <testo>]
-    teamswarm --scrivi-a <agente|tutti> \"testo\" [--rispondi-a <id>]
-    teamswarm --posta [<agente>] | --bacheca | --chiudi [<nome>|--tutti-finiti]
-    teamswarm --scegli [tipo] [file...] | --provider
+    teamswarm <rounds>/<round> [--parallel N] [--minutes N] [--dry-run] [--redo]
+    teamswarm --check <rounds>/<round>
+    teamswarm --status [--json] | --status-json
+    teamswarm --vote [--night] [--json]
+    teamswarm --guard --once [--read-only] [--no-reminders]
+    teamswarm --start <name> --cwd <dir> --order <file> [--model <text>]
+    teamswarm --write-to <agent|tutti> \"text\" [--reply-to <id>] [--as <name>]
+    teamswarm --inbox [<agent>] | --board | --close [<name>|--all-finished]
+    teamswarm --choose [type] [file...] | --providers | --probe [model...]
+
+The Italian names of the options (--parallelo, --controlla, ...) still work.
 "
 }
 
@@ -574,9 +619,23 @@ mod tests {
     #[test]
     fn help_lists_first_slice_commands() {
         let text = help();
-        assert!(text.contains("--guardia"));
-        assert!(text.contains("--voto"));
-        assert!(text.contains("--avvia"));
+        assert!(text.contains("--guard"));
+        assert!(text.contains("--vote"));
+        assert!(text.contains("--start"));
+    }
+
+    #[test]
+    fn every_english_option_in_the_help_is_known() {
+        for word in help().split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
+            if word.starts_with("--") && !["--json", "--cwd"].contains(&word) {
+                assert!(ENGLISH.iter().any(|(name, _)| *name == word), "{word}");
+            }
+        }
+        let args = ["rounds/one", "--parallel", "2", "--minuti", "5"].map(String::from);
+        assert_eq!(
+            known_names(&args),
+            ["rounds/one", "--parallelo", "2", "--minuti", "5"]
+        );
     }
 
     #[test]

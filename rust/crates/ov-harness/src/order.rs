@@ -298,15 +298,15 @@ pub fn parse_order(source_path: &str, text: &str) -> Result<Order, String> {
     }
     let mut problems = Vec::new();
     if model.is_empty() {
-        problems.push("manca «modello»".to_string());
+        problems.push("«model» is missing".to_string());
     }
     if kind.is_empty() {
-        problems.push("manca «tipo»".to_string());
+        problems.push("«type» is missing".to_string());
     } else if !TIPI.contains(&kind.as_str()) {
-        problems.push(format!("tipo «{kind}» sconosciuto ({})", TIPI.join(", ")));
+        problems.push(format!("unknown type «{kind}» ({})", TIPI.join(", ")));
     }
     if files.is_empty() {
-        problems.push("nessun file assegnato".to_string());
+        problems.push("no file given to the worker".to_string());
     }
     for file in &files {
         if file.starts_with('/')
@@ -314,7 +314,7 @@ pub fn parse_order(source_path: &str, text: &str) -> Result<Order, String> {
             || file.starts_with('*')
             || MAI.iter().any(|prefix| file.starts_with(prefix))
         {
-            problems.push(format!("«{file}» non si può assegnare"));
+            problems.push(format!("«{file}» cannot be given to a worker"));
         }
     }
     for read in &reads {
@@ -323,21 +323,21 @@ pub fn parse_order(source_path: &str, text: &str) -> Result<Order, String> {
             || read.contains('*')
             || read.contains(".env")
         {
-            problems.push(format!("«{read}» non si può leggere"));
+            problems.push(format!("«{read}» cannot be read"));
         }
     }
     if model != "auto" && !is_free_model(&model) {
-        problems.push(format!("{model} non è un modello gratuito"));
+        problems.push(format!("{model} is not a free model"));
     }
     if let Some(v) = &voce
         && (v.len() < 2
             || !v.as_bytes()[0].is_ascii_uppercase()
             || !v[1..].bytes().all(|b| b.is_ascii_digit()))
     {
-        problems.push(format!("«{v}» non è una voce di roadmap"));
+        problems.push(format!("«{v}» is not a roadmap item"));
     }
     if body.iter().all(|line| line.trim().is_empty()) {
-        problems.push("mandato vuoto".to_string());
+        problems.push("the order is empty".to_string());
     }
     if goal.is_empty() {
         problems.push("GOAL must not be empty".to_string());
@@ -493,16 +493,17 @@ fn contains_word(text: &str, word: &str) -> bool {
 pub fn validate_worker_order(body: &str) -> Vec<String> {
     let mut problems = Vec::new();
     if !body.lines().any(line_is_step) {
-        problems.push("mancano i passi numerati («1. …», «2. …»)".to_string());
+        problems.push("numbered steps are missing («1. …», «2. …»)".to_string());
     }
     if !has_check_heading(body) {
-        problems.push("manca la riga «CHECK» con la prova che il lavoro è giusto".to_string());
+        problems
+            .push("the «CHECK» line is missing: how to tell that the work is right".to_string());
     }
     let masked = solo_ordini(body);
     let lower = masked.to_lowercase();
     for word in DISCREZIONE_WORDS {
         if contains_word(&lower, word) {
-            problems.push(format!("lascia una scelta all'operaio: «{}»", word));
+            problems.push(format!("leaves a choice to the worker: «{}»", word));
             break;
         }
     }
@@ -526,7 +527,7 @@ pub fn validate_worker_order(body: &str) -> Vec<String> {
     ];
     for phrase in phrases {
         if lower.contains(phrase) {
-            problems.push(format!("lascia una scelta all'operaio: «{phrase}»"));
+            problems.push(format!("leaves a choice to the worker: «{phrase}»"));
             break;
         }
     }

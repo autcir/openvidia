@@ -64,14 +64,14 @@ CHECK:
 Commit first: a round starts from a clean working tree.
 
 ```bash
-teamswarm --controlla rounds/giro-1            # says what is wrong, starts nothing
-teamswarm rounds/giro-1 --parallelo 2 --minuti 10
+teamswarm --check rounds/giro-1                # says what is wrong, starts nothing
+teamswarm rounds/giro-1 --parallel 2 --minutes 10
 ```
 
 Each worker edits its own copy. When the gate passes, its files are copied into your working tree and
 nothing is committed: read `git diff`, then keep it or drop it. `RAPPORTO.md` in the round folder says
 what each worker did, and `openvidia-harness` shows the same round in a window.
 
-The commands and the messages are still partly in Italian. The Italian names of the keys (`modello`,
+Some messages are still in Italian. The Italian names of the options and of the keys (`modello`,
 `tipo`, `file`, `leggi`, and `giri`, `cancello`, `nome`, `quando`, `comando`, `secondi` in the
 configuration) keep working.

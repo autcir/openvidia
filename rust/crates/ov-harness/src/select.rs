@@ -551,7 +551,7 @@ pub fn scegli_auto(input: &AutoInput) -> SceltaAuto {
             let voto_pub = pub_di(&primo).unwrap_or(0.0);
             return SceltaAuto {
                 motivo: format!(
-                    "auto: «{primo}» è in testa ai benchmark pubblici fra i liberi ({voto_pub:.2}, ruolo {ruolo})."
+                    "auto: «{primo}» leads the public benchmarks among the models available now ({voto_pub:.2}, role {ruolo})."
                 ),
                 modello: Some(primo),
             };
@@ -590,7 +590,7 @@ pub fn scegli_auto(input: &AutoInput) -> SceltaAuto {
             .unwrap_or(0);
         return SceltaAuto {
             motivo: format!(
-                "auto: «{m}» è il migliore per «{squadra}» (punteggio {punteggio:.2} su {lavori} lavori)."
+                "auto: «{m}» is the best for «{squadra}» (score {punteggio:.2} over {lavori} jobs)."
             ),
             modello: Some(m),
         };
@@ -641,13 +641,13 @@ pub fn scegli_auto(input: &AutoInput) -> SceltaAuto {
     if let Some(scelto) = bilanciato(&nomi, |m| q_di(m), input.in_uso) {
         let q = q_di(&scelto);
         let q_txt = match q {
-            None => "non misurata".to_string(),
+            None => "not measured".to_string(),
             Some(v) => format!("{v:.2}"),
         };
         let secondi = secondi_di(input.sonda, input.banco, &scelto, adesso);
         return SceltaAuto {
             motivo: format!(
-                "auto: dati ancora pochi per «{squadra}», uso «{scelto}» (qualità {q_txt}, {secondi} s)."
+                "auto: little data for «{squadra}» yet, using «{scelto}» (quality {q_txt}, {secondi} s)."
             ),
             modello: Some(scelto),
         };
@@ -672,16 +672,13 @@ pub fn scegli_auto(input: &AutoInput) -> SceltaAuto {
             }
         });
         return SceltaAuto {
-            motivo: format!(
-                "{} (nessun modello misurato come «{ruolo}»)",
-                ripiego.motivo
-            ),
+            motivo: format!("{} (no model measured as «{ruolo}»)", ripiego.motivo),
             modello: ripiego.modello,
         };
     }
     SceltaAuto {
         modello: None,
-        motivo: format!("auto: nessun modello gratuito libero per «{squadra}»."),
+        motivo: format!("auto: no free model available for «{squadra}»."),
     }
 }
 
