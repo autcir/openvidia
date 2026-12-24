@@ -103,8 +103,8 @@ are not quality benchmarks.
 ## Automation
 
 Checks run on CircleCI (`.circleci/config.yml`). They cover Rust formatting, Clippy,
-workspace tests and unused dependencies, the dashboard behavior tests, the team
-plugin tests, the Windows package, the site build with its browser checks and
+workspace tests and unused dependencies, a build with the oldest supported Rust, the
+dashboard behavior tests, the team plugin tests, the Linux and Windows packages, the site build with its browser checks and
 Shellcheck. CircleCI never starts a pipeline for an external-fork pull request;
 maintainers must review code and use an isolated environment before running
 untrusted changes. The site publish and the release workflows stay on GitHub, on

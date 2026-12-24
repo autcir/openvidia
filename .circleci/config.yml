@@ -49,6 +49,40 @@ jobs:
             - ~/.cargo/bin
             - rust/target
 
+  # The README promises this version to people who build without rustup.
+  minimum-rust:
+    executor: rust
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Build check with the oldest supported Rust
+          command: |
+            V="$(sed -n 's/^rust-version = "\(.*\)"/\1/p' rust/Cargo.toml)"
+            grep -q "Rust-${V}%2B" README.md && grep -q "^${V} or newer is required" README.md
+            rustup toolchain install "$V" --profile minimal
+            RUSTUP_TOOLCHAIN="$V" cargo --version
+            RUSTUP_TOOLCHAIN="$V" cargo check --workspace --manifest-path rust/Cargo.toml --locked
+
+  linux:
+    executor: rust
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Package
+          command: packaging/rust/package.sh
+      - run:
+          name: Window and round commands
+          command: |
+            cargo build --release --manifest-path rust/Cargo.toml --locked -p ov-harness --bins
+            mkdir -p out && cp rust/target/package/*.tar.gz* out/
+            tar -C rust/target/release -czf out/harness.tar.gz openvidia-harness teamswarm
+            (cd out && sha256sum harness.tar.gz > harness.tar.gz.sha256)
+      - store_artifacts:
+          path: out
+          destination: linux
+
   dashboard:
     executor: node
     steps:
@@ -152,6 +186,8 @@ workflows:
   ci:
     jobs:
       - rust
+      - minimum-rust
+      - linux
       - dashboard
       - plugins
       - windows

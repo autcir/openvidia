@@ -57,7 +57,8 @@ catalog listing.
 ## CI and review
 
 Checks run on CircleCI (`.circleci/config.yml`): Rust formatting, Clippy, tests and
-unused dependencies, the dashboard and plugin tests, the Windows package, the site
+unused dependencies, a build with the oldest supported Rust, the dashboard and plugin
+tests, the Linux and Windows packages, the site
 build with its browser checks, and Shellcheck. CircleCI never starts a pipeline for
 an external-fork pull request, so a maintainer must review the changes and arrange
 isolated validation.
