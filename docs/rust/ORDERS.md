@@ -4,8 +4,8 @@ An order is a small Markdown file that tells one worker what to change and how t
 Orders that can run together sit in one folder, called a round. This page takes a tiny Python project
 from a failing check to a fixed file.
 
-You need Git, [OpenCode](https://opencode.ai), and OpenVidia running with at least one key.
-`openvidia-rs setup` connects OpenCode to it. Then build the `teamswarm` command from this repository:
+You need Git, [OpenCode](https://opencode.ai), and OpenVidia running, with a key added and a model
+picked in the dashboard. `openvidia-rs setup` connects OpenCode to it. Then build the `teamswarm` command from this repository:
 
 ```bash
 cargo build --release -p ov-harness --bins

@@ -72,9 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `openvidia-rs setup` connects an OpenCode that was just installed. It used to skip it, because
   OpenCode writes no configuration file until somebody creates one.
+- The report a round leaves behind no longer stops the next round with "commit first".
 - `model: auto` no longer offers again a model that just failed, and says what to do when none answers.
 - A hard question asked in English or Spanish reaches the strong model. The words that marked a
   request as hard were almost all Italian, so it went to a light one.
+- A request without streaming is no longer cut after 90 seconds when its model is allowed more.
 - Nemotron 3 Ultra gets 170 seconds before the first byte instead of 45. Without streaming, long
   answers came back as `504`.
 - When the proxy itself refuses a request, the error body and the traffic log carry a `reason`:

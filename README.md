@@ -57,7 +57,7 @@ the static site lives in `site/`, and the Pages workflow publishes it to the
 ```bash
 curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
 openvidia-rs setup    # configures OpenCode and Jcode if you have them
-openvidia-rs          # opens the dashboard, where you add your first provider key
+openvidia-rs          # opens the dashboard: add your first provider key, then pick a model
 ```
 
 [`scripts/get.sh`](scripts/get.sh) downloads the tarball of the latest release (or `OPENVIDIA_VERSION`), checks it
@@ -293,7 +293,8 @@ prefix chooses the provider; only the upstream `model` field loses the prefix.
 ### Rotation and timeouts
 
 - The catch-all route uses a 90 second first-attempt probe, then the model
-  profile timeout.
+  profile timeout. Without streaming the first attempt gets the profile timeout
+  when it is longer, because the first byte is the whole answer.
 - Responses and Messages use the model profile from the first attempt.
 - Kimi K3.1 uses 180 seconds, Nemotron 3 Ultra 170 seconds, z-ai 120 seconds,
   MiniMax 60 seconds, the other NVIDIA models use 45 seconds and the default is 60

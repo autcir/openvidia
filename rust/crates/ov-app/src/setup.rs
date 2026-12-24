@@ -377,7 +377,7 @@ pub fn setup_cmd(port: u16) -> Result<(), String> {
     println!("Dashboard:  http://localhost:{port}");
     println!();
     println!(
-        "Next: run `openvidia-rs`. The dashboard opens and you add your first provider key there."
+        "Next: run `openvidia-rs`. The dashboard opens: add your first provider key, then pick a model."
     );
     println!();
     println!("Other CLIs need no setup — run them against the proxy on demand:");

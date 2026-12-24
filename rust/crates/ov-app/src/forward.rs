@@ -383,10 +383,16 @@ fn phase_config(model: &str, probe: bool) -> PhaseConfig {
 /// The probe deadline exists to detect a dead model quickly, not to cut a model that
 /// already answered. A model with a clean recent record uses its own profile timeout
 /// (13 Dec: kimi was cut at 90 s on every first attempt, while its profile allows 180 s).
-fn phase_config_for(pool: &NativePool, model: &str, probe: bool) -> PhaseConfig {
+///
+/// Without streaming the first byte is the whole answer, so silence says nothing before the
+/// model's own time is over.
+fn phase_config_for(pool: &NativePool, model: &str, probe: bool, streaming: bool) -> PhaseConfig {
     let mut cfg = phase_config(model, probe);
     if cfg.probe_timeout.is_some() && pool.answered_recently(model) {
         cfg.probe_timeout = None;
+    }
+    if !streaming {
+        cfg.probe_timeout = cfg.probe_timeout.map(|probe| probe.max(cfg.read_timeout));
     }
     cfg
 }
@@ -1029,7 +1035,7 @@ async fn rotate_once(
         &sender,
         model,
         eligible,
-        &phase_config_for(pool, model, initial_probe),
+        &phase_config_for(pool, model, initial_probe, streaming_chat),
         log_tag,
         req.caller.as_deref().unwrap_or_default(),
     )
@@ -1251,7 +1257,7 @@ mod tests {
     #[test]
     fn a_model_that_answered_keeps_its_profile_timeout() {
         let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
-        let unknown = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true);
+        let unknown = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true, true);
         assert_eq!(unknown.probe_timeout, Some(MODEL_PROBE_TIMEOUT));
         pool.record_model_result(
             "moonshotai/kimi-k3.1-pro",
@@ -1261,9 +1267,21 @@ mod tests {
                 ..Default::default()
             },
         );
-        let known = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true);
+        let known = phase_config_for(&pool, "moonshotai/kimi-k3.1-pro", true, true);
         assert_eq!(known.probe_timeout, None);
         assert_eq!(known.read_timeout, Duration::from_secs(180));
+    }
+
+    /// The strong model was cut at 90 s on every first answer without streaming.
+    #[test]
+    fn a_whole_answer_gets_the_time_of_its_model() {
+        let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
+        let strong = "nvidia/nemotron-3-ultra-550b-a55b";
+        let first =
+            |model, streaming| phase_config_for(&pool, model, true, streaming).probe_timeout;
+        assert_eq!(first(strong, false), Some(Duration::from_secs(170)));
+        assert_eq!(first(strong, true), Some(MODEL_PROBE_TIMEOUT));
+        assert_eq!(first("vendor/m", false), Some(MODEL_PROBE_TIMEOUT));
     }
 
     /// A failure puts the short probe deadline back: the model has to prove itself again.
@@ -1286,7 +1304,7 @@ mod tests {
             },
         );
         assert_eq!(
-            phase_config_for(&pool, "vendor/m", true).probe_timeout,
+            phase_config_for(&pool, "vendor/m", true, true).probe_timeout,
             Some(MODEL_PROBE_TIMEOUT)
         );
     }
@@ -1297,7 +1315,7 @@ mod tests {
         let pool = crate::pool::NativePool::new(vec!["k0".into()], Box::new(|_| {}));
         for model in ["moonshotai/kimi-k3.1-pro", "vendor/m"] {
             assert_eq!(
-                phase_config_for(&pool, model, false).probe_timeout,
+                phase_config_for(&pool, model, false, true).probe_timeout,
                 None,
                 "{model}"
             );

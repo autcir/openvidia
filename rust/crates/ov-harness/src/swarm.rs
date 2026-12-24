@@ -296,7 +296,8 @@ fn dirty_files(repo: &Path) -> Vec<String> {
         .filter(|line| !line.is_empty())
         .filter(|line| {
             let path = line.get(3..).unwrap_or("");
-            !(path.starts_with("docs/squadra/") && path.ends_with("/RAPPORTO.md"))
+            // The report of an earlier round is ours, in whatever folder the rounds are.
+            !path.ends_with("/RAPPORTO.md")
         })
         .collect()
 }
@@ -1688,6 +1689,25 @@ echo '{"type":"text","text":"STEP 1: DONE"}'
         let report =
             std::fs::read_to_string(repo.path().join("docs/squadra/giro-1/RAPPORTO.md")).unwrap();
         assert!(report.contains("other.txt"));
+    }
+
+    #[test]
+    fn the_report_of_a_round_does_not_stop_the_next_one() {
+        let repo = fixture_repo();
+        let round = repo.path().join("rounds/one");
+        std::fs::create_dir_all(&round).unwrap();
+        std::fs::write(round.join("prices.md"), "order").unwrap();
+        run_git(repo.path(), &["add", "rounds"]).unwrap();
+        std::fs::write(round.join("RAPPORTO.md"), "report").unwrap();
+        let listed = dirty_files(repo.path());
+        assert!(
+            listed.iter().any(|line| line.ends_with("prices.md")),
+            "{listed:?}"
+        );
+        assert!(
+            !listed.iter().any(|line| line.contains("RAPPORTO")),
+            "{listed:?}"
+        );
     }
 
     #[test]
