@@ -189,7 +189,11 @@ impl Sender for ChatSender<'_> {
             let words = self.words.map(|words| asked + words);
             let answer = match read_whole(first, rest, words).await {
                 Ok(answer) => answer,
-                Err(why) => return why,
+                Err(NoAnswer::Wordless) => return SendResult::Wordless,
+                Err(NoAnswer::Broken) => {
+                    let why = "upstream stream broke before its end";
+                    return SendResult::Interrupted(why.into());
+                }
             };
             let Some(body) = crate::whole::response(&answer).map(OpenedBody::Raw) else {
                 return SendResult::Interrupted("the answer could not be put together".into());
@@ -217,33 +221,38 @@ impl Sender for ChatSender<'_> {
     }
 }
 
+/// Why a stream did not become an answer.
+enum NoAnswer {
+    Broken,
+    Wordless,
+}
+
 /// Everything until `[DONE]`, as one JSON answer. With `words`, a model that is still only
 /// thinking at that moment, or that ends without a word, gives way to the next one.
 async fn read_whole(
     first: Result<Option<Bytes>, StreamError>,
     mut rest: ChatStream,
     words: Option<std::time::Instant>,
-) -> Result<serde_json::Value, SendResult<Opened>> {
-    let broken = || SendResult::Interrupted("upstream stream broke before its end".into());
-    let mut events = first.ok().flatten().ok_or_else(broken)?.to_vec();
+) -> Result<serde_json::Value, NoAnswer> {
+    let mut events = first.ok().flatten().ok_or(NoAnswer::Broken)?.to_vec();
     let mut look = words;
-    while let Some(more) = rest.next().await.map_err(|_| broken())? {
+    while let Some(more) = rest.next().await.map_err(|_| NoAnswer::Broken)? {
         events.extend_from_slice(&more);
         if events.len() > MAX_WHOLE_BYTES {
-            return Err(broken());
+            return Err(NoAnswer::Broken);
         }
         if look.is_some_and(|at| std::time::Instant::now() >= at) {
             look = None;
             if crate::whole::completion(&events)
                 .is_some_and(|so_far| crate::whole::no_words(&so_far))
             {
-                return Err(SendResult::Wordless);
+                return Err(NoAnswer::Wordless);
             }
         }
     }
-    let answer = crate::whole::completion(&events).ok_or_else(broken)?;
+    let answer = crate::whole::completion(&events).ok_or(NoAnswer::Broken)?;
     if words.is_some() && crate::whole::only_thought(&answer) {
-        return Err(SendResult::Wordless);
+        return Err(NoAnswer::Wordless);
     }
     Ok(answer)
 }
