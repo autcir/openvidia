@@ -1106,8 +1106,8 @@ mod tests {
         };
         assert_eq!(cap.threshold, 16.0);
         assert_eq!(cap.max_in_flight, 3);
-        assert_eq!(positive_f64(Some("0"), 16.0), 16.0);
-        assert_eq!(positive_f64(Some("x"), 16.0), 16.0);
+        assert_eq!(load_threshold(Some("0"), 16.0), 0.0);
+        assert_eq!(load_threshold(Some("x"), 16.0), 16.0);
         assert_eq!(load_max_in_flight(None), 3);
         assert_eq!(load_max_in_flight(Some("0")), 3);
         assert_eq!(load_max_in_flight(Some("9")), 3);
