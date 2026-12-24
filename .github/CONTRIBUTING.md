@@ -5,7 +5,7 @@ Fork it, create a branch and submit a pull request against `main`.
 
 ## Development setup
 
-Rust 1.89 or newer and Node.js are required for the local checks. Python is not
+Rust 1.99 or newer and Node.js are required for the local checks. Python is not
 required to build or run the proxy. The last Python tree is archived on the
 `python` branch and is not part of `main`.
 
@@ -57,8 +57,7 @@ catalog listing.
 ## CI and review
 
 Checks run on CircleCI (`.circleci/config.yml`): Rust formatting, Clippy, tests and
-unused dependencies, a build with the oldest supported Rust, the dashboard and plugin
-tests, the Linux and Windows packages, the site
+unused dependencies, the dashboard and plugin tests, the Linux and Windows packages, the site
 build with its browser checks, and Shellcheck. CircleCI never starts a pipeline for
 an external-fork pull request, so a maintainer must review the changes and arrange
 isolated validation.

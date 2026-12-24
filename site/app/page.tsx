@@ -270,7 +270,7 @@ export default function Page() {
             </div>
           </div>
           <p className="note">
-            Rust 1.89 or newer for a source build. Python and Node are not required to run the
+            Rust 1.99 or newer for a source build. Python and Node are not required to run the
             proxy; Node is used only by the dashboard tests.
           </p>
           <p className="note">

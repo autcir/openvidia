@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Building from source without rustup needs Rust 1.99. The README said 1.89, which cannot read the
+  dependencies of the harness.
 - `openvidia-rs setup` connects an OpenCode that was just installed. It used to skip it, because
   OpenCode writes no configuration file until somebody creates one.
 - The report a round leaves behind no longer stops the next round with "commit first".

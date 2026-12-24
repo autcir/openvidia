@@ -1,6 +1,6 @@
 # OpenVidia
 
-![Rust](https://img.shields.io/badge/Rust-1.89%2B-orange?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-1.99%2B-orange?logo=rust&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
 ![Stars](https://img.shields.io/github/stars/autcir/openvidia?style=social)
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
@@ -119,7 +119,7 @@ cd openvidia
 
 `./install.sh` builds from source. With [rustup](https://rustup.rs) the pinned
 toolchain (`rust/rust-toolchain.toml`) is installed for you; without it, Rust
-1.89 or newer is required.
+1.99 or newer is required.
 Python and Node are not required to run the proxy. Node is used only by the
 dashboard behavior tests.
 
