@@ -77,8 +77,8 @@ pub struct AppState {
 pub const LOAD_THRESHOLD_DEFAULT: f64 = 16.0;
 pub const LOAD_MAX_IN_FLIGHT_DEFAULT: usize = 3;
 
-/// Host-load admission policy. The owner decided on 18 December 2026 that
-/// soliso must not run more than three OpenVidia agents while its load is above 16.
+/// Host-load admission policy. A busy host forwards at
+/// most three requests at a time while its one-minute load is above 16.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadCap {
     pub threshold: f64,

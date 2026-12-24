@@ -1,4 +1,4 @@
-//! Reader and selector for `instradamento.json` (decision 0065 of er0s).
+//! Reader and selector for `instradamento.json`.
 //!
 //! ```json
 //! {"creato": "...", "fonti": ["..."],

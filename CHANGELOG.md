@@ -5,7 +5,7 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.0.0] - 2026-12-18
+## [4.0.0] - Unreleased
 
 ### Added
 
@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
   ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
   bridges.
+- `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
+- `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
+  `site/package.json` and the page fallback, and the Site build job runs it, so
+  the published install snippet cannot drift from the binary again.
+- The Site build job runs `npm run check`, the browser checks in
+  `site/README.md`, on the export it just built.
 
 ### Changed
 
@@ -41,28 +47,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the upstream `model` field loses its prefix; NIM thinking/effort options
   and compaction apply only to NIM.
 - `/ready` and `/health` count keys across all configured providers.
-
-## [Unreleased]
-
-### Added
-
-- `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
-
-### Changed
-
 - On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
-
 - Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
   tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks
   and Shellcheck. `.github/workflows/ci.yml` is removed. The site publish and the release stay on GitHub workflows.
-
-### Added
-
-- `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
-  `site/package.json` and the page fallback, and the Site build job runs it, so
-  the published install snippet cannot drift from the binary again.
-- The Site build job runs `npm run check`, the browser checks in
-  `site/README.md`, on the export it just built.
+- The public page names the Windows zip next to the Linux tarball, with the
+  download name, `install.ps1` and the `%APPDATA%\openvidia` configuration
+  directory.
+- The README documents every environment variable the binary reads, the files
+  in the configuration and data directories, and the Antigravity adapter row in
+  the API table.
+- The `wayfinder` tracker for the Python graph engine moved from `docs/` to
+  `docs/archive/python/`, and the finished Rust improvement loop moved to
+  `docs/archive/rust/loop/`: both describe work that is not in `main`.
 
 ### Fixed
 
@@ -78,18 +75,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the Python front end and contradicted the documented default; the Rust
   client negotiates HTTP/2 with ALPN and falls back to HTTP/1.1 when the
   upstream or a proxy refuses, so nothing needs to disable it.
-
-### Changed
-
-- The public page names the Windows zip next to the Linux tarball, with the
-  download name, `install.ps1` and the `%APPDATA%\openvidia` configuration
-  directory.
-- The README documents every environment variable the binary reads, the files
-  in the configuration and data directories, and the Antigravity adapter row in
-  the API table.
-- The `wayfinder` tracker for the Python graph engine moved from `docs/` to
-  `docs/archive/python/`, and the finished Rust improvement loop moved to
-  `docs/archive/rust/loop/`: both describe work that is not in `main`.
 
 ## [3.0.3] - 2026-12-14
 

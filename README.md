@@ -6,19 +6,40 @@
 ![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
 [![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
 
-**Multi-provider, multi-key proxy for NVIDIA NIM, OpenRouter, TokenRouter and Experiential with bounded failover and a browser dashboard.**
+**One local address for all your AI models. Point your coding tool at it once, change provider whenever you want.**
 
 <p align="center">
   <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
 </p>
 
-Pool multiple free-tier NVIDIA API keys and connect OpenRouter, TokenRouter and
-Experiential behind one local endpoint. The proxy rotates keys per provider,
-tracks cooldowns, RPM, catalogs and endpoint health, applies per-model timeouts,
-resolves thinking and effort for the model that actually serves the request,
-routes client aliases by content and serves its own dashboard. It works with
-OpenCode, Codex CLI, Claude Code, the Antigravity desktop app and any
-OpenAI-compatible client.
+OpenVidia is a small program that runs on your computer and gives OpenCode,
+Codex CLI, Claude Code, the Antigravity desktop app and any OpenAI-compatible
+client a single endpoint, `http://127.0.0.1:1919/v1`. Behind it you connect the
+providers you have a key for: NVIDIA NIM, OpenRouter, TokenRouter and
+Experiential.
+
+- **One setup.** `openvidia-rs setup` configures OpenCode and Jcode and backs up
+  every file it changes.
+- **It tells you who answered.** Failover to another provider is off until you
+  write it down, and the response headers name the provider and the model that
+  served the request.
+- **It gives up in time.** Slow or broken models are skipped, with timeouts per
+  model instead of a client that hangs.
+- **You can see it.** A local dashboard shows keys, models, health and the live
+  log. Nothing is sent anywhere except to the providers you configured.
+
+It is one Rust binary, without Python, Docker or a database.
+
+> **Provider terms apply to you.** OpenVidia is not affiliated with any provider.
+> NVIDIA's [API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf)
+> allow the free hosted endpoints for testing and evaluation, not in production,
+> and do not let you make them available to others. Use your own keys, on your
+> own machine, within each provider's limits.
+
+**This project is built by directing AI coding agents**, with tests and checks
+on every change. That makes outside eyes valuable: try to break it and
+[open an issue](https://github.com/autcir/openvidia/issues/new/choose), or tell us
+how you use it in the [discussions](https://github.com/autcir/openvidia/discussions).
 
 `main` is the Rust implementation. There is no Python runtime and no PyO3 in
 the workspace. The last Python tree is archived on the `python` branch and the
@@ -333,7 +354,10 @@ overflow rejection and stores it in `model_limits.json`.
 
 ---
 
-## Native harness
+## Native harness (preview)
+
+The harness is a preview: it is not in the release packages yet, you build it
+from source, and its commands and messages are partly in Italian.
 
 `openvidia-harness` is the native Rust desktop harness in this workspace. It is
 like herdr in shape: a persistent headless runtime owns projects, workers,
@@ -430,7 +454,7 @@ when they are set.
 | `OPENVIDIA_API_KEY` | unset | Key for one process. `openvidia-rs run` sets it for the child it starts and writes nothing. |
 | `OPENVIDIA_MAX_IN_FLIGHT` | off | A positive integer caps concurrent forwarded requests; when the cap is reached the proxy answers `429` with `Retry-After: 5`. |
 | `OPENVIDIA_LOAD_THRESHOLD` | 16 | While the host one-minute load average is above this value, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`. Set to 0 to disable the load cap. |
-| `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. The default implements the 18 December 2026 capacity rule: at most 3 OpenVidia agents when soliso load is above 16. |
+| `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. |
 | `OPENVIDIA_UPSTREAM_ENDPOINTS` | from `endpoints.json` | Comma-separated upstream endpoints, and it wins over the file. |
 | `OPENVIDIA_INCLUDE_PAID` | off | `1` includes paid models in prefixed provider catalogs; by default only free models are listed. |
 | `OPENVIDIA_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL; wins over `provider-endpoints.json`. |

@@ -5,7 +5,7 @@
     {
       "nome": "rustfmt",
       "quando": "\\.rs$",
-      "comando": ["/home/autcir/.cargo/bin/rustfmt", "--edition", "2024", "--check", "{files}"],
+      "comando": ["rustfmt", "--edition", "2024", "--check", "{files}"],
       "secondi": 60
     }
   ],
