@@ -560,10 +560,15 @@ fn hard_route(models: &[&str]) -> Value {
 }
 
 fn write_bench(e: &Env, scores: &[(&str, f64)]) {
+    let timed: Vec<_> = scores.iter().map(|(m, score)| (*m, *score, 100)).collect();
+    write_timed_bench(e, &timed);
+}
+
+fn write_timed_bench(e: &Env, scores: &[(&str, f64, u32)]) {
     let models: serde_json::Map<String, Value> = scores
         .iter()
-        .map(|(m, score)| {
-            let hard = json!({"ruoli": {"difficile": {"punteggio": score, "secondi": 100}}});
+        .map(|(m, score, seconds)| {
+            let hard = json!({"ruoli": {"difficile": {"punteggio": score, "secondi": seconds}}});
             (format!("openvidia/{m}"), hard)
         })
         .collect();
@@ -611,6 +616,28 @@ async fn a_hard_question_reaches_a_model_as_good_as_the_missing_ones() {
     assert_eq!(asked_times(&e, KIMI).await, 1);
     assert_eq!(asked_times(&e, DEAD).await, 1);
     assert_eq!(asked_times(&e, LIGHTNING).await, 0, "a weaker model");
+}
+
+// 2026-12-24: every replacement was good enough. The slowest ones came first and used up the question.
+#[tokio::test]
+async fn among_good_enough_models_the_quickest_at_hard_tasks_answers() {
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    let bench = [
+        (KIMI, 0.75, 98),
+        (DEAD, 1.0, 1801),
+        (ALIVE, 0.775, 178),
+        (LIGHTNING, 0.4, 9),
+    ];
+    write_timed_bench(&e, &bench);
+    let gone = ResponseTemplate::new(404).set_body_string("Not found for account");
+    mount_model(&e.server, KIMI, gone).await;
+    for model in [DEAD, ALIVE, LIGHTNING] {
+        mount_model(&e.server, model, chat_ok(model)).await;
+    }
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
 }
 
 #[tokio::test]

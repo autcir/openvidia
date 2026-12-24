@@ -86,8 +86,9 @@ to the end and gives the client one JSON answer, so a dead model is not mistaken
 writes a long answer. Requests with `n` above 1, `logprobs` or audio are sent as they are. A route whose difficulty is
 `difficile` continues, after its own models, with those that scored at least as well as the
 first scored model of the route on the hard tasks of the bench (`banco.json` next to the
-configuration, or the one the bench writes in the cache). Score decides, time only breaks a
-tie, and models of other providers are left out. Without a bench nothing is added.
+configuration, or the one the bench writes in the cache). The score decides who may
+answer. Among those, the one that needed the least time for the same hard tasks comes first: a better
+score is of no use to a client that has left. Models of other providers are left out. Without a bench nothing is added.
 
 The answer carries `x-openvidia-served-model` and `x-openvidia-failover`, the log has a line
 for each move, and the dashboard shows the time left to rest. A request that names a model

@@ -64,7 +64,8 @@ fn fresh(updated: Option<u64>, now_s: u64) -> Option<bool> {
     updated.map(|when| now_s.saturating_sub(when) < FRESH_HOURS * 3_600)
 }
 
-/// Models with a score on the hard tasks of the bench, best first; time only breaks a tie.
+/// Models with a score on the hard tasks of the bench, the quickest at those tasks first. The caller
+/// decides which score is enough: past it, a client that waits is served by who ends in time.
 /// Models of other providers are left out: a question goes there only when a person says so.
 pub fn hard_scores(banco: &Path) -> Vec<(String, f64)> {
     let (data, _, _) = read_json(banco);
@@ -86,7 +87,7 @@ pub fn hard_scores(banco: &Path) -> Vec<(String, f64)> {
             (own && id.contains('/') && score > 0.0).then(|| (id.to_string(), score, seconds))
         })
         .collect();
-    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.2.total_cmp(&b.2)));
+    scored.sort_by(|a, b| a.2.total_cmp(&b.2).then(b.1.total_cmp(&a.1)));
     scored.into_iter().map(|(m, score, _)| (m, score)).collect()
 }
 
