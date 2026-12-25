@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `openvidia-rs run codex` reaches OpenVidia. Codex ignores `OPENAI_BASE_URL`, so the prompt went to
+  `api.openai.com` unless `~/.codex/config.toml` had a provider block. The provider is now on the command line of that run.
 - Building from source without rustup needs Rust 1.99. The README said 1.89, which cannot read the
   dependencies of the harness.
 - `openvidia-rs setup` connects an OpenCode that was just installed. It used to skip it, because

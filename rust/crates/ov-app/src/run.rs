@@ -40,9 +40,12 @@ fn openai_env(port: u16) -> BTreeMap<String, String> {
 /// The shipped table (`_DEFAULT_CLI_TARGETS`).
 pub fn defaults(port: u16) -> BTreeMap<String, Target> {
     let base_url = format!("{}/v1", root_url(port));
-    let codex_note = format!(
-        "Codex may also need a provider block in ~/.codex/config.toml, and it starts in a read-only sandbox.\n  If it does not pick up the proxy, add once:\n\n    model = \"openvidia\"\n    model_provider = \"openvidia\"\n\n    [model_providers.openvidia]\n    name = \"OpenVidia\"\n    base_url = \"{base_url}\"\n    env_key = \"{ENV_VAR}\"\n    wire_api = \"responses\"\n\n  To let it write files, pass --sandbox workspace-write (13 Dec: without it the answer arrives and the file never appears)."
+    // Codex ignores OPENAI_BASE_URL and would talk to api.openai.com, so the
+    // provider goes on its command line, for this process only.
+    let codex_provider = format!(
+        "model_providers.openvidia={{name=\"OpenVidia\",base_url=\"{base_url}\",env_key=\"{ENV_VAR}\",wire_api=\"responses\"}}"
     );
+    let codex_note = "Codex talks to OpenVidia for this run only; ~/.codex/config.toml is not touched.\n  It starts in a read-only sandbox: to let it write files, pass --sandbox workspace-write.".to_string();
     let mut targets = BTreeMap::new();
     targets.insert(
         "opencode".to_string(),
@@ -82,7 +85,17 @@ pub fn defaults(port: u16) -> BTreeMap<String, Target> {
     targets.insert(
         "codex".to_string(),
         Target {
-            argv: vec!["codex".to_string()],
+            argv: [
+                "codex",
+                "-c",
+                "model=\"openvidia\"",
+                "-c",
+                "model_provider=\"openvidia\"",
+                "-c",
+                &codex_provider,
+            ]
+            .map(str::to_string)
+            .to_vec(),
             env: openai_env(port),
             note: Some(codex_note),
         },
@@ -280,7 +293,7 @@ pub fn run_cmd(args: &[String], port: u16, dir: &Path) -> i32 {
 
     if !port_is_open(port) {
         println!(
-            "⚠ Nothing is serving {} — start it with `openvidia` first.",
+            "⚠ Nothing is serving {} — start it with `openvidia-rs` first.",
             root_url(port)
         );
     }
@@ -315,13 +328,20 @@ mod tests {
             "http://localhost:1919"
         );
         assert_eq!(targets["claude"].env["ANTHROPIC_API_KEY"], "ignored");
-        assert!(
-            targets["codex"]
-                .note
-                .as_deref()
-                .unwrap_or("")
-                .contains("[model_providers.openvidia]")
-        );
+    }
+
+    #[test]
+    fn codex_gets_the_provider_on_its_command_line() {
+        // OPENAI_BASE_URL alone sent the prompt to api.openai.com (Codex 0.170).
+        let argv = defaults(1939)["codex"].argv.clone();
+        assert_eq!(argv[0], "codex");
+        assert!(argv.contains(&"model_provider=\"openvidia\"".to_string()));
+        assert!(argv.iter().any(|arg| {
+            arg.starts_with("model_providers.openvidia=")
+                && arg.contains("base_url=\"http://localhost:1939/v1\"")
+                && arg.contains("env_key=\"OPENVIDIA_API_KEY\"")
+                && arg.contains("wire_api=\"responses\"")
+        }));
     }
 
     #[test]

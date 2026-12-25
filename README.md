@@ -178,17 +178,12 @@ Codex CLI:
 
 ```bash
 openvidia-rs run codex
-codex --model openvidia
+openvidia-rs run codex exec --sandbox workspace-write "fix the failing test"
 ```
 
-The child process gets `OPENVIDIA_API_KEY`, `OPENAI_BASE_URL` and
-`OPENAI_API_KEY`. No configuration file is edited.
-
-Codex starts in a read-only sandbox, so an answer that has to write a file needs
-`--sandbox workspace-write`. It also needs a provider block in
-`~/.codex/config.toml` before it starts at all; `openvidia-rs run codex` prints
-the exact block. Measured on 13 December: without the flag the answer arrives and
-the file never appears.
+OpenVidia is passed to Codex as its provider on the command line, for that run
+only: `~/.codex/config.toml` is not edited. Codex starts in a read-only sandbox,
+so an answer that has to write a file needs `--sandbox workspace-write`.
 
 Claude Code:
 
