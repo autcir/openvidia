@@ -14,9 +14,16 @@ pub fn mask_key(key: &str) -> String {
 /// Replace every occurrence of a secret in `text` with its masked form.
 /// Secrets of 12 characters or fewer are replaced with `***`, since their
 /// "mask" would be the secret itself.
+///
+/// The secrets are sorted by length (descending) before masking so that a
+/// shorter secret that is a prefix of a longer one does not overwrite the
+/// longer secret's masked form. The order of the input slice therefore does
+/// not matter.
 pub fn scrub(text: &str, secrets: &[&str]) -> String {
+    let mut secrets: Vec<&str> = secrets.iter().copied().filter(|s| !s.is_empty()).collect();
+    secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
     let mut out = text.to_string();
-    for s in secrets.iter().filter(|s| !s.is_empty()) {
+    for s in &secrets {
         let masked = if s.chars().count() <= 12 {
             "***".to_string()
         } else {
@@ -47,6 +54,23 @@ mod tests {
                 &["nvapi-abcdefghijklmnop"]
             ),
             "Bearer nvapi…mnop!"
+        );
+    }
+
+    #[test]
+    fn scrub_order_does_not_matter_with_prefix_secrets() {
+        let short = "fake-secret-0001";
+        let long = "fake-secret-0001-WXYZ";
+        // When short is a prefix of long, sorting by length descending
+        // masks the long secret first, so the short one replaces only its own occurrences.
+        assert_eq!(
+            scrub("a=fake-secret-0001-WXYZ b=fake-secret-0001", &[short, long]),
+            "a=fake-…WXYZ b=fake-…0001"
+        );
+        // Reversing the order should give the same result.
+        assert_eq!(
+            scrub("a=fake-secret-0001-WXYZ b=fake-secret-0001", &[long, short]),
+            "a=fake-…WXYZ b=fake-…0001"
         );
     }
 }

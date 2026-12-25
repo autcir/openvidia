@@ -5,7 +5,10 @@ let allModels = []
 let presets = []
 let _logEntries = 0
 let modelFilter = 'tested'
+let filterChosen = false
 let keyFilter = 'active'
+let providers = []
+let providerFilter = 'all'
 let _lastKeyStats = null
 
 // Catalog and health come from the proxy. Never bake model ids into this UI.
@@ -152,16 +155,33 @@ function renderUpstream(up) {
   }
 }
 
+// Without a key nothing can answer: say so, and put the key form first and open.
+let firstRun = false
+function renderFirstRun(on) {
+  if (on) {
+    $('statusText').textContent = 'Add a key to start'
+    $('statusDot').querySelector('.pulse-dot').className = 'pulse-dot waiting'
+  }
+  if (on === firstRun) return
+  firstRun = on
+  const grid = $('panels')
+  if (on) { grid.classList.add('first-run'); $('keyAddForm').classList.remove('hidden') }
+  else grid.classList.remove('first-run')
+  renderCatalogStatus()
+}
+
 async function updateRunningState() {
   try {
     const st = await api('GET', '/api/status')
     const running = st.running
     $('statusText').textContent = running ? 'Running' : 'Stopped'
     $('statusDot').querySelector('.pulse-dot').className = `pulse-dot ${running ? 'running' : ''}`
+    const total = st.total_keys ?? st.keys ?? 0
+    renderFirstRun(running && total === 0)
     if (st.port) $('portDisplay').textContent = String(st.port)
     $('stopBtn').style.display = running ? '' : 'none'
     $('startBtn').style.display = running ? 'none' : ''
-    $('hKeyCount').textContent = `${st.keys || 0} keys`
+    $('hKeyCount').textContent = `${total} ${total === 1 ? 'key' : 'keys'}`
     renderUpstream(st.upstream)
   } catch (_) {
     $('statusText').textContent = 'Offline'
@@ -361,7 +381,8 @@ const FILTERS = ['tested', 'recent', 'starred', 'all']
 
 // Logo of the model family, or a colored monogram when no logo is bundled yet.
 function modelMark(m) {
-  const fam = String(m.id || '').split('/')[0] || m.owned_by || ''
+  const rawId = String(m.upstream_id || m.id || '').replace(/^on-(nim|opr|tkr|exp)\//, '')
+  const fam = rawId.split('/')[0] || m.owned_by || ''
   if (typeof m.logo === 'string' && /^\/logos\/[\w.-]+$/.test(m.logo)) {
     const wrap = document.createElement('span')
     wrap.className = 'model-logo'
@@ -404,6 +425,21 @@ function validationState(model) {
   if (unhealthy) return { eligible: false, kind: 'failed', label: 'Currently failing', detail: `${recorded}; recent traffic reports failures. Run Check tools before relying on this model.` }
   return { eligible: true, kind: 'passed', label: 'Tools passed', detail: `${recorded}; valid until ${new Date(expires).toLocaleString()}. Streaming, tool call and tool result passed; this is not a coding-quality benchmark.`, opencode: evidence.opencode === true }
 }
+function modelProvider(m) {
+  if (m && typeof m.provider === 'string' && m.provider) return m.provider
+  const id = String((m && m.id) || '')
+  if (id.startsWith('on-opr/')) return 'openrouter'
+  if (id.startsWith('on-tkr/')) return 'tokenrouter'
+  if (id.startsWith('on-exp/')) return 'experiential'
+  return 'nim'
+}
+
+function providerLabel(id) {
+  const known = providers.find(p => p.id === id)
+  if (known && known.label) return known.label
+  return ({nim:'NVIDIA NIM', openrouter:'OpenRouter', tokenrouter:'TokenRouter', experiential:'Experiential'}[id]) || id
+}
+
 function getFilteredModels() {
   let list
   if (modelFilter === 'tested') {
@@ -417,8 +453,10 @@ function getFilteredModels() {
     // in the order they were starred
     list = presets.map(id => allModels.find(m => m.id === id) || { id, owned_by: '', unavailable: catalogLoaded })
   } else {
-    list = [...allModels]
+    // Embedding, safety and detection models cannot chat: a search still finds them.
+    list = allModels.filter(m => m.chat !== false || m.id === activeModel || $('modelSearch').value)
   }
+  if (providerFilter !== 'all') list = list.filter(m => modelProvider(m) === providerFilter)
   const q = ($('modelSearch').value || '').toLowerCase()
   if (q) list = list.filter(m => [m.id, m.catalog?.display_name || '', ...(Array.isArray(m.catalog?.use_cases) ? m.catalog.use_cases : [])].some(value => String(value).toLowerCase().includes(q)))
   // Keep Recent strictly ordered by official date; the header shows the active model.
@@ -429,7 +467,32 @@ function getFilteredModels() {
   return list
 }
 
+function renderProviderFilters() {
+  const c = $('providerFilters'); if (!c) return
+  const counts = new Map()
+  for (const m of allModels) {
+    const id = modelProvider(m)
+    counts.set(id, (counts.get(id) || 0) + 1)
+  }
+  const ids = ['all']
+  for (const p of providers) if (p.id && p.id !== 'all' && !ids.includes(p.id)) ids.push(p.id)
+  for (const id of counts.keys()) if (!ids.includes(id)) ids.push(id)
+  if (providers.length === 0 && !ids.includes('nim')) ids.push('nim')
+  c.innerHTML = ''
+  for (const id of ids) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = `browser-filter ${providerFilter === id ? 'active' : ''}`
+    const count = id === 'all' ? allModels.filter(m => m.id !== 'openvidia').length : (counts.get(id) || 0)
+    b.textContent = `${id === 'all' ? 'All providers' : providerLabel(id)} ${count}`
+    b.title = id === 'all' ? 'Show models from every provider' : `Show only ${providerLabel(id)} models`
+    b.onclick = () => { providerFilter = id; renderProviderFilters(); renderModelList() }
+    c.appendChild(b)
+  }
+}
+
 function renderFilters() {
+  renderProviderFilters()
   const c = $('modelFilters'); c.innerHTML = ''
   FILTERS.forEach(f => {
     const b = document.createElement('button')
@@ -438,7 +501,7 @@ function renderFilters() {
     else if (f === 'recent') { b.textContent = 'Recent'; b.title = 'Recent free chat API models from NVIDIA Build, ordered by official update date; recency is not a quality ranking' }
     else if (f === 'starred') b.innerHTML = `★ Favorites <span class="filter-count">${presets.length}</span>`
     else b.textContent = 'All'
-    b.onclick = () => { modelFilter = f; renderFilters(); renderModelList(); renderCatalogStatus() }
+    b.onclick = () => { filterChosen = true; modelFilter = f; renderFilters(); renderModelList(); renderCatalogStatus() }
     c.appendChild(b)
   })
 }
@@ -457,9 +520,15 @@ function renderCatalogStatus() {
   $('catalogInfo').textContent = modelFilter === 'tested'
     ? `${allModels.filter(m => m.id !== 'openvidia' && validationState(m).eligible).length} models have fresh tool checks. OpenCode has a separate client-test badge. Use Check tools in Recent or All. No quality ranking.`
     : count
-    ? `Recent: ${count} free chat API models from NVIDIA Build’s latest page. Ordered by update date, not benchmark strength.${Number.isFinite(officialTime) ? ' Metadata checked ' + new Date(officialTime).toLocaleString() + '.' : ''}${catalogMetadata.stale ? ' Metadata is stale; showing the last successful refresh.' : ''} All contains the full API catalog.`
+    ? `Recent: ${count} free chat API models from NVIDIA Build’s latest page. Ordered by update date, not benchmark strength.${Number.isFinite(officialTime) ? ' Metadata checked ' + new Date(officialTime).toLocaleString() + '.' : ''}${catalogMetadata.stale ? ' Metadata is stale; showing the last successful refresh.' : ''} All lists every chat model; search also finds the others.`
     : 'Recent metadata is unavailable. Open All for the complete API catalog; previews without API access are not selectable.'
   $('catalogInfo').className = `catalog-status${catalogMetadata.stale || !count ? ' warn' : ''}`
+  if (firstRun) {
+    status.className = $('catalogInfo').className = 'catalog-status'
+    status.textContent = 'The models appear here after you add a key.'
+    $('catalogInfo').textContent = ''
+    $('modelList').textContent = ''
+  }
 }
 
 async function fetchModels() {
@@ -473,12 +542,14 @@ async function fetchModels() {
     const d = await r.json()
     const models = d.data || d.models
     if (!Array.isArray(models) || models.some(m => !m || typeof m.id !== 'string')) throw new Error('Invalid model catalog')
-    allModels = models.map(m => ({ ...m, owned_by: m.owned_by || '', health: m.health || null, failovers_24h: m.failovers_24h || 0 }))
+    allModels = models.map(m => ({ ...m, provider: modelProvider(m), owned_by: m.owned_by || '', health: m.health || null, failovers_24h: m.failovers_24h || 0 }))
     catalogMetadata = d.catalog && typeof d.catalog === 'object' ? d.catalog : {}
     catalogLoaded = true
     catalogRefreshedAt = new Date()
     catalogError = ''
     await loadModel()
+    // Nothing chosen and nothing tested yet: the tested list would be an empty first screen.
+    if (!filterChosen && modelFilter === 'tested' && !activeModel && !allModels.some(m => m.validation)) modelFilter = 'all'
     renderFilters(); renderModelList(); renderUsage()
   } catch (e) {
     catalogError = e.name === 'AbortError' ? 'Request timed out' : e.message
@@ -612,6 +683,7 @@ function renderModelList() {
       const h = m.health
       let cls = '', label = ''
       if (h.circuit_open) { cls = 'health-bad'; label = 'down' }
+      else if (h.resting_s > 0) { cls = 'health-slow'; label = restLabel(h) }
       else if (h.consecutive_failures > 0) { cls = 'health-bad'; label = 'failing' }
       else if (h.median_ttft > 5 && h.requests >= 4) { cls = 'health-slow'; label = `slow ${Math.round(h.median_ttft)}s` }
       if (cls) {
@@ -784,16 +856,22 @@ $('cancelAddKeyBtn').addEventListener('click', () => $('keyAddForm').classList.a
 $('confirmAddKeyBtn').addEventListener('click', async () => {
   const v = $('newKeyInput').value.trim()
   if (!v) return toast('Enter a key', 'warn')
+  const btn = $('confirmAddKeyBtn')
   try {
     // The pool is server-side, so duplicate detection lives there too, and the
     // page cannot compare a cleartext key against its masked list.
-    const d = await api('POST', '/api/keys/add', { key: v })
-    if (!d.ok) return toast(d.error || 'Add failed', 'warn')
+    btn.disabled = true; btn.textContent = 'Checking…'
+    const d = await api('POST', '/api/keys/add', { key: v, check: true })
+    if (!d.ok) return toast(d.error || 'Add failed', d.refused ? 'error' : 'warn')
     keys = d.keys || []
     $('keyAddForm').classList.add('hidden')
-    toast('Key added', 'ok')
+    updateRunningState()
+    toast(d.checked ? 'Key accepted by NVIDIA and saved' : 'Key saved. NVIDIA did not answer in time, so it is not checked yet', d.checked ? 'ok' : 'warn')
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
-  } catch (e) { toast(`Add failed: ${e.message}`, 'error') }
+    // The first key opens the catalog: do not wait for the next minute.
+    fetchModels()
+  } catch (e) { toast(e.message, 'error') }
+  finally { btn.disabled = false; btn.textContent = 'Add' }
 })
 $('newKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('confirmAddKeyBtn').click() })
 
@@ -883,7 +961,7 @@ function renderUsage() {
     codex: {
       title: 'Codex CLI',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia run codex` },
+        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run codex` },
         { label: 'If Codex needs its own provider block: ~/.codex/config.toml', code: `model = "${m}"
 model_provider = "openvidia"
 
@@ -907,8 +985,8 @@ cost_output_tokens = 0` },
     claude: {
       title: 'Claude Code',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia run claude` },
-        { label: 'With arguments', code: `openvidia run claude -p "explain this file"` },
+        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run claude` },
+        { label: 'With arguments', code: `openvidia-rs run claude -p "explain this file"` },
         { label: 'Equivalent by hand: one shell, no config edits', code: `ANTHROPIC_BASE_URL=http://localhost:1919 \\
   ANTHROPIC_API_KEY=ignored \\
   claude --model ${m}` },
@@ -917,7 +995,7 @@ cost_output_tokens = 0` },
     grok: {
       title: 'Grok (xAI)',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia run grok` },
+        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run grok` },
         { label: 'If Grok needs its own provider block: ~/.grok/config.toml', code: `[models]
 default = "${m}"
 
@@ -985,7 +1063,7 @@ function renderHealth(list) {
   if (!box) return
   box.innerHTML = ''
   const models = allModels
-    .filter(m => m.health && (m.health.requests > 0 || m.health.circuit_open))
+    .filter(m => m.health && (m.health.requests > 0 || m.health.circuit_open || m.health.resting_s > 0))
     .sort((a, b) => Number(b.health.circuit_open) - Number(a.health.circuit_open) || String(a.id).localeCompare(String(b.id)))
   $('healthCount').textContent = String(models.length)
   $('healthStatus').className = 'catalog-status'
@@ -1011,6 +1089,10 @@ function renderHealth(list) {
     if (h.circuit_open) {
       const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'circuit open'
       info.appendChild(badge)
+    } else if (h.resting_s > 0) {
+      const badge = document.createElement('span'); badge.className = 'health-badge health-slow'; badge.textContent = restLabel(h)
+      badge.title = 'It was missing or silent. Other models go first until the rest is over, then it is tried again.'
+      info.appendChild(badge)
     } else if (h.consecutive_failures > 0) {
       const badge = document.createElement('span'); badge.className = 'health-badge health-bad'; badge.textContent = 'failing'
       info.appendChild(badge)
@@ -1018,6 +1100,10 @@ function renderHealth(list) {
     item.appendChild(info)
     box.appendChild(item)
   }
+}
+
+function restLabel(health) {
+  return `resting ${Math.max(1, Math.ceil(health.resting_s / 60))} min`
 }
 
 async function pollHealth() {
@@ -1051,6 +1137,119 @@ async function pollHealth() {
     if (st) { st.className = 'catalog-status warn'; st.textContent = `Health unavailable: ${e.message}` }
   }
 }
+
+/* ── Providers ─────────────────────────────── */
+function renderProviders(data) {
+  const list = Array.isArray(data?.providers) ? data.providers : []
+  providers = list
+  const count = $('providerCount'); if (count) count.textContent = String(list.length)
+  const status = $('providerStatus')
+  if (status) {
+    const live = list.filter(p => (p.live_keys || 0) > 0).length
+    const errors = list.filter(p => p.catalog && p.catalog.error).length
+    status.className = `catalog-status${errors || live === 0 ? ' warn' : ''}`
+    status.textContent = `${live}/${list.length} providers with live keys · ${data?.total_keys ?? list.reduce((n, p) => n + (p.keys || 0), 0)} keys total${errors ? ` · ${errors} catalog error(s)` : ''}`
+  }
+  const sel = $('providerSelect')
+  if (sel) {
+    const current = sel.value
+    sel.innerHTML = ''
+    for (const p of list) {
+      if (p.id === 'nim') continue
+      const opt = document.createElement('option')
+      opt.value = p.id
+      opt.textContent = `${p.label || p.id} (${p.prefix || p.id})`
+      sel.appendChild(opt)
+    }
+    if (current && list.some(p => p.id === current)) sel.value = current
+  }
+  const box = $('providerList'); if (!box) return
+  box.innerHTML = ''
+  if (!list.length) {
+    const empty = document.createElement('div'); empty.className = 'browser-empty'
+    empty.textContent = 'No provider state yet.'
+    box.appendChild(empty)
+    return
+  }
+  for (const p of list) {
+    const item = document.createElement('div'); item.className = 'browser-item provider-row'
+    const info = document.createElement('div'); info.className = 'browser-info'
+    const name = document.createElement('span'); name.className = 'browser-name'
+    name.textContent = `${p.label || p.id} · ${p.prefix || ''}`
+    info.appendChild(name)
+    const detail = document.createElement('span'); detail.className = 'browser-date'
+    const models = p.catalog && Number.isFinite(p.catalog.models) ? p.catalog.models : 0
+    const healthy = p.healthy_endpoints ?? (Array.isArray(p.endpoints) ? p.endpoints.filter(e => e.healthy).length : 0)
+    const totalEndpoints = Array.isArray(p.endpoints) ? p.endpoints.length : 0
+    detail.textContent = `${p.live_keys ?? 0}/${p.keys ?? 0} keys live · catalog ${models} models · ${healthy}/${totalEndpoints} endpoints healthy`
+    info.appendChild(detail)
+    if (p.catalog && p.catalog.error) {
+      const err = document.createElement('span'); err.className = 'health-badge health-bad'; err.textContent = 'catalog error'
+      err.title = String(p.catalog.error)
+      info.appendChild(err)
+    }
+    const keysBox = document.createElement('div'); keysBox.className = 'provider-keys'
+    const maskedKeys = Array.isArray(p.keys_masked) ? p.keys_masked : []
+    maskedKeys.forEach((masked, i) => {
+      const row = document.createElement('span'); row.className = 'provider-key'
+      const label = document.createElement('span'); label.textContent = String(masked)
+      row.appendChild(label)
+      if (p.id !== 'nim') {
+        const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = '×'
+        rm.title = `Remove key ${i + 1} from ${p.label || p.id}`
+        rm.setAttribute('aria-label', `Remove key ${i + 1} from ${p.label || p.id}`)
+        rm.onclick = () => removeProviderKey(p.id, i)
+        row.appendChild(rm)
+      }
+      keysBox.appendChild(row)
+    })
+    if (p.id !== 'nim' && maskedKeys.length === 0) {
+      const none = document.createElement('span'); none.className = 'browser-date'; none.textContent = 'no keys yet'
+      keysBox.appendChild(none)
+    }
+    info.appendChild(keysBox)
+    item.appendChild(info)
+    box.appendChild(item)
+  }
+}
+
+async function pollProviders() {
+  try {
+    const data = await api('GET', '/api/providers')
+    renderProviders(data)
+    renderProviderFilters()
+    if (catalogLoaded) renderModelList()
+  } catch (e) {
+    const st = $('providerStatus')
+    if (st) { st.className = 'catalog-status warn'; st.textContent = `Providers unavailable: ${e.message}` }
+  }
+}
+
+async function addProviderKey() {
+  const sel = $('providerSelect')
+  const input = $('newProviderKeyInput')
+  const provider = (sel && sel.value) || 'openrouter'
+  const key = String((input && input.value) || '').trim()
+  if (!key) { toast('Provider key required', 'warn'); return }
+  try {
+    const r = await api('POST', '/api/provider-keys/add', { provider, key, check: true })
+    input.value = ''
+    toast(r.checked ? `Key accepted by ${providerLabel(provider)} and saved` : `Key saved for ${providerLabel(provider)}, not checked yet`, r.checked ? 'ok' : 'warn')
+    if (r && r.provider) providers = providers.map(p => p.id === r.provider ? { ...p, keys_masked: r.keys || p.keys_masked } : p)
+    await pollProviders()
+  } catch (e) { toast(`Could not add provider key: ${e.message}`, 'error') }
+}
+
+async function removeProviderKey(provider, index) {
+  try {
+    await api('POST', '/api/provider-keys/remove', { provider, index })
+    toast(`Key removed from ${providerLabel(provider)}`, 'warn')
+    await pollProviders()
+  } catch (e) { toast(`Could not remove provider key: ${e.message}`, 'error') }
+}
+
+const _addProviderKeyBtn = $('addProviderKeyBtn')
+if (_addProviderKeyBtn) _addProviderKeyBtn.addEventListener('click', addProviderKey)
 
 /* ── Daily bench ───────────────────────────── */
 function benchWhen(epochSeconds) {
@@ -1125,7 +1324,7 @@ async function pollBench() {
     // Draw the key list immediately, before the catalog finishes: keys must be
     // visible even when /v1/models is slow or timed out (defect D10).
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
-    if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
+    if (keys.length) toast(`${keys.length} ${keys.length === 1 ? 'key' : 'keys'} loaded`, 'ok')
     await loadModel()
     await loadPresets()
     await loadCloudScope()
@@ -1133,14 +1332,16 @@ async function pollBench() {
     // Enrich the key list with stats once they arrive; do not change what the
     // list shows once the catalog is loaded.
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
-    if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
+    if (keys.length) toast(`${keys.length} ${keys.length === 1 ? 'key' : 'keys'} loaded`, 'ok')
   } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
   await updateRunningState()
   renderCliTabs()
   renderUsage()
   await pollHealth()
   await pollBench()
+  await pollProviders()
   setInterval(pollKeyStats, 2000)
   setInterval(pollHealth, 5000)
   setInterval(pollBench, 60000)
+  setInterval(pollProviders, 5000)
 })()

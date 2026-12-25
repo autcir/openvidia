@@ -153,13 +153,18 @@ async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
             .and_then(|v| v.get("data").and_then(Value::as_array).cloned())
             .unwrap_or_default()
             .iter()
-            .filter_map(|m| m.get("id").and_then(Value::as_str))
-            .filter(|id| is_chat_model(id))
-            .map(|id| CloudModel {
-                id: id.to_string(),
-                display_name: id.to_string(),
-                context_window: NVIDIA_CONTEXT_WINDOW,
-                max_output: 8192,
+            .filter_map(|m| {
+                let id = m.get("id").and_then(Value::as_str)?;
+                if !is_chat_model(id) {
+                    return None;
+                }
+                Some(CloudModel {
+                    id: id.to_string(),
+                    display_name: id.to_string(),
+                    context_window: NVIDIA_CONTEXT_WINDOW,
+                    max_output: 8192,
+                    efforts: catalog_efforts(m),
+                })
             })
             .collect();
     } else if anthropic_key(&config_dir).is_none() {
@@ -172,6 +177,7 @@ async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
                 id,
                 context_window: 200_000,
                 max_output: 16_384,
+                efforts: Vec::new(),
             });
         }
     }
@@ -180,6 +186,92 @@ async fn our_models(st: &Arc<AppState>) -> Result<Vec<CloudModel>, Response> {
         list.retain(|m| keep.iter().any(|id| id == &m.id));
     }
     Ok(list)
+}
+
+/// Effort levels the live catalog says a model accepts, reduced to the picker's
+/// suffixes. Experiential lists `supported_reasoning_efforts`; OpenRouter has a
+/// `reasoning` object (sometimes with `supported_efforts`); NIM marks
+/// `supports_thinking`; anything else must list `reasoning_effort` among its
+/// supported parameters.
+fn catalog_efforts(m: &Value) -> Vec<String> {
+    fn names(value: &Value) -> Vec<&str> {
+        value
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default()
+    }
+    if let Some(list) = m.get("supported_reasoning_efforts") {
+        let raw = names(list);
+        if !raw.is_empty() {
+            return cloudcode::app_efforts(&raw);
+        }
+    }
+    if let Some(reasoning) = m.get("reasoning").and_then(Value::as_object) {
+        if let Some(list) = reasoning.get("supported_efforts") {
+            let raw = names(list);
+            if !raw.is_empty() {
+                return cloudcode::app_efforts(&raw);
+            }
+        }
+        // OpenRouter normalizes the standard effort names for every reasoning model.
+        return cloudcode::app_efforts(&["low", "medium", "high", "xhigh"]);
+    }
+    if m.get("supports_thinking").and_then(Value::as_bool) == Some(true) {
+        // NIM's thinking models read reasoning_effort on low / high / max.
+        return cloudcode::app_efforts(&["low", "high", "xhigh"]);
+    }
+    if m.get("supported_parameters")
+        .and_then(Value::as_array)
+        .is_some_and(|p| p.iter().any(|v| v == "reasoning_effort"))
+    {
+        return cloudcode::app_efforts(&["low", "medium", "high", "xhigh"]);
+    }
+    Vec::new()
+}
+
+fn is_effort_suffix(suffix: &str) -> bool {
+    matches!(suffix, "low" | "medium" | "high" | "xhigh")
+}
+
+/// The picker sends the key of the chosen row: thinking rows are `<id>-<suffix>`
+/// (or the `<id>@<suffix>` form of `modelUrl`), plain rows are the bare id. Only
+/// our own ids lose the suffix, so a Google model that ends in `-high` is left
+/// alone. No id in our catalog ends in one of the four effort suffixes today.
+fn split_effort(model: &str) -> (String, Option<String>) {
+    // The app sometimes sends the `models/` prefixed form of the id.
+    let model = model.strip_prefix("models/").unwrap_or(model);
+    if let Some((base, suffix)) = model.rsplit_once('@')
+        && is_effort_suffix(suffix)
+        && is_ours(base)
+    {
+        return (base.to_string(), Some(suffix.to_string()));
+    }
+    for suffix in ["-xhigh", "-medium", "-high", "-low"] {
+        if let Some(base) = model.strip_suffix(suffix)
+            && is_ours(base)
+        {
+            return (base.to_string(), Some(suffix[1..].to_string()));
+        }
+    }
+    (model.to_string(), None)
+}
+
+/// Puts the effort chosen in the picker on the outbound payload in the shape each
+/// provider reads: OpenRouter takes `reasoning.effort`, everything else (NIM,
+/// Experiential) takes `reasoning_effort`. For NIM the following
+/// `model_options::apply` maps it to the model's native levels.
+fn apply_effort(model: &str, payload: &mut Value, effort: &str) {
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    if crate::providers::resolve(model).0 == crate::providers::ProviderId::OpenRouter {
+        obj.insert("reasoning".to_string(), json!({"effort": effort}));
+    } else {
+        obj.insert(
+            "reasoning_effort".to_string(),
+            Value::String(effort.to_string()),
+        );
+    }
 }
 
 /// With an account: Google's real model list plus ours. Without: ours only.
@@ -207,11 +299,34 @@ pub async fn fetch_available_models(
             && let Ok(upstream) = serde_json::from_slice::<Value>(&bytes)
         {
             let ours = our_models(&st).await.unwrap_or_default();
-            return Json(cloudcode::merge_models(&upstream, &ours)).into_response();
+            let merged = cloudcode::merge_models(&upstream, &ours);
+            eprintln!(
+                "fetchAvailableModels: merged with Google ({} models, {} of ours, {} sorts)",
+                merged
+                    .get("models")
+                    .and_then(Value::as_object)
+                    .map_or(0, |m| m.len()),
+                ours.len(),
+                merged
+                    .get("agentModelSorts")
+                    .and_then(Value::as_array)
+                    .map_or(0, |s| s.len())
+            );
+            return Json(merged).into_response();
         }
     }
     match our_models(&st).await {
-        Ok(list) => Json(cloudcode::fetch_available_models(&list)).into_response(),
+        Ok(list) => {
+            let body = cloudcode::fetch_available_models(&list);
+            eprintln!(
+                "fetchAvailableModels: own list ({} models, {} of ours)",
+                body.get("models")
+                    .and_then(Value::as_object)
+                    .map_or(0, |m| m.len()),
+                list.len()
+            );
+            Json(body).into_response()
+        }
         Err(response) => response,
     }
 }
@@ -236,10 +351,12 @@ const NON_CHAT: &[&str] = &[
     "retriever",
     "rerank",
     "riva-translate",
+    "decision",
+    "decider",
     "parse",
 ];
 
-fn is_chat_model(id: &str) -> bool {
+pub(crate) fn is_chat_model(id: &str) -> bool {
     let lower = id.to_ascii_lowercase();
     !NON_CHAT.iter().any(|word| lower.contains(word))
 }
@@ -974,19 +1091,20 @@ fn choose_model(
     envelope_model: &str,
     headers: &HeaderMap,
     body: &Value,
-) -> Result<String, crate::forward::Failure> {
+) -> Result<(String, Vec<String>), crate::forward::Failure> {
     if envelope_model != "openvidia"
         && envelope_model.contains('/')
         && ov_probe::validation::is_valid_model_id(envelope_model)
     {
-        return Ok(envelope_model.to_string());
+        return Ok((envelope_model.to_string(), Vec::new()));
     }
     if st.config_dir.join("instradamento.json").is_file()
-        && let Some(model) = crate::route::choose(st, headers, Some(body))?
+        && let Some(choice) = crate::route::choose(st, headers, Some(body))?
     {
-        return Ok(model);
+        return Ok((choice.model, choice.then));
     }
-    Ok(cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model()))
+    let model = cloudcode_default(&st.config_dir).unwrap_or_else(|| st.default_model());
+    Ok((model, Vec::new()))
 }
 
 fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response {
@@ -1160,12 +1278,15 @@ pub async fn generate_content(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
-    let Some((mut envelope_model, inner)) = unwrap_envelope(&parsed) else {
+    let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
     // The client's model (or Google sub-agent model), before routing replaces it.
     let requested_model = envelope_model.clone();
     dump("request.json", &body);
+    // The picker sends the key of the chosen row: strip the effort suffix before
+    // routing, the Google fallback branch below works on the bare id.
+    let (mut envelope_model, effort) = split_effort(&envelope_model);
     if !is_ours(&envelope_model) {
         // Sub-agents (browser, planner) ask for Google models: they are answered by ours, so nothing spends the
         // Google quota. `OPENVIDIA_CLOUDCODE_GOOGLE_MODELS=1` sends them to Google, with ours as the 429 fallback.
@@ -1196,8 +1317,8 @@ pub async fn generate_content(
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
-    let model = match choose_model(&st, &envelope_model, &headers, inner) {
-        Ok(model) => model,
+    let (model, alternatives) = match choose_model(&st, &envelope_model, &headers, inner) {
+        Ok(choice) => choice,
         Err(f) => {
             return with_retry(json_response(503, json!({"error": message_of(&f)})), &f);
         }
@@ -1212,8 +1333,13 @@ pub async fn generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
-    crate::model_options::apply(&st.config_dir, &mut payload);
-    crate::compact::compact_payload(&st, &mut payload).await;
+    if let Some(effort) = effort.as_deref() {
+        apply_effort(&model, &mut payload, effort);
+    }
+    if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
+        crate::model_options::apply(&st.config_dir, &mut payload);
+        crate::compact::compact_payload(&st, &mut payload).await;
+    }
     let strict = headers
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
@@ -1230,6 +1356,7 @@ pub async fn generate_content(
             raw_body: None,
             headers: &headers,
             strict_model: strict,
+            alternatives,
             provider_fallback: true,
             caller: Some(caller.label()),
         },
@@ -1238,7 +1365,7 @@ pub async fn generate_content(
     match res {
         Err(f) => {
             observation.served(&model, None, false);
-            observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+            observation.refused(f.status, &f.body);
             dump("error-upstream.txt", message_of(&f).as_bytes());
             let status = if invalid_request(f.status) {
                 f.status
@@ -1281,12 +1408,15 @@ pub async fn stream_generate_content(
     let Ok(parsed) = serde_json::from_slice::<Value>(&body) else {
         return json_response(400, json!({"error": "invalid JSON"}));
     };
-    let Some((mut envelope_model, inner)) = unwrap_envelope(&parsed) else {
+    let Some((envelope_model, inner)) = unwrap_envelope(&parsed) else {
         return json_response(400, json!({"error": "invalid envelope"}));
     };
     // The client's model (or Google sub-agent model), before routing replaces it.
     let requested_model = envelope_model.clone();
     dump("request.json", &body);
+    // The picker sends the key of the chosen row: strip the effort suffix before
+    // routing, the Google fallback branch below works on the bare id.
+    let (mut envelope_model, effort) = split_effort(&envelope_model);
     if !is_ours(&envelope_model) {
         // Sub-agents (browser, planner) ask for Google models: they are answered by ours, so nothing spends the
         // Google quota. `OPENVIDIA_CLOUDCODE_GOOGLE_MODELS=1` sends them to Google, with ours as the 429 fallback.
@@ -1317,8 +1447,8 @@ pub async fn stream_generate_content(
             Err(msg) => json_response(400, json!({"error": msg})),
         };
     }
-    let model = match choose_model(&st, &envelope_model, &headers, inner) {
-        Ok(model) => model,
+    let (model, alternatives) = match choose_model(&st, &envelope_model, &headers, inner) {
+        Ok(choice) => choice,
         Err(f) => {
             return with_retry(json_response(503, json!({"error": message_of(&f)})), &f);
         }
@@ -1333,8 +1463,13 @@ pub async fn stream_generate_content(
         Ok(p) => p,
         Err(msg) => return json_response(400, json!({"error": msg})),
     };
-    crate::model_options::apply(&st.config_dir, &mut payload);
-    crate::compact::compact_payload(&st, &mut payload).await;
+    if let Some(effort) = effort.as_deref() {
+        apply_effort(&model, &mut payload, effort);
+    }
+    if crate::providers::resolve(&model).0 == crate::providers::ProviderId::Nim {
+        crate::model_options::apply(&st.config_dir, &mut payload);
+        crate::compact::compact_payload(&st, &mut payload).await;
+    }
     let strict = headers
         .get("x-openvidia-strict-model")
         .and_then(|v| v.to_str().ok())
@@ -1355,6 +1490,7 @@ pub async fn stream_generate_content(
                 raw_body: None,
                 headers: &headers,
                 strict_model: strict,
+                alternatives,
                 provider_fallback: false,
                 caller: Some(caller_label.clone()),
             },
@@ -1366,7 +1502,7 @@ pub async fn stream_generate_content(
             Ok(f) => f,
             Err(f) => {
                 observation.served(&model, None, false);
-                observation.fail(crate::traffic::Outcome::HttpError, Some(f.status));
+                observation.refused(f.status, &f.body);
                 dump("error-upstream.txt", message_of(&f).as_bytes());
                 let _ = tx
                     .send(Bytes::from(sse_event(&wrap_response(
@@ -1567,11 +1703,119 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn picker_effort_reaches_provider_body_in_both_paths() {
+        let body = serde_json::json!({
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "model": "vendor/test-model",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "hello"}}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8}
+        })
+        .to_string();
+        let (_d, _data, app, server) = wired_app(&body, false).await;
+        let (s, _) = call_body(
+            &app,
+            "/v1internal:generateContent",
+            &envelope("vendor/test-model-high", "hi"),
+        )
+        .await;
+        assert_eq!(s, 200);
+        let reqs = server.received_requests().await.unwrap();
+        assert_eq!(reqs.len(), 1);
+        let sent: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+        assert_eq!(sent["reasoning_effort"], json!("high"));
+
+        let sse = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"vendor/test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}\n\ndata: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"vendor/test-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        let (_d2, _data2, app2, server2) = wired_app(sse, true).await;
+        let (s2, _) = call_body(
+            &app2,
+            "/v1internal:streamGenerateContent",
+            &envelope("vendor/test-model@xhigh", "hi"),
+        )
+        .await;
+        assert_eq!(s2, 200);
+        let reqs2 = server2.received_requests().await.unwrap();
+        assert_eq!(reqs2.len(), 1);
+        let sent2: serde_json::Value = serde_json::from_slice(&reqs2[0].body).unwrap();
+        assert_eq!(sent2["reasoning_effort"], json!("xhigh"));
+    }
+
+    #[tokio::test]
     async fn invalid_json_gives_400() {
         let (_d, app) = test_app(r#"["k1"]"#);
         let (s, text) = call_body(&app, "/v1internal:generateContent", "not json").await;
         assert_eq!(s, 400);
         assert!(text.contains("invalid JSON"));
+    }
+
+    #[test]
+    fn effort_suffixes_split_only_our_models() {
+        assert_eq!(
+            super::split_effort("on-opr/vendor/model:free-high"),
+            (
+                "on-opr/vendor/model:free".to_string(),
+                Some("high".to_string())
+            )
+        );
+        assert_eq!(
+            super::split_effort("moonshotai/kimi-k3.1-pro@xhigh"),
+            (
+                "moonshotai/kimi-k3.1-pro".to_string(),
+                Some("xhigh".to_string())
+            )
+        );
+        assert_eq!(
+            super::split_effort("vendor/test-model-low"),
+            ("vendor/test-model".to_string(), Some("low".to_string()))
+        );
+        // A Google model ending in an effort word keeps its full id.
+        assert_eq!(
+            super::split_effort("gemini-2.5-pro-high"),
+            ("gemini-2.5-pro-high".to_string(), None)
+        );
+        assert_eq!(
+            super::split_effort("openvidia"),
+            ("openvidia".to_string(), None)
+        );
+        // The `models/` prefixed form of the picker key is stripped.
+        assert_eq!(
+            super::split_effort("models/on-opr/vendor/model:free-high"),
+            (
+                "on-opr/vendor/model:free".to_string(),
+                Some("high".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn effort_is_put_in_each_provider_shape() {
+        let mut p = json!({"model": "on-opr/vendor/model:free-high"});
+        super::apply_effort("on-opr/vendor/model:free", &mut p, "medium");
+        assert_eq!(p["reasoning"], json!({"effort": "medium"}));
+        assert!(p.get("reasoning_effort").is_none());
+        let mut p = json!({"model": "on-exp/vendor/model"});
+        super::apply_effort("on-exp/vendor/model", &mut p, "xhigh");
+        assert_eq!(p["reasoning_effort"], "xhigh");
+        let mut p = json!({"model": "moonshotai/kimi-k3.1-pro"});
+        super::apply_effort("moonshotai/kimi-k3.1-pro", &mut p, "low");
+        assert_eq!(p["reasoning_effort"], "low");
+    }
+
+    #[test]
+    fn catalog_efforts_reads_live_catalog_fields() {
+        let exp = json!({"supported_reasoning_efforts": ["none", "low", "medium", "high", "xhigh", "max"]});
+        assert_eq!(
+            super::catalog_efforts(&exp),
+            vec!["low", "medium", "high", "xhigh"]
+        );
+        let opr = json!({"reasoning": {"supported_efforts": ["max", "low"]}});
+        assert_eq!(super::catalog_efforts(&opr), vec!["low", "xhigh"]);
+        let nim = json!({"supports_thinking": true});
+        assert_eq!(super::catalog_efforts(&nim), vec!["low", "high", "xhigh"]);
+        assert!(
+            super::catalog_efforts(&json!({"supported_parameters": ["temperature"]})).is_empty()
+        );
     }
 
     #[test]

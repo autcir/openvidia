@@ -9,6 +9,21 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 SERVICE=0
 
+# A unit that differs is copied aside first. Changes made by hand belong in the override file, which
+# systemd reads from openvidia-rs.service.d and no installer writes.
+install_unit() {
+    local new="$1" unit="$UNIT_DIR/openvidia-rs.service" backup
+    if [[ -e "$unit" ]] && ! cmp -s "$new" "$unit"; then
+        backup="$(mktemp "$unit.bak-$(date +%Y%m%d-%H%M%S)-XXXX")"
+        cp -L "$unit" "$backup"
+        echo "! the unit already there was different, a copy is in:"
+        echo "    $backup"
+        echo "  If you had changed it, put your lines in an override that upgrades never touch:"
+        echo "    systemctl --user edit openvidia-rs.service"
+    fi
+    install -m 644 "$new" "$unit"
+}
+
 for arg in "$@"; do
     case "$arg" in
         --service) SERVICE=1 ;;
@@ -21,11 +36,12 @@ for arg in "$@"; do
 done
 
 echo '▶ building openvidia-rs'
-cargo build --release --locked --manifest-path "$ROOT/rust/Cargo.toml" -p ov-app
+# From inside rust/: rustup picks the pinned toolchain by folder, not by manifest path.
+(cd "$ROOT/rust" && cargo build --release --locked -p ov-app)
 
 mkdir -p "$BIN_DIR" "$UNIT_DIR" "$ICON_DIR"
 install -m 755 "$ROOT/rust/target/release/openvidia-rs" "$BIN_DIR/openvidia-rs"
-install -m 644 "$ROOT/packaging/systemd/openvidia-rs.service" "$UNIT_DIR/openvidia-rs.service"
+install_unit "$ROOT/packaging/systemd/openvidia-rs.service"
 install -m 644 "$ROOT/rust/crates/ov-app/web/assets/logo.png" "$ICON_DIR/openvidia.png"
 
 echo "✓ binary: $BIN_DIR/openvidia-rs"

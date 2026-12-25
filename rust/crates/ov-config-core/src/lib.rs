@@ -12,6 +12,7 @@ pub mod error;
 pub mod harden;
 pub mod keys;
 pub mod paths;
+pub mod provider_keys;
 pub mod token;
 
 pub use active_model::{first_preset, load_active_model};

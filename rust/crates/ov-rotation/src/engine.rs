@@ -36,6 +36,8 @@ pub enum SendResult<R> {
     Connect(String),
     /// The provider opened the stream and then broke it before any output.
     Interrupted(String),
+    /// A whole answer that is only reasoning: the model used up every token it was allowed.
+    Wordless,
     Other(String),
 }
 
@@ -108,6 +110,8 @@ pub enum FailureClassTag {
     /// 404: the provider does not serve this model right now. The request is fine, so
     /// the caller may still reach a configured fallback instead of returning an error.
     NotServed,
+    /// The model thought until its tokens ended and wrote nothing. The key and the model work.
+    Wordless,
     Exhausted,
     QueueTimeout,
 }
@@ -273,6 +277,17 @@ pub async fn rotation_phase<P: KeyPool, S: Sender>(
                         status: Some(504),
                         body: "model produced no first byte".into(),
                         class: None,
+                    };
+                    break 'passes;
+                }
+                SendResult::Wordless => {
+                    pool.log(&format!(
+                        "{head} key[{idx}] every token went into reasoning, no answer was written"
+                    ));
+                    outcome = Outcome {
+                        status: Some(504),
+                        body: "the model used every token to think and wrote no answer; allow more tokens".into(),
+                        class: Some(FailureClassTag::Wordless),
                     };
                     break 'passes;
                 }

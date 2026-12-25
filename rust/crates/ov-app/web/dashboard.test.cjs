@@ -122,6 +122,16 @@ test('model health shows measured traffic and circuit state, with empty state', 
   assert.match(empty.nodes.get('healthStatus').textContent, /No model traffic yet/)
 })
 
+test('a resting model is listed with the time left, even without other traffic', async () => {
+  const d = dashboard(async url => url === '/api/model-health'
+    ? reply({'vendor/good': {requests: 0, success: 0, failure_rate: 0, median_ttft: 0, circuit_open: false, consecutive_failures: 0, resting_s: 290}})
+    : reply({}))
+  d.run("allModels = [{id:'vendor/good'}]")
+  await d.run('pollHealth()')
+  assert.equal(d.nodes.get('healthCount').textContent, '1')
+  assert.match(d.nodes.get('healthList').children[0].children[0].children[2].textContent, /resting 5 min/)
+})
+
 test('traffic store adds p95 TTFT and tokens/s to model health', async () => {
   const d = dashboard(async url => {
     if (url === '/api/model-health') return reply({'vendor/good': {requests: 2, success: 2, failure_rate: 0, median_ttft: 0.4, circuit_open: false, consecutive_failures: 0}})
@@ -580,4 +590,93 @@ test('Fresh tool proof recovers a model after historical failures once consecuti
   assert.equal(d.run('getFilteredModels().map(m => m.id).join()'), 'vendor/recovered')
   d.run('renderModelList()')
   assert.equal(d.nodes.get('modelList').children[0].children.some(child => child.textContent === 'failing'), false)
+})
+
+test('providers panel shows each pool and manages provider keys', async () => {
+  const calls = []
+  const d = dashboard(async (url, options) => {
+    calls.push({url, options})
+    if (url === '/api/providers') return reply({providers: [
+      {id:'nim', prefix:'on-nim', label:'NVIDIA NIM', keys:2, live_keys:2, keys_masked:['nvapi-…'], endpoints:[{healthy:true}], healthy_endpoints:1, catalog:{models:0}, key_stats:{}},
+      {id:'openrouter', prefix:'on-opr', label:'OpenRouter', keys:1, live_keys:1, keys_masked:['sk-or-…'], endpoints:[{healthy:true}], healthy_endpoints:1, catalog:{models:3}, key_stats:{}}
+    ], total_keys:3, live_keys:3})
+    if (url === '/api/provider-keys/add') return reply({ok:true, provider:'openrouter', keys:['sk-or-…','sk-new-…']})
+    if (url === '/api/provider-keys/remove') return reply({ok:true, provider:'openrouter', keys:['sk-new-…']})
+    return reply({})
+  })
+  await d.run('pollProviders()')
+  assert.equal(d.nodes.get('providerCount').textContent, '2')
+  assert.match(d.nodes.get('providerStatus').textContent, /2\/2/)
+  const textOf = node => [node.textContent || '', ...(node.children || []).map(textOf)].join(' ')
+  const rows = d.nodes.get('providerList').children
+  assert.equal(rows.length, 2)
+  const openrouterText = textOf(rows[1])
+  assert.match(openrouterText, /OpenRouter/)
+  assert.match(openrouterText, /catalog 3 models/)
+  assert.match(openrouterText, /sk-or-…/)
+  d.run("document.getElementById('providerSelect').value = 'openrouter'; document.getElementById('newProviderKeyInput').value = 'sk-new-value'")
+  await d.run('addProviderKey()')
+  const addCall = calls.find(c => c.url === '/api/provider-keys/add')
+  assert.ok(addCall)
+  const addBody = JSON.parse(addCall.options.body)
+  assert.equal(addBody.provider, 'openrouter')
+  assert.equal(addBody.key, 'sk-new-value')
+  assert.equal(d.nodes.get('newProviderKeyInput').value, '')
+  await d.run("removeProviderKey('openrouter', 0)")
+  assert.ok(calls.some(c => c.url === '/api/provider-keys/remove'))
+})
+
+test('provider filter narrows the model list', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("providers = [{id:'nim',label:'NVIDIA NIM',prefix:'on-nim'},{id:'tokenrouter',label:'TokenRouter',prefix:'on-tkr'}]; allModels = [{id:'vendor/nim',provider:'nim'},{id:'on-tkr/foo/bar',provider:'tokenrouter'}]; modelFilter = 'all'")
+  d.run("providerFilter = 'tokenrouter'")
+  d.run('renderModelList()')
+  assert.equal(d.nodes.get('modelList').children.length, 1)
+  const textOf = node => [node.textContent || '', ...(node.children || []).map(textOf)].join(' ')
+  const rowText = textOf(d.nodes.get('modelList').children[0])
+  assert.match(rowText, /on-tkr\/foo\/bar/)
+})
+
+test('All hides models that cannot chat until somebody searches for them', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("modelFilter = 'all'; allModels = [{id:'a/chat',chat:true},{id:'a/embed',chat:false},{id:'a/unknown'}]")
+  assert.equal(d.run('getFilteredModels().map(m => m.id).join()'), 'a/chat,a/unknown')
+  d.nodes.get('modelSearch').value = 'embed'
+  assert.equal(d.run('getFilteredModels().map(m => m.id).join()'), 'a/embed')
+})
+
+test('a refused key is reported and the form stays open', async () => {
+  const sent = []
+  const d = dashboard(async (url, init) => { sent.push([url, init && init.body]); return reply({ok:false,refused:true,error:'NVIDIA refused this key'}) })
+  d.nodes.get('newKeyInput').value = 'nvapi-wrong'
+  await d.nodes.get('confirmAddKeyBtn')._listeners.click[0]()
+  assert.equal(JSON.parse(sent[0][1]).check, true)
+  assert.equal(d.run('notices.at(-1).text'), 'NVIDIA refused this key')
+  assert.equal(d.nodes.has('keyAddForm'), false, 'the form is not touched')
+  assert.equal(d.nodes.get('confirmAddKeyBtn').disabled, false)
+})
+
+test('without a key the page asks for one first, and stops asking once it has it', async () => {
+  let total = 0
+  const d = dashboard(async () => reply({running:true, port:1919, total_keys:total}))
+  await d.run('updateRunningState()')
+  assert.equal(d.nodes.get('statusText').textContent, 'Add a key to start')
+  assert.equal(d.nodes.get('statusDot').querySelector('.pulse-dot').className, 'pulse-dot waiting')
+  assert.ok(d.nodes.get('panels').classList.contains('first-run'))
+  total = 1
+  await d.run('updateRunningState()')
+  assert.equal(d.nodes.get('statusText').textContent, 'Running')
+  assert.equal(d.nodes.get('panels').classList.contains('first-run'), false)
+})
+
+test('with no model chosen and none tested the page opens on All, unless a filter was picked', async () => {
+  const catalog = { data: [{ id: 'a/chat', chat: true }] }
+  const fetch = async url => reply(url === '/v1/models' ? catalog : { model: '' })
+  const d = dashboard(fetch)
+  await d.run('fetchModels()')
+  assert.equal(d.run('modelFilter'), 'all')
+  const picked = dashboard(fetch)
+  picked.run('filterChosen = true')
+  await picked.run('fetchModels()')
+  assert.equal(picked.run('modelFilter'), 'tested')
 })

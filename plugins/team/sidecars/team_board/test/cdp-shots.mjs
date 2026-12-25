@@ -1,11 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const args = process.argv.slice(2);
 const state = args[0] === 'swarm' ? 'swarm' : 'empty';
 const width = Number(args[1] || 460);
 const height = Number(args[2] || 800);
-const outDir = args[3] || '/home/autcir/.cache/fl-ordini/shot';
+const outDir = args[3] || join(tmpdir(), 'team-board-shots');
 const port = Number(process.env.CDP_PORT || 9333);
 const pageUrl = process.env.TEAM_URL || 'http://127.0.0.1:47812/';
 

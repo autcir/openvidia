@@ -74,8 +74,8 @@ Model ids change. Read `/v1/models` every time and choose by class of job.
 | Drafts, summaries, translations | speed and cost | a small fast model |
 
 The read timeout is per provider family: `moonshotai/*` and any id containing `kimi` or
-`moonshot` get 180 s, `mistralai/*` 90 s, `nvidia/*` and any `nemotron` 45 s, `minimaxai/*`
-and `z-ai/*` 60 s, everything else 60 s. A long reasoning pass on a 45 s profile is cut
+`moonshot` get 180 s, `nvidia/nemotron-3-ultra-550b-a55b` 170 s, `z-ai/*` 120 s, `mistralai/*`
+90 s, the rest of `nvidia/*` and any `nemotron` 45 s, everything else 60 s. A long reasoning pass on a 45 s profile is cut
 mid-answer: put that work on a long-timeout model.
 
 ## 5. Parallel workers

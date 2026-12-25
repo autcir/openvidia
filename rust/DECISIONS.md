@@ -287,4 +287,4 @@ PyO3 or Python. `cargo machete` is clean. U2-U5 are no longer bridge-crate
 units; their product behavior stays in the six crates and is gated by U0
 replay. The release binary is 5.8 MB, answers `/health` in 16 ms and uses
 8.7 MB of RSS when idle on this machine; evidence is in
-`docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+`docs/archive/reports/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.

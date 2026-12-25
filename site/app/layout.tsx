@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { funnelDisplay, inter, plexMono } from '@/lib/fonts'
 import { SiteHeader } from '@/components/SiteHeader'
 import './globals.css'
+import './family-footer.css'
 
 /*
   Runs before the first paint. It writes the one attribute the stylesheet
@@ -13,26 +14,26 @@ const themeBootstrap = `(function(){try{var r=document.documentElement;var v=win
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://openvidia.studiocentos.com'),
-  title: 'OpenVidia: one local endpoint, every free NVIDIA key',
+  title: 'OpenVidia: one local endpoint, every provider key',
   description:
-    'OpenVidia is a small local proxy that pools the free NVIDIA NIM keys behind one OpenAI-compatible endpoint, with key rotation, an endpoint breaker and per-model timeouts. Open source, MIT, written in Rust.',
+    'OpenVidia is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint, with per-provider rotation, endpoint breakers, catalogs and per-model timeouts. Open source, MIT, written in Rust.',
   applicationName: 'OpenVidia',
   authors: [{ name: 'autcir', url: 'https://github.com/autcir' }],
   creator: 'autcir',
-  publisher: 'autcir',
+  publisher: 'StudioCentOS',
   robots: { index: true, follow: true },
   openGraph: {
     type: 'website',
     url: 'https://openvidia.studiocentos.com',
     siteName: 'OpenVidia',
-    title: 'OpenVidia: one local endpoint, every free NVIDIA key',
+    title: 'OpenVidia: one local endpoint, every provider key',
     description:
-      'A small local proxy that pools the free NVIDIA NIM keys behind one OpenAI-compatible endpoint. Key rotation, endpoint breaker, per-model timeouts. Rust, MIT.',
+      'A small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint. Per-provider rotation, endpoint breakers, catalogs and timeouts. Rust, MIT.',
   },
   twitter: {
     card: 'summary',
     title: 'OpenVidia',
-    description: 'One local endpoint, every free NVIDIA key. Rust, MIT.',
+    description: 'One local endpoint, every provider key. Rust, MIT.',
   },
 }
 

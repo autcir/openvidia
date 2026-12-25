@@ -57,6 +57,9 @@ pub fn build_with_catalog(
     data_dir: PathBuf,
     catalog: crate::catalog::BuildCatalog,
 ) -> Result<Built, String> {
+    use crate::provider_registry::{ProviderRegistry, ProviderRuntime, load_keys_for_provider};
+    use crate::providers::ProviderId;
+
     config::ensure_private_dir(dir);
     let keys = config::load_keys(dir);
     let token = config::control_token(dir)
@@ -71,24 +74,58 @@ pub fn build_with_catalog(
     let up =
         Upstream::new(&client_cfg).map_err(|e| format!("cannot build the upstream client: {e}"))?;
     let logs = Arc::new(LogBuffer::default());
-    let sink = logs.clone();
     let json_logs =
         crate::logbuf::json_format(std::env::var("OPENVIDIA_LOG_FORMAT").ok().as_deref());
-    let pool = Arc::new(NativePool::new(
-        keys,
+    let make_log = || -> Box<dyn Fn(&str) + Send + Sync> {
+        let sink = logs.clone();
         Box::new(move |line| {
             crate::logbuf::emit(&sink, line, echo_logs, json_logs);
-        }),
-    ));
+        })
+    };
+    let pool = Arc::new(NativePool::new(keys, make_log()));
     let routing = std::fs::read_to_string(dir.join(ROUTING_FILE))
         .map(|t| routing::parse(&t))
         .unwrap_or_default();
     let endpoints = config::upstream_endpoints(dir);
+    let nim_breaker = Arc::new(EndpointBreaker::new(&endpoints));
+    let nim_base = endpoints
+        .first()
+        .cloned()
+        .unwrap_or_else(|| format!("{}/", config::UPSTREAM_BASE.trim_end_matches('/')));
+    let env = |name: &str| std::env::var(name).ok();
+    let provider_endpoints = crate::providers::load_provider_endpoints(dir, &env);
+    let mut runtimes = vec![Arc::new(ProviderRuntime::new(
+        ProviderId::Nim,
+        pool.clone(),
+        nim_breaker.clone(),
+        nim_base,
+    ))];
+    for id in ProviderId::all()
+        .iter()
+        .copied()
+        .filter(|id| *id != ProviderId::Nim)
+    {
+        let keys = load_keys_for_provider(dir, id, &env);
+        let base = provider_endpoints
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| format!("{}/", id.default_base_url().trim_end_matches('/')));
+        let runtime_pool = Arc::new(NativePool::new(keys, make_log()));
+        let breaker = Arc::new(EndpointBreaker::new(std::slice::from_ref(&base)));
+        runtimes.push(Arc::new(ProviderRuntime::new(
+            id,
+            runtime_pool,
+            breaker,
+            base,
+        )));
+    }
+    let providers = Arc::new(ProviderRegistry::new(runtimes));
     let traffic = Arc::new(crate::traffic::TrafficStore::load(&data_dir));
     let state = Arc::new(AppState {
         pool,
         up,
-        breaker: EndpointBreaker::new(&endpoints),
+        breaker: nim_breaker,
+        providers,
         emb: Mutex::new(EmbeddingCache::new(
             1000,
             std::time::Duration::from_secs(300),
@@ -116,6 +153,7 @@ pub fn build_with_catalog(
         ),
         in_flight: Arc::new(AtomicU64::new(0)),
         load_cap: crate::forward::LoadCap::from_env(),
+        first_word_ms: AtomicU64::new(crate::forward::FIRST_WORD_DEFAULT_MS),
     });
     let token_path = config::control_token_path(dir);
     let guard = Guard::new(&token, port, &token_path.display().to_string());

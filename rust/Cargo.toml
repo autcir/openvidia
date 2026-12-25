@@ -16,9 +16,9 @@ codegen-units = 1
 strip = "symbols"
 
 [workspace.package]
-version = "3.0.3"
+version = "4.0.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.99"
 license = "MIT"
 publish = false
 

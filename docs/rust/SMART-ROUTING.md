@@ -13,7 +13,7 @@ payload always gets the same key.
 
 ## Route file
 
-`~/.config/openvidia/instradamento.json` is read once at startup. OpenVidia never
+`~/.config/openvidia/instradamento.json` is read at every routed request. OpenVidia never
 writes it.
 
 ```json
@@ -63,6 +63,37 @@ Once a model has at least 5 samples in the last 20 completed requests:
 Models without enough samples stay after measured ones and keep the file order.
 The file therefore carries the quality decision; runtime measurements only
 break ties between models the route already considers equivalent.
+
+## When a model does not answer
+
+A model that the provider does not serve (404) rests for 10 minutes, one that used up its
+time in silence for 5. The rest doubles, up to an hour, while the model keeps failing, and
+ends with its first answer. A resting model goes to the end of the list: it is never refused,
+only tried last.
+
+The same question moves to the next model of the route. All the attempts have 170 seconds to start,
+and 45 of them are kept for the next model while there is one. While
+another model can answer, one that has not answered lately has 25 seconds for its first word. The
+times are for the start: a model that is writing is left to finish.
+
+Some models spend every token of the client on reasoning and return no word. While another model can
+answer, a whole answer that is still only reasoning after one minute, or that ends that way, is
+dropped and the next model is asked (`motivo=only-thinking`). The last model gives what it has. Among
+the models that the bench adds to a hard route, those that answered lately come first.
+
+A client that does not stream is served the same way. OpenVidia asks NVIDIA for a stream, reads it
+to the end and gives the client one JSON answer, so a dead model is not mistaken for one that
+writes a long answer. Requests with `n` above 1, `logprobs` or audio are sent as they are. A route whose difficulty is
+`difficile` continues, after its own models, with those that scored at least as well as the
+first scored model of the route on the hard tasks of the bench (`banco.json` next to the
+configuration, or the one the bench writes in the cache). The score decides who may
+answer. Among those, the one that needed the least time for a hard task comes first: a better score is of no
+use to a client that has left. The time counts from three finished tasks on. A model that left one
+unfinished has expired, it is not slow: it comes last. Models of other providers are left out. Without a bench nothing is added.
+
+The answer carries `x-openvidia-served-model` and `x-openvidia-failover`, the log has a line
+for each move, and the dashboard shows the time left to rest. A request that names a model
+follows its own fallback setting.
 
 ## Traffic store
 

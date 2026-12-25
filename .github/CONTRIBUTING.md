@@ -5,12 +5,13 @@ Fork it, create a branch and submit a pull request against `main`.
 
 ## Development setup
 
-Rust 1.89 or newer and Node.js are required for the local checks. Python is not
+Rust 1.99 or newer and Node.js are required for the local checks. Python is not
 required to build or run the proxy. The last Python tree is archived on the
 `python` branch and is not part of `main`.
 
 ```bash
 cd rust
+cargo fetch --locked   # once: the checks below run offline
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline
@@ -56,7 +57,7 @@ catalog listing.
 ## CI and review
 
 Checks run on CircleCI (`.circleci/config.yml`): Rust formatting, Clippy, tests and
-unused dependencies, the dashboard and plugin tests, the Windows package, the site
+unused dependencies, the dashboard and plugin tests, the Linux and Windows packages, the site
 build with its browser checks, and Shellcheck. CircleCI never starts a pipeline for
 an external-fork pull request, so a maintainer must review the changes and arrange
 isolated validation.
@@ -64,8 +65,8 @@ isolated validation.
 Include the problem, resulting behavior, relevant checks and remaining limits
 in the PR. Update behavior documentation and the changelog when appropriate.
 Keep release publication, main-branch deployment and changes to user machines
-explicitly separate. See [automation](../docs/automation.md) and
-[rollback](../docs/rust/ROLLBACK.md) for operational details.
+explicitly separate. See [rollback](../docs/rust/ROLLBACK.md) for operational
+details.
 
 ## Issues and security
 

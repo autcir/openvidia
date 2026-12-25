@@ -45,7 +45,7 @@ it. `done` means its gate and replay results are recorded here.
 | U5 | State without Redis | `proxy_state.py`, `embedding_cache.py` | `ov-app::pool`, `ov-probe` | ported; app replay pending | key pool, cooldowns, circuits, health counters matching `ModelHealth.as_dict()` and validation store; Redis and per-key history out of scope |
 | U6 | HTTP, rotation and protocols | `_upstream_utils`, `upstream_router`, `provider_fallback`, rotation, shims, SSE | `ov-http`, `ov-rotation`, `ov-protocol` | ported; live client smoke green | 3 route-level stream replays; live OpenCode 2.4.6, Codex 0.174.0 and Claude Code 2.1.339 each answered `ok` with `nemotron-3.5-bolt-e4b`; app replay pending |
 | U7 | Waves 7 and 8 | model choice, compaction, prober, script | `ov-app`, `ov-probe` patches | in `main` | fmt, clippy and workspace tests green; app replay still open for uncovered edges |
-| U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7; dashboard replay green | `/api/test-model`, thinking, effort and fallback routes present; 9 dashboard route cases and the browser report `docs/rust/collaudo-2026-12-09.md` |
+| U8 | Model options, thinking, test-model | `model_options`, `webui` routes, `soak` wiring | `ov-app`, `ov-probe` | recovered with wave 7; dashboard replay green | `/api/test-model`, thinking, effort and fallback routes present; 9 dashboard route cases and the browser report `docs/archive/reports/collaudo-2026-12-09.md` |
 | U9 | `setup` and `run` | `__main__.py` | `ov-app` CLI and config | ported; app replay pending | 12 setup tests, 7 run tests, isolated `setup` twice with no new backup, token URL on launcher, README corrected |
 | U10 | Packaging and lift | release, systemd, updater replacement | `rust/`, CI, release files | lift done; package built; release workflow attaches it | no PyO3 in lock/tree/binary, release 5.9 MB; tarball 2.9 MB with SHA-256, installer, unit and rollback note; isolated install served health/ready/status/dashboard; tag job builds and attaches |
 
@@ -82,7 +82,7 @@ Historical documents `docs/archive/rust/ANALYZE*`,
 `docs/archive/rust/ESITO-ONDATA-*`, `docs/archive/rust/PASSAGGIO-FINALE.md` and
 `docs/archive/rust/PIANO-RUST.md` describe the PyO3-scaffolding phase. They are
 records, not current instructions. Current truth: this map, `DECISIONS.md`,
-`HANDOFF.md` and `docs/rust/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+`docs/archive/reports/HANDOFF-2026-12-09.md` and `docs/archive/reports/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
 
 Current state: `main` is Rust only (2026-12-09). The workspace has six pure
 crates, the dashboard bundle lives in `rust/crates/ov-app/web`, catalog fixtures

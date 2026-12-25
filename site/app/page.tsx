@@ -1,11 +1,12 @@
 import { CopyButton } from '@/components/CopyButton'
 import { DocRail } from '@/components/DocRail'
 import { FlowDiagram } from '@/components/FlowDiagram'
+import { familyFooter, familyJsonLd } from '@/lib/family-footer'
 import { DOCS, REPO } from '@/lib/nav'
 
 // The Pages workflow reads the binary version from rust/Cargo.toml at build
 // time, so the install snippet on the public page cannot drift from the release.
-const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '3.0.3'
+const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.0.0'
 const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
 const BASE = `https://github.com/autcir/openvidia/releases/download/v${RELEASE}`
 
@@ -35,8 +36,9 @@ node --test plugins/team/sidecars/team_board/test/`
 const DASHBOARD: ReadonlyArray<readonly [string, string]> = [
   ['status', 'proxy state, port, active model, start, stop, restart'],
   ['stats', 'requests, success, rotations, cooldowns, rpm'],
-  ['keys', 'per-key health, cooldown, rpm, add and remove'],
-  ['models', 'tested tools, recent, favorites, all, search, checks'],
+  ['keys', 'nim per-key health, cooldown, rpm, add and remove'],
+  ['providers', 'per-provider pools, endpoint health, catalogs, provider keys'],
+  ['models', 'tested tools, recent, favorites, all, provider filter, search, checks'],
   ['bench', 'p95 ttft and tokens per second, from live traffic'],
   ['thinking', 'resolved for the active model, plus effort'],
   ['activity', 'live sse log stream'],
@@ -44,13 +46,15 @@ const DASHBOARD: ReadonlyArray<readonly [string, string]> = [
 ]
 
 const API: ReadonlyArray<readonly [string, string]> = [
-  ['* /v1/{path}', 'forward to nvidia nim'],
+  ['* /v1/{path}', 'forward to the prefixed provider, or nvidia nim for legacy ids'],
   ['POST /v1/responses', 'openai responses adapter'],
   ['POST /v1/messages', 'anthropic messages adapter'],
-  ['GET /v1/models', 'live api catalog plus build metadata'],
+  ['GET /v1/models', 'merged nim and prefixed provider catalogs plus build metadata'],
   ['GET /health, /ready', 'health and key count'],
   ['GET /ops/traffic', 'per-model samples, reliability, ttft, tokens/s'],
   ['GET /api/status, /stats, /keys', 'dashboard state, token protected'],
+  ['GET /api/providers', 'per-provider pools, keys, catalogs, token protected'],
+  ['GET /ops/providers', 'per-provider ops summary, token protected'],
 ]
 
 const CRATES: ReadonlyArray<readonly [string, string]> = [
@@ -112,14 +116,15 @@ export default function Page() {
       <section className="hero" id="top">
         <div className="wrap hero-in">
           <h1>
-            Every free NVIDIA key,
+            Every provider,
             <br />
             <span className="hero-accent">one local endpoint.</span>
           </h1>
           <p className="hero-lead">
-            OpenVidia is a small local proxy that pools the free-tier keys of NVIDIA NIM behind a
-            single OpenAI-compatible URL. It picks the key, watches its rpm ladder, breaks the
-            endpoint that fails and applies the timeout of the model that actually answers.
+            OpenVidia is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and
+            Experiential behind a single OpenAI-compatible URL. Every provider has its own key pool,
+            endpoint breaker and catalog; the prefix <code>on-nim/</code>, <code>on-opr/</code>,{' '}
+            <code>on-tkr/</code> or <code>on-exp/</code> chooses it without rewriting the model.
           </p>
           <div className="cta-row">
             <a className="btn primary" href="#start">
@@ -265,7 +270,7 @@ export default function Page() {
             </div>
           </div>
           <p className="note">
-            Rust 1.89 or newer for a source build. Python and Node are not required to run the
+            Rust 1.99 or newer for a source build. Python and Node are not required to run the
             proxy; Node is used only by the dashboard tests.
           </p>
           <p className="note">
@@ -304,7 +309,8 @@ export default function Page() {
                 <FlowDiagram />
                 <ul className="list">
                   <li>
-                    A request that names a <code>provider/model</code> is never rewritten.
+                    A request that names a <code>provider/model</code> is never rewritten: only
+                    the upstream <code>model</code> field loses the provider prefix.
                   </li>
                   <li>
                     The aliases <code>openvidia</code>, <code>claude-*</code>, <code>gpt-*</code>{' '}
@@ -426,8 +432,8 @@ export default function Page() {
                   <ShotBar label="127.0.0.1:1919 · models" />
                   <img
                     src="/shots/dashboard-models.webp"
-                    width={1120}
-                    height={609}
+                    width={1264}
+                    height={640}
                     alt="The models tab of the OpenVidia dashboard: filters, search and the list of models served by the proxy."
                     loading="lazy"
                   />
@@ -609,6 +615,9 @@ export default function Page() {
             </a>
           </nav>
         </div>
+        {/* Both strings are generated constants of this repository, never input. */}
+        <div className="wrap foot-family" dangerouslySetInnerHTML={{ __html: familyFooter.en }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: familyJsonLd }} />
       </footer>
     </>
   )

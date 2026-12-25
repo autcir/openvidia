@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT || 9240)
 const DIAG = `(() => {
   const html = document.documentElement
   const blocks = [...document.querySelectorAll(
-    '.hero-in, .band, .band-head, .wrap, .cards, .card, .split, .well, .flow, .flow-node, .rows, .rows li, .callout, .docs-grid, .docs-body, .sect, .list li, .foot-in, .foot-links, .cta-row, .endpoint, .endpoint-row'
+    '.hero-in, .band, .band-head, .wrap, .cards, .card, .split, .well, .flow, .flow-node, .rows, .rows li, .callout, .docs-grid, .docs-body, .sect, .list li, .foot-in, .foot-links, .family, .family li, .cta-row, .endpoint, .endpoint-row'
   )]
   const loose = blocks
     .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -185,7 +185,7 @@ const CONTRAST = `(() => {
 })()`
 
 const TAP_TARGETS = `(() => {
-  const selectors = ['.btn', '.theme-btn', '.menu-btn', '.head-gh', '.brand-link', '.copy', '.rail nav a', '.menu-group a', '.foot-links a', '.rail-search']
+  const selectors = ['.btn', '.theme-btn', '.menu-btn', '.head-gh', '.brand-link', '.copy', '.rail nav a', '.menu-group a', '.foot-links a', '.family a', '.rail-search']
   const out = []
   for (const selector of selectors) {
     for (const el of document.querySelectorAll(selector)) {

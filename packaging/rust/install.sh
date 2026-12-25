@@ -8,6 +8,21 @@ BIN_DIR="${OPENVIDIA_BIN_DIR:-$HOME/.local/bin}"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 SERVICE=0
 
+# A unit that differs is copied aside first. Changes made by hand belong in the override file, which
+# systemd reads from openvidia-rs.service.d and no installer writes.
+install_unit() {
+    local new="$1" unit="$UNIT_DIR/openvidia-rs.service" backup
+    if [[ -e "$unit" ]] && ! cmp -s "$new" "$unit"; then
+        backup="$(mktemp "$unit.bak-$(date +%Y%m%d-%H%M%S)-XXXX")"
+        cp -L "$unit" "$backup"
+        echo "! the unit already there was different, a copy is in:"
+        echo "    $backup"
+        echo "  If you had changed it, put your lines in an override that upgrades never touch:"
+        echo "    systemctl --user edit openvidia-rs.service"
+    fi
+    install -m 644 "$new" "$unit"
+}
+
 for arg in "$@"; do
     case "$arg" in
         --service) SERVICE=1 ;;
@@ -21,7 +36,7 @@ done
 
 mkdir -p "$BIN_DIR" "$UNIT_DIR"
 install -m 755 "$DIR/openvidia-rs" "$BIN_DIR/openvidia-rs"
-install -m 644 "$DIR/openvidia-rs.service" "$UNIT_DIR/openvidia-rs.service"
+install_unit "$DIR/openvidia-rs.service"
 
 echo "✓ binary: $BIN_DIR/openvidia-rs"
 echo "✓ unit:   $UNIT_DIR/openvidia-rs.service"

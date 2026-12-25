@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="OpenVidia: local multi-key proxy control panel for NVIDIA-hosted models." />
+    <meta name="description" content="OpenVidia: local multi-provider proxy control panel for NVIDIA NIM, OpenRouter, TokenRouter and Experiential." />
     <title>OpenVidia</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="stylesheet" href="styles.css" />
@@ -42,7 +42,7 @@
         <button class="theme-btn" id="themeToggle" type="button" title="Switch theme" aria-label="Switch theme"><span id="themeLabel">Dark</span></button>
       </header>
 
-      <div class="bento">
+      <div class="bento" id="panels">
         <!-- ── STATUS (cell-status) ── -->
         <div class="bento-cell cell-status">
           <span class="indicator-dot" id="statusDot"><span class="pulse-dot running"></span></span>
@@ -109,6 +109,7 @@
               <div class="catalog-status" id="catalogStatus" role="status" aria-live="polite">Catalog not loaded</div>
               <div class="catalog-status" id="catalogInfo">Tested tools requires fresh streaming and tool-result checks.</div>
               <div class="browser-filters" id="modelFilters"></div>
+              <div class="browser-filters" id="providerFilters" role="group" aria-label="Filter models by provider"></div>
               <input type="text" class="browser-input" id="modelSearch" placeholder="Search models…" spellcheck="false" />
               <div class="browser-list" id="modelList"><div class="browser-empty">Loading…</div></div>
             </div>
@@ -134,8 +135,9 @@
                 </div>
                 <button class="btn btn-sm btn-primary" id="addKeyBtn">+ Add Key</button>
               </div>
+              <p class="model-guidance first-run-only">OpenVidia needs one key to reach the models. Create a free one at <a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noopener">build.nvidia.com</a>, then paste it here.</p>
               <div class="slide-form hidden" id="keyAddForm">
-                <input type="text" id="newKeyInput" spellcheck="false" placeholder="nvapi-…" autocomplete="off" />
+                <input type="text" id="newKeyInput" spellcheck="false" placeholder="nvapi-…" aria-label="NVIDIA API key" autocomplete="off" />
                 <div class="slide-form-actions">
                   <button class="btn btn-sm btn-primary" id="confirmAddKeyBtn">Add</button>
                   <button class="btn btn-sm" id="cancelAddKeyBtn">Cancel</button>
@@ -146,6 +148,27 @@
                 <div class="empty-desc">Add keys with the button above</div>
               </div>
               <div id="keysList" class="keys-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── PROVIDERS (per-provider pools, endpoints and catalogs) ── -->
+        <div class="bento-cell cell-providers col-span-2" data-dropdown>
+          <div class="bento-hd" data-toggle data-idx="07">
+            <span class="bento-ttl">Providers</span>
+            <span class="bento-badge" id="providerCount">0</span>
+            <span class="chevron">▸</span>
+          </div>
+          <div class="bento-body" data-body>
+            <div class="bento-body-inner">
+              <p class="model-guidance">Each provider has its own key pool, endpoint health and free-model catalog. Prefix a model with <code>on-nim/</code>, <code>on-opr/</code>, <code>on-tkr/</code> or <code>on-exp/</code> to choose one; unprefixed ids stay on NVIDIA NIM.</p>
+              <div class="catalog-status" id="providerStatus" role="status" aria-live="polite">Loading…</div>
+              <div class="provider-add">
+                <select id="providerSelect" aria-label="Provider for the new key"></select>
+                <input type="text" id="newProviderKeyInput" spellcheck="false" placeholder="Provider API key" autocomplete="off" />
+                <button class="btn btn-sm btn-primary" id="addProviderKeyBtn" type="button">Add key</button>
+              </div>
+              <div class="browser-list" id="providerList"></div>
             </div>
           </div>
         </div>

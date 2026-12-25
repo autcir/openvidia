@@ -19,8 +19,10 @@ pub enum RelayOutcome {
     ClientGone,
 }
 
-/// Forward chunks to `tx`. The first chunk is awaited up to `first_byte`, the
-/// following ones up to `between_chunks`. Empty chunks do not count as output.
+/// Forward chunks to `tx`. `first_byte` is one single budget from the start of
+/// the call to the first non-empty chunk; each following chunk is awaited up to
+/// `between_chunks`. Empty chunks never count as output and never restart
+/// `first_byte`.
 pub async fn relay_stream<S, E>(
     stream: S,
     tx: &mpsc::Sender<Bytes>,
@@ -31,12 +33,13 @@ where
     S: Stream<Item = Result<Bytes, E>>,
 {
     let mut stream = std::pin::pin!(stream);
+    let start = tokio::time::Instant::now();
     let mut committed = false;
     loop {
         let limit = if committed {
             between_chunks
         } else {
-            first_byte
+            first_byte.saturating_sub(start.elapsed())
         };
         let failed = if committed {
             RelayOutcome::FailedAfterOutput
@@ -50,6 +53,10 @@ where
             Ok(Some(Err(_))) => return failed,
             Ok(Some(Ok(chunk))) => {
                 if chunk.is_empty() {
+                    // A stream that is always ready never trips the timeout above.
+                    if !committed && start.elapsed() >= first_byte {
+                        return RelayOutcome::FailedBeforeOutput;
+                    }
                     continue;
                 }
                 if tx.send(chunk).await.is_err() {
@@ -82,5 +89,65 @@ where
             None => RelayOutcome::FailedBeforeOutput,
         },
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::stream;
+    use std::convert::Infallible;
+
+    const STEP: Duration = Duration::from_millis(100);
+
+    /// Each chunk arrives after `STEP` of paused tokio time.
+    fn delayed(chunks: &'static [&'static str]) -> impl Stream<Item = Result<Bytes, Infallible>> {
+        stream::iter(chunks).then(|chunk| async move {
+            tokio::time::sleep(STEP).await;
+            Ok::<Bytes, Infallible>(Bytes::from(*chunk))
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn delayed_empty_chunks_do_not_restart_first_byte() {
+        let endless = stream::unfold((), |()| async {
+            tokio::time::sleep(STEP).await;
+            Some((Ok::<Bytes, Infallible>(Bytes::new()), ()))
+        });
+        let (tx, mut rx) = mpsc::channel(16);
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            relay_stream(endless, &tx, Duration::from_millis(250), STEP),
+        )
+        .await;
+        assert_eq!(result, Ok(RelayOutcome::FailedBeforeOutput));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn byte_after_the_first_byte_budget_is_not_relayed() {
+        let (tx, mut rx) = mpsc::channel(16);
+        let chunks = delayed(&["", "", "a"]);
+        let result = relay_stream(chunks, &tx, Duration::from_millis(250), STEP * 2).await;
+        assert_eq!(result, RelayOutcome::FailedBeforeOutput);
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn byte_inside_the_first_byte_budget_is_relayed() {
+        let (tx, mut rx) = mpsc::channel(16);
+        let chunks = delayed(&["", "", "a"]);
+        let result = relay_stream(chunks, &tx, Duration::from_millis(350), STEP * 2).await;
+        assert_eq!(result, RelayOutcome::Completed);
+        assert_eq!(rx.try_recv(), Ok(Bytes::from("a")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn empty_body_that_ends_well_is_completed() {
+        let (tx, mut rx) = mpsc::channel(16);
+        let chunks = delayed(&["", ""]);
+        let result = relay_stream(chunks, &tx, Duration::from_millis(250), STEP * 2).await;
+        assert_eq!(result, RelayOutcome::Completed);
+        assert!(rx.try_recv().is_err());
     }
 }

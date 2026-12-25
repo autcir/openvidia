@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 use crate::embeddings::EmbeddingCache;
 use crate::model_options;
 use crate::pool::NativePool;
+use crate::providers::{self, ProviderId};
 use crate::routing::Routing;
 use crate::swap::{self, Failover};
 use crate::upstream::{ChatSender, Opened, OpenedBody, forwarded_from};
@@ -38,7 +39,8 @@ pub const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
 pub struct AppState {
     pub pool: Arc<NativePool>,
     pub up: Upstream,
-    pub breaker: EndpointBreaker,
+    pub breaker: Arc<EndpointBreaker>,
+    pub providers: Arc<crate::provider_registry::ProviderRegistry>,
     pub emb: Mutex<EmbeddingCache>,
     pub config_dir: PathBuf,
     /// Per-user data directory: the failover log lives here.
@@ -70,13 +72,20 @@ pub struct AppState {
     pub in_flight: Arc<AtomicU64>,
     /// Dynamic cap applied while the host one-minute load average is above the threshold.
     pub load_cap: LoadCap,
+    /// Milliseconds a model that has not answered lately has for its first word, while another one could
+    /// take the question.
+    pub first_word_ms: AtomicU64,
 }
 
-pub const LOAD_THRESHOLD_DEFAULT: f64 = 16.0;
+/// A model at work starts within seconds (24 Dec: under 2 s, while the dead ones gave nothing in 50).
+pub const FIRST_WORD_DEFAULT_MS: u64 = 25_000;
+
+/// Off unless somebody sets a threshold: a load of 16 is a busy laptop and an idle large server.
+pub const LOAD_THRESHOLD_DEFAULT: f64 = 0.0;
 pub const LOAD_MAX_IN_FLIGHT_DEFAULT: usize = 3;
 
-/// Host-load admission policy. The owner decided on 18 December 2026 that
-/// soliso must not run more than three OpenVidia agents while its load is above 16.
+/// Host-load admission policy, opt-in. A busy host forwards at most three requests at a time while
+/// its one-minute load is above the chosen threshold.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadCap {
     pub threshold: f64,
@@ -86,7 +95,7 @@ pub struct LoadCap {
 impl LoadCap {
     pub fn from_env() -> Self {
         Self {
-            threshold: positive_f64(
+            threshold: load_threshold(
                 std::env::var("OPENVIDIA_LOAD_THRESHOLD").ok().as_deref(),
                 LOAD_THRESHOLD_DEFAULT,
             ),
@@ -105,10 +114,11 @@ impl LoadCap {
     }
 }
 
-fn positive_f64(value: Option<&str>, default: f64) -> f64 {
+/// `0` turns the load cap off; anything unreadable or negative keeps the default.
+fn load_threshold(value: Option<&str>, default: f64) -> f64 {
     value
         .and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|v| v.is_finite() && *v > 0.0)
+        .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(default)
 }
 
@@ -195,6 +205,7 @@ pub fn try_acquire_slot(
             status: 429,
             body: json!({
                 "error": "proxy concurrency limit reached; retry shortly",
+                "reason": "slots_full",
                 "limit": limit
             }),
             retry_after: Some(5),
@@ -258,6 +269,14 @@ impl Drop for Claim {
     }
 }
 
+impl Claim {
+    /// The pool that owns the claimed key, so stream errors score the provider
+    /// that actually served the request.
+    pub fn pool(&self) -> &Arc<NativePool> {
+        &self.pool
+    }
+}
+
 pub struct Forwarded {
     pub opened: Opened,
     pub claim: Claim,
@@ -287,6 +306,24 @@ impl Failure {
     }
 }
 
+const ACCOUNT_THROTTLED: &str = "account_throttled";
+
+/// Name the refusal when no key was tried. An untouched outcome means every key was resting; a
+/// network fault leaves its message in the body and is not one of ours.
+fn with_reason(mut body: Value, outcome: &Outcome) -> Value {
+    let reason = if outcome.body == "account-wide rate limit" {
+        Some(ACCOUNT_THROTTLED)
+    } else if outcome.status.is_none() && outcome.body.is_empty() && outcome.class.is_none() {
+        Some("keys_resting")
+    } else {
+        None
+    };
+    if let (Some(reason), Some(object)) = (reason, body.as_object_mut()) {
+        object.insert("reason".into(), json!(reason));
+    }
+    body
+}
+
 pub struct Request<'a> {
     pub method: reqwest::Method,
     /// Path below the upstream base, e.g. `chat/completions`.
@@ -295,6 +332,8 @@ pub struct Request<'a> {
     pub raw_body: Option<Bytes>,
     pub headers: &'a AxumHeaders,
     pub strict_model: bool,
+    /// Models of the same route, best first, for when the chosen one does not answer.
+    pub alternatives: Vec<String>,
     /// The route may try the opt-in provider fallback before any output. The
     /// protocol shims set it for non-streaming requests; a streaming shim
     /// already wrote protocol events, so it must not replay.
@@ -360,6 +399,70 @@ fn phase_config_for(pool: &NativePool, model: &str, probe: bool) -> PhaseConfig 
     cfg
 }
 
+/// How long `model` may take to start, when `left` is what remains of the question.
+fn time_to_start(st: &AppState, model: &str, left: Duration, another: bool) -> Duration {
+    if !another {
+        return left;
+    }
+    let left = left.saturating_sub(NEXT_MODEL_TIME).max(SHORTEST_TRY);
+    if st.pool.answered_recently(model) {
+        return left;
+    }
+    left.min(Duration::from_millis(
+        st.first_word_ms.load(Ordering::Relaxed),
+    ))
+}
+
+/// How long `model` may think before the first word of its answer, while another one could answer.
+fn time_to_think(st: &AppState, model: &str, left: Duration) -> Duration {
+    let left = left.saturating_sub(NEXT_MODEL_TIME).max(SHORTEST_TRY);
+    if st.pool.answered_recently(model) {
+        return left;
+    }
+    left.min(THINKING_TIME)
+}
+
+/// For a model that has not answered lately: some spend every token of the client on reasoning.
+const THINKING_TIME: Duration = Duration::from_secs(60);
+
+/// The models of one question have this long in all to start: many clients leave at 180 s, and an
+/// error they can read is better than a closed connection. A model that started may finish.
+const QUESTION_TIME: Duration = Duration::from_secs(170);
+/// Kept for the next model while there is one.
+const NEXT_MODEL_TIME: Duration = Duration::from_secs(45);
+/// Below this a model has no fair chance to answer.
+const SHORTEST_TRY: Duration = Duration::from_secs(15);
+
+/// What a failed attempt says about its model, when another model may still answer.
+struct Unanswered {
+    reason: &'static str,
+    /// How long to leave the model aside; `None` when it was only busy.
+    rest: Option<Duration>,
+}
+
+fn unanswered(outcome: &Outcome) -> Option<Unanswered> {
+    let (reason, rest) = match (&outcome.class, outcome.status) {
+        (Some(FailureClassTag::NotServed), _) => ("not-served", Some(crate::pool::REST_NOT_SERVED)),
+        (Some(FailureClassTag::Wordless), _) => ("only-thinking", Some(crate::pool::REST_SLOW)),
+        (Some(FailureClassTag::Exhausted | FailureClassTag::QueueTimeout), _) => ("busy", None),
+        (Some(_), _) => return None,
+        (None, Some(504)) => ("slow", Some(crate::pool::REST_SLOW)),
+        (None, Some(529)) => ("busy", None),
+        (None, Some(500 | 502)) => ("failed", None),
+        _ => return None,
+    };
+    Some(Unanswered { reason, rest })
+}
+
+/// Time for one attempt: the profile of the model, inside what is left of the question.
+fn limited(mut cfg: PhaseConfig, limit: Option<Duration>) -> PhaseConfig {
+    if let Some(limit) = limit {
+        cfg.read_timeout = cfg.read_timeout.min(limit);
+        cfg.probe_timeout = cfg.probe_timeout.map(|probe| probe.min(limit));
+    }
+    cfg
+}
+
 /// Run one catch-all request through endpoints, rotation and provider fallback.
 pub async fn forward(st: &Arc<AppState>, req: Request<'_>) -> Result<Forwarded, Failure> {
     forward_inner(st, req, true).await
@@ -376,14 +479,19 @@ async fn forward_inner(
     initial_probe: bool,
 ) -> Result<Forwarded, Failure> {
     let mut permit = try_acquire_in_flight(st)?;
+    let started = std::time::Instant::now();
     let mut swap: Option<Failover> = None;
-    let mut model = req
+    let requested = req
         .payload
         .as_ref()
         .and_then(|p| p.get("model"))
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    if providers::parse_prefixed(&requested).is_some() {
+        return forward_explicit(st, req, initial_probe, permit.take(), requested).await;
+    }
+    let mut model = requested;
     let is_chat = req.path.ends_with("chat/completions");
     let streaming_chat = is_chat
         && req
@@ -422,29 +530,42 @@ async fn forward_inner(
         return Err(Failure::new(503, "no valid keys available"));
     }
 
-    if !model.is_empty() && st.pool.is_model_circuit_open(&model) {
+    let circuit_open = !model.is_empty() && st.pool.is_model_circuit_open(&model);
+    if circuit_open || (st.pool.is_resting(&model) && req.alternatives.is_empty()) {
+        let state = if circuit_open {
+            "circuit OPEN"
+        } else {
+            "resting"
+        };
         let retry = st.pool.circuit_retry_after_s(&model);
         let mut refused = "";
         let opts = model_options::load(&st.config_dir);
         if !swap::fallback_allowed(&opts, &model, strict_header(&req)) {
-            st.log(&format!("🔴 {model} circuit OPEN, fallback=off → 503"));
-            refused = "fallback disabled";
+            if circuit_open {
+                st.log(&format!("🔴 {model} circuit OPEN, fallback=off → 503"));
+                refused = "fallback disabled";
+            }
         } else {
             let pool = st.pool.clone();
-            let target =
-                swap::pick_fallback(&st.config_dir, &|m| pool.is_model_circuit_open(m), &model);
+            let target = swap::pick_fallback(
+                &st.config_dir,
+                &|m| pool.is_model_circuit_open(m) || pool.is_resting(m),
+                &model,
+            );
             match target {
                 Some(t) if req.payload.as_ref().is_some_and(Value::is_object) => {
-                    st.log(&format!("🔴 {model} circuit OPEN → failover to {t}"));
+                    st.log(&format!("🔴 {model} {state} → failover to {t}"));
                     swap = Some(Failover {
                         requested: model.clone(),
                         served: t.clone(),
-                        reason: "circuit",
+                        reason: if circuit_open { "circuit" } else { "resting" },
                     });
                     body = switch_model(st, &mut req, &t);
                     model = t;
                     candidates = st.pool.candidates(&model);
                 }
+                // Nobody can take its place: a resting model is asked again.
+                _ if !circuit_open => {}
                 _ => {
                     st.log(&format!("🔴 {model} circuit OPEN, no allowed fallback"));
                     refused = "no equal-or-stronger fallback available";
@@ -481,6 +602,9 @@ async fn forward_inner(
     let mut outcome = Outcome::default();
     let mut found: Option<(Opened, String, String)> = None; // opened, key, endpoint url
 
+    let another = !req.alternatives.is_empty();
+    let first_limit = another.then(|| time_to_start(st, &model, QUESTION_TIME, true));
+    let words = another.then(|| time_to_think(st, &model, QUESTION_TIME));
     let endpoints = st.breaker.candidates_or_all();
     let mut last_url = String::new();
     for endpoint in endpoints {
@@ -488,6 +612,7 @@ async fn forward_inner(
         last_url = url.clone();
         let mut res = rotate_once(
             st,
+            &st.pool,
             &req,
             &url,
             &model,
@@ -496,6 +621,8 @@ async fn forward_inner(
             &forward_headers,
             streaming_chat,
             initial_probe,
+            first_limit,
+            words,
         )
         .await;
         if res.outcome.class == Some(FailureClassTag::QueueTimeout) && is_chat {
@@ -503,7 +630,11 @@ async fn forward_inner(
             let opts = model_options::load(&st.config_dir);
             let target = if swap::fallback_allowed(&opts, &model, strict_header(&req)) {
                 let pool = st.pool.clone();
-                swap::pick_fallback(&st.config_dir, &|m| pool.is_model_circuit_open(m), &model)
+                swap::pick_fallback(
+                    &st.config_dir,
+                    &|m| pool.is_model_circuit_open(m) || pool.is_resting(m),
+                    &model,
+                )
             } else {
                 None
             };
@@ -521,6 +652,7 @@ async fn forward_inner(
                     eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
                     res = rotate_once(
                         st,
+                        &st.pool,
                         &req,
                         &url,
                         &model,
@@ -529,6 +661,8 @@ async fn forward_inner(
                         &forward_headers,
                         streaming_chat,
                         initial_probe,
+                        first_limit,
+                        words,
                     )
                     .await;
                 }
@@ -580,7 +714,9 @@ async fn forward_inner(
     }
     let exempt = matches!(
         outcome.class,
-        Some(FailureClassTag::Exhausted) | Some(FailureClassTag::QueueTimeout)
+        Some(
+            FailureClassTag::Exhausted | FailureClassTag::QueueTimeout | FailureClassTag::Wordless
+        )
     );
     if !exempt {
         record_final_model_failure(&st.pool, &model, &outcome);
@@ -594,63 +730,98 @@ async fn forward_inner(
             retry_after: None,
         });
     }
-    // A 404 leaves the request valid and only says this provider does not serve the
-    // model: the configured fallback is exactly the answer to that, so swap to it and
-    // try once more before returning the 404 to the client (13 Dec: 15.9k 404 in one
-    // hour while `stepfun-ai/step-5-preview`, the configured target, was healthy).
-    if outcome.class == Some(FailureClassTag::NotServed) && req.provider_fallback && !streaming_chat
-    {
-        let opts = model_options::load(&st.config_dir);
-        let target = if swap::fallback_allowed(&opts, &model, strict_header(&req)) {
+    // The request is valid, only this model did not answer: go on with the next one of the
+    // route, or with the configured fallback. Nothing was written to the client yet, so a
+    // stream can move too (13 Dec: 15.9k 404 in one hour while the configured target was healthy).
+    let mut next = std::mem::take(&mut req.alternatives).into_iter();
+    let mut asked = vec![model.clone()];
+    let origin = swap.as_ref().map_or(&model, |s| &s.requested).clone();
+    while is_chat && let Some(why) = unanswered(&outcome) {
+        if let Some(rest) = why.rest {
+            let rest = st.pool.rest_model(&model, rest);
+            st.log(&format!(
+                "💤 {model} {} → resting {} s",
+                why.reason,
+                rest.as_secs()
+            ));
+        }
+        if req.strict_model || !req.payload.as_ref().is_some_and(Value::is_object) {
+            break;
+        }
+        let routed = next.find(|m| !asked.contains(m) && !st.pool.is_model_circuit_open(m));
+        let target = routed.or_else(|| {
+            let opts = model_options::load(&st.config_dir);
             let pool = st.pool.clone();
-            swap::pick_fallback(&st.config_dir, &|m| pool.is_model_circuit_open(m), &model)
-        } else {
-            None
-        };
-        if let Some(t) = target {
-            let fresh = st.pool.candidates(&t);
-            if !fresh.is_empty() && req.payload.as_ref().is_some_and(Value::is_object) {
-                st.log(&format!("⇄ {model} not served (404) → failover to {t}"));
-                let sw = Failover {
-                    requested: model.clone(),
-                    served: t.clone(),
-                    reason: "not-served",
-                };
-                body = switch_model(st, &mut req, &t);
-                model = t;
-                eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
-                let retried = rotate_once(
-                    st,
-                    &req,
-                    &last_url,
-                    &model,
-                    &eligible,
-                    body.clone(),
-                    &forward_headers,
-                    streaming_chat,
-                    initial_probe,
-                )
-                .await;
-                if let Some((opened, key, _idx)) = retried.resp {
-                    st.breaker.mark_success(&last_url);
-                    st.success.fetch_add(1, Ordering::Relaxed);
-                    if is_chat {
-                        swap::record(&st.data_dir, &sw);
-                    }
-                    return Ok(Forwarded {
-                        opened,
-                        claim: Claim {
-                            pool: st.pool.clone(),
-                            key,
+            // Without a route only a model that is absent or silent is replaced, as set by the user.
+            (why.rest.is_some() && swap::fallback_allowed(&opts, &model, strict_header(&req)))
+                .then(|| {
+                    swap::pick_fallback(
+                        &st.config_dir,
+                        &|m| {
+                            pool.is_model_circuit_open(m)
+                                || pool.is_resting(m)
+                                || asked.iter().any(|a| a == m)
                         },
-                        model,
-                        provider: None,
-                        swap: Some(sw),
-                        permit,
-                    });
-                }
-                outcome = retried.outcome;
-            }
+                        &model,
+                    )
+                })
+                .flatten()
+        });
+        let left = QUESTION_TIME.saturating_sub(started.elapsed());
+        let Some(target) = target.filter(|_| left >= SHORTEST_TRY) else {
+            break;
+        };
+        let fresh = st.pool.candidates(&target);
+        if fresh.is_empty() {
+            break;
+        }
+        st.log(&format!("⇄ {model} {} → failover to {target}", why.reason));
+        let sw = Failover {
+            requested: origin.clone(),
+            served: target.clone(),
+            reason: why.reason,
+        };
+        body = switch_model(st, &mut req, &target);
+        model = target;
+        asked.push(model.clone());
+        eligible = fresh.iter().map(|(_, k)| k.clone()).collect();
+        let another = next.len() > 0;
+        let limit = time_to_start(st, &model, left, another);
+        let words = another.then(|| time_to_think(st, &model, left));
+        let retried = rotate_once(
+            st,
+            &st.pool,
+            &req,
+            &last_url,
+            &model,
+            &eligible,
+            body.clone(),
+            &forward_headers,
+            streaming_chat,
+            initial_probe,
+            Some(limit),
+            words,
+        )
+        .await;
+        if let Some((opened, key, _idx)) = retried.resp {
+            st.breaker.mark_success(&last_url);
+            st.success.fetch_add(1, Ordering::Relaxed);
+            swap::record(&st.data_dir, &sw);
+            return Ok(Forwarded {
+                opened,
+                claim: Claim {
+                    pool: st.pool.clone(),
+                    key,
+                },
+                model,
+                provider: None,
+                swap: Some(sw),
+                permit,
+            });
+        }
+        outcome = retried.outcome;
+        if let Some(status) = outcome.status.filter(|status| *status != 0) {
+            last_status = status;
         }
     }
     if req.provider_fallback
@@ -672,9 +843,32 @@ async fn forward_inner(
             status: 429,
             body: json!({
                 "error": "upstream rate limit applies to the whole account, not to individual keys — rotating cannot help. Retry shortly.",
+                "reason": ACCOUNT_THROTTLED,
                 "last_upstream_status": 429
             }),
             retry_after: Some(15),
+        });
+    }
+    if asked.len() > 1
+        || matches!(
+            unanswered(&outcome),
+            Some(Unanswered { reason: "slow", .. })
+        )
+    {
+        return Err(Failure {
+            status: last_status,
+            body: with_reason(
+                json!({
+                    "error": format!(
+                        "no answer from {} ({}). Choose another model in the dashboard, or allow a fallback there.",
+                        asked.join(", "),
+                        error_message(&outcome, "no first byte")
+                    ),
+                    "last_upstream_status": last_status
+                }),
+                &outcome,
+            ),
+            retry_after: None,
         });
     }
     let mut msg = String::from("all keys exhausted");
@@ -686,9 +880,232 @@ async fn forward_inner(
     }
     Err(Failure {
         status: last_status,
-        body: json!({"error": error_message(&outcome, &msg), "last_upstream_status": last_status}),
+        body: with_reason(
+            json!({"error": error_message(&outcome, &msg), "last_upstream_status": last_status}),
+            &outcome,
+        ),
         retry_after: None,
     })
+}
+
+/// Explicit `on-<provider>/<model>` requests: strip the prefix only in the
+/// upstream payload, use that provider's pool and breaker, never swap to a
+/// different model silently. Cross-provider failover only follows the explicit
+/// `provider-failover.json` map and never runs for strict requests.
+async fn forward_explicit(
+    st: &Arc<AppState>,
+    req: Request<'_>,
+    initial_probe: bool,
+    permit: Option<InFlightPermit>,
+    requested_model: String,
+) -> Result<Forwarded, Failure> {
+    let is_chat = req.path.ends_with("chat/completions");
+    let streaming_chat = is_chat
+        && req
+            .payload
+            .as_ref()
+            .and_then(|p| p.get("stream"))
+            .and_then(Value::as_bool)
+            == Some(true);
+    let forward_headers = forwarded_from(req.headers);
+    let mut targets = vec![requested_model.clone()];
+    if req.provider_fallback && !req.strict_model {
+        let map = providers::load_failover_map(&st.config_dir);
+        if let Some(extra) = map.get(&requested_model) {
+            for target in extra {
+                if !targets.contains(target) {
+                    targets.push(target.clone());
+                }
+            }
+        }
+    }
+    let mut last_status: u16 = 503;
+    let mut last_target = requested_model.clone();
+    let mut last_outcome = Outcome::default();
+    let mut had_attempt = false;
+    let mut previous_reason = "unavailable";
+    let mut circuit_retry: Option<u64> = None;
+    for target in &targets {
+        let Some((provider, upstream)) = providers::parse_prefixed(target) else {
+            continue;
+        };
+        let Some(runtime) = st.providers.get(provider) else {
+            previous_reason = "unavailable";
+            continue;
+        };
+        last_target = target.clone();
+        let pool_model = if provider == ProviderId::Nim {
+            upstream.to_string()
+        } else {
+            target.clone()
+        };
+        if runtime.pool.is_model_circuit_open(&pool_model) {
+            let retry = runtime.pool.circuit_retry_after_s(&pool_model);
+            circuit_retry = Some(retry);
+            previous_reason = "circuit";
+            last_status = 503;
+            st.log(&format!("🔴 {target} circuit OPEN"));
+            continue;
+        }
+        let candidates = runtime.pool.candidates(&pool_model);
+        if candidates.is_empty() {
+            st.log(&format!("✗ No valid keys available for {target}"));
+            previous_reason = "no-keys";
+            last_status = 503;
+            continue;
+        }
+        let eligible: HashSet<String> = candidates.iter().map(|(_, k)| k.clone()).collect();
+        let body = explicit_body(st, &req, provider, upstream);
+        let mut outcome = Outcome::default();
+        let mut found: Option<(Opened, String)> = None;
+        for endpoint in runtime.breaker.candidates_or_all() {
+            let url = format!("{endpoint}{}", req.path);
+            let res = rotate_once(
+                st,
+                &runtime.pool,
+                &req,
+                &url,
+                &pool_model,
+                &eligible,
+                body.clone(),
+                &forward_headers,
+                streaming_chat,
+                initial_probe,
+                None,
+                None,
+            )
+            .await;
+            outcome = res.outcome;
+            if let Some((opened, key, _idx)) = res.resp {
+                runtime.breaker.mark_success(&url);
+                found = Some((opened, key));
+                break;
+            }
+            let status = outcome.status.unwrap_or(0);
+            if status >= 500 && status != 504 {
+                runtime.breaker.mark_failure(&url);
+            }
+            if matches!(
+                outcome.class,
+                Some(FailureClassTag::Deterministic) | Some(FailureClassTag::QueueTimeout)
+            ) {
+                break;
+            }
+        }
+        if let Some((opened, key)) = found {
+            st.success.fetch_add(1, Ordering::Relaxed);
+            let swap = (target != &requested_model).then(|| Failover {
+                requested: requested_model.clone(),
+                served: target.clone(),
+                reason: previous_reason,
+            });
+            if is_chat && let Some(sw) = &swap {
+                swap::record(&st.data_dir, sw);
+            }
+            return Ok(Forwarded {
+                opened,
+                claim: Claim {
+                    pool: runtime.pool.clone(),
+                    key,
+                },
+                model: target.clone(),
+                provider: Some(provider.id().to_string()),
+                swap,
+                permit,
+            });
+        }
+        had_attempt = true;
+        last_outcome = outcome;
+        if let Some(s) = last_outcome.status.filter(|s| *s != 0) {
+            last_status = s;
+        }
+        let exempt = matches!(
+            last_outcome.class,
+            Some(FailureClassTag::Exhausted) | Some(FailureClassTag::QueueTimeout)
+        );
+        if !exempt {
+            record_final_model_failure(&runtime.pool, &pool_model, &last_outcome);
+        }
+        if last_outcome.class == Some(FailureClassTag::Deterministic) {
+            crate::compact::note_context_limit(&st.config_dir, &pool_model, &last_outcome.body);
+            return Err(Failure {
+                status: if last_status == 0 { 400 } else { last_status },
+                body: json!({
+                    "error": error_message(&last_outcome, "request rejected"),
+                    "last_upstream_status": last_status
+                }),
+                retry_after: None,
+            });
+        }
+        previous_reason = if last_outcome.class == Some(FailureClassTag::NotServed) {
+            "not-served"
+        } else {
+            "unavailable"
+        };
+    }
+    if !had_attempt {
+        if previous_reason == "circuit"
+            && let Some(retry) = circuit_retry
+        {
+            return Err(Failure {
+                status: 503,
+                body: json!({
+                    "error": circuit_message(&last_target, retry, "circuit open")
+                }),
+                retry_after: Some(retry),
+            });
+        }
+        return Err(Failure::new(
+            503,
+            format!("no valid keys available for {last_target}"),
+        ));
+    }
+    if last_outcome.class == Some(FailureClassTag::QueueTimeout) {
+        return Err(Failure {
+            status: 503,
+            body: json!({
+                "error": queue_message(&last_target),
+                "last_upstream_status": 503
+            }),
+            retry_after: Some(QUEUE_RETRY_AFTER_S),
+        });
+    }
+    let mut msg = String::from("all keys exhausted");
+    msg.push_str(&format!(" for {last_target}"));
+    Err(Failure {
+        status: last_status,
+        body: with_reason(
+            json!({
+                "error": error_message(&last_outcome, &msg),
+                "last_upstream_status": last_status
+            }),
+            &last_outcome,
+        ),
+        retry_after: None,
+    })
+}
+
+/// Outbound body for an explicit provider request: only the `model` field loses
+/// its prefix (and NIM still receives its own profile normalization and model
+/// options, which never touch the other providers' payloads).
+fn explicit_body(
+    st: &AppState,
+    req: &Request<'_>,
+    provider: ProviderId,
+    upstream: &str,
+) -> Option<Bytes> {
+    let payload = req.payload.as_ref()?;
+    if !payload.is_object() {
+        return req.raw_body.clone();
+    }
+    let mut outbound = payload.clone();
+    outbound["model"] = json!(upstream);
+    if provider == ProviderId::Nim {
+        model_options::apply(&st.config_dir, &mut outbound);
+        let profile = crate::model_profiles::get(Some(upstream));
+        crate::model_profiles::normalize_payload(&profile, &mut outbound);
+    }
+    serde_json::to_vec(&outbound).ok().map(Bytes::from)
 }
 
 fn strict_header(req: &Request<'_>) -> Option<&'static str> {
@@ -739,6 +1156,7 @@ fn switch_model(st: &AppState, req: &mut Request<'_>, target: &str) -> Option<By
 #[allow(clippy::too_many_arguments)]
 async fn rotate_once(
     st: &Arc<AppState>,
+    pool: &Arc<NativePool>,
     req: &Request<'_>,
     url: &str,
     model: &str,
@@ -747,15 +1165,31 @@ async fn rotate_once(
     forward_headers: &reqwest::header::HeaderMap,
     streaming_chat: bool,
     initial_probe: bool,
+    limit: Option<Duration>,
+    words: Option<Duration>,
 ) -> ov_rotation::engine::PhaseResult<Opened> {
+    // Other providers get the request as it was written: not all of them stream every model.
+    let streamed =
+        (req.path == "chat/completions" && !streaming_chat && Arc::ptr_eq(pool, &st.pool))
+            .then(|| crate::whole::as_stream(body.as_deref()?))
+            .flatten();
+    let whole = streamed.is_some();
+    let body = streamed.or(body);
+    let mut forward = forward_headers.clone();
+    if whole {
+        let events = reqwest::header::HeaderValue::from_static("text/event-stream");
+        forward.insert("accept", events);
+    }
     let sender = ChatSender {
         client: &st.up.client,
         gate: &st.up.gate,
         method: req.method.clone(),
         url: url.to_string(),
         body,
-        forward: forward_headers.clone(),
+        forward,
         prepare_chat_stream: streaming_chat,
+        whole,
+        words,
         idle: st.up.between_chunks,
     };
     let log_tag = if req.path == "models" {
@@ -764,11 +1198,11 @@ async fn rotate_once(
         "catch-all"
     };
     rotation_phase(
-        &*st.pool,
+        &**pool,
         &sender,
         model,
         eligible,
-        &phase_config_for(&st.pool, model, initial_probe),
+        &limited(phase_config_for(pool, model, initial_probe), limit),
         log_tag,
         req.caller.as_deref().unwrap_or_default(),
     )
@@ -817,6 +1251,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_silent_model_rests_and_a_wrong_request_stays_where_it_is() {
+        let outcome = |status, class| Outcome {
+            status: Some(status),
+            body: String::new(),
+            class,
+        };
+        let slow = unanswered(&outcome(504, None)).unwrap();
+        assert_eq!(
+            (slow.reason, slow.rest),
+            ("slow", Some(crate::pool::REST_SLOW))
+        );
+        assert!(unanswered(&outcome(529, None)).unwrap().rest.is_none());
+        assert!(unanswered(&outcome(400, Some(FailureClassTag::Deterministic))).is_none());
+        assert!(unanswered(&outcome(429, None)).is_none());
+        // 170 s for the question, 45 of them kept for the model after this one.
+        let first = QUESTION_TIME - NEXT_MODEL_TIME;
+        let cfg = limited(phase_config("moonshotai/kimi-k3.1-pro", false), Some(first));
+        assert_eq!(cfg.read_timeout, Duration::from_secs(125));
+    }
+
+    #[test]
     fn load_cap_never_loosens_the_static_limit() {
         let cap = LoadCap {
             threshold: 16.0,
@@ -850,15 +1305,30 @@ mod tests {
     }
 
     #[test]
+    fn the_load_cap_is_off_until_a_threshold_is_set() {
+        let limit = |value| {
+            let cap = LoadCap {
+                threshold: load_threshold(value, LOAD_THRESHOLD_DEFAULT),
+                max_in_flight: LOAD_MAX_IN_FLIGHT_DEFAULT,
+            };
+            effective_in_flight_limit(0, Some(40.0), &cap)
+        };
+        for off in [None, Some("0"), Some("-1"), Some("x")] {
+            assert_eq!(limit(off), 0, "{off:?}");
+        }
+        assert_eq!(limit(Some("16")), 3);
+    }
+
+    #[test]
     fn load_cap_env_defaults_and_bounds() {
         let cap = LoadCap {
-            threshold: positive_f64(Some("16"), 16.0),
+            threshold: load_threshold(Some("16"), 16.0),
             max_in_flight: load_max_in_flight(Some("3")),
         };
         assert_eq!(cap.threshold, 16.0);
         assert_eq!(cap.max_in_flight, 3);
-        assert_eq!(positive_f64(Some("0"), 16.0), 16.0);
-        assert_eq!(positive_f64(Some("x"), 16.0), 16.0);
+        assert_eq!(load_threshold(Some("0"), 16.0), 0.0);
+        assert_eq!(load_threshold(Some("x"), 16.0), 16.0);
         assert_eq!(load_max_in_flight(None), 3);
         assert_eq!(load_max_in_flight(Some("0")), 3);
         assert_eq!(load_max_in_flight(Some("9")), 3);
@@ -880,6 +1350,7 @@ mod tests {
         let denied = try_acquire_slot(2, &counter).expect_err("third must be refused");
         assert_eq!(denied.status, 429);
         assert_eq!(denied.retry_after, Some(5));
+        assert_eq!(denied.body["reason"], json!("slots_full"));
         drop(first);
         let reused = try_acquire_slot(2, &counter).unwrap();
         assert!(reused.is_some());
@@ -888,6 +1359,24 @@ mod tests {
         drop(reused);
         assert_eq!(counter.load(Ordering::Relaxed), 0);
         assert!(try_acquire_slot(0, &counter).unwrap().is_none());
+    }
+
+    #[test]
+    fn only_a_refusal_of_ours_gets_a_reason() {
+        let named =
+            |outcome: Outcome| with_reason(json!({"error": "x"}), &outcome)["reason"].clone();
+        assert_eq!(named(Outcome::default()), json!("keys_resting"));
+        let said = |status, body: &str| Outcome {
+            status,
+            body: body.into(),
+            class: None,
+        };
+        assert_eq!(
+            named(said(Some(429), "account-wide rate limit")),
+            json!("account_throttled")
+        );
+        assert_eq!(named(said(Some(429), "slow down")), Value::Null);
+        assert_eq!(named(said(None, "connection refused")), Value::Null);
     }
 
     #[test]

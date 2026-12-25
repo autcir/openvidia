@@ -64,6 +64,18 @@ bootstrap writes `data-theme` on `<html>`, which is the only attribute the
 stylesheet keys off, so a stored preference, the system setting and the
 absence of storage all resolve the same way.
 
+## Our other sites
+
+The list at the bottom of the page and the hidden data that name the publisher
+are generated: `lib/family-footer.ts` and `app/family-footer.css` come from
+`packages/family-footer` of our `platform` repository. The site builds from the
+committed files and never needs that repository. To refresh them, from there:
+
+```bash
+node packages/family-footer/bin/family-footer.js --site openvidia --lang en --format ts --out <site>/lib/family-footer.ts
+node packages/family-footer/bin/family-footer.js --site openvidia --format css --out <site>/app/family-footer.css
+```
+
 ## Publish
 
 `main` publishes the site through `.github/workflows/pages.yml`: it installs

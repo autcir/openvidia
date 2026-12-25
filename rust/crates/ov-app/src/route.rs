@@ -9,14 +9,18 @@ use std::sync::PoisonError;
 
 use axum::http::HeaderMap;
 
+use crate::app::ROUTING_FILE;
 use crate::forward::{AppState, Failure};
-use crate::routing::{Rules, Selection, route_key};
+use crate::routing::{self, route_key};
 use serde_json::{Value, json};
 
 pub const ROUTE_HEADER: &str = "x-openvidia-route";
 pub const AGENT_HEADER: &str = "x-openvidia-agent";
+const RETRY_AFTER_S: u64 = 15;
 const TEXT_LIMIT: usize = 65_536;
 const LONG_REQUEST: usize = 12_000;
+/// A question this long states a case, not a one-line errand.
+const WORDY_REQUEST: usize = 800;
 
 fn contains_any(text: &str, needles: &[&str]) -> bool {
     needles.iter().any(|needle| text.contains(needle))
@@ -58,6 +62,51 @@ fn request_text(body: &Value) -> String {
     text
 }
 
+/// English, then Italian, then Spanish. Words the languages share appear once.
+#[rustfmt::skip]
+const WEAK_ASKS: &[&str] = &[
+    " explain ", " why ", " step by step ", " cause ", " causes ", " trade offs ", " tradeoffs ",
+    " compare ", " diagnose ", " deadlock ", " race condition ", " concurrency ", " under load ",
+    " edge cases ", " design ", " derive ",
+    " spiega ", " spiegami ", " perché ", " passo passo ", " passo per passo ", " causa ",
+    " confronta ", " valuta ", " diagnostica ", " concorrenza ", " sotto carico ", " casi limite ",
+    " ragiona ", " ricava ",
+    " explica ", " por qué ", " paso a paso ", " causas ", " compara ", " evalúa ",
+    " concurrencia ", " bajo carga ", " casos límite ", " razona ",
+];
+
+/// Lowercase words separated by single spaces, with one at each end, so that `" why "` matches the
+/// word and not a piece of another one ("causa" is not "causale").
+fn spaced_words(text: &str) -> String {
+    let mut out = String::from(" ");
+    for word in text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+    {
+        out.push_str(word);
+        out.push(' ');
+    }
+    out
+}
+
+/// Signs of source code that prose does not carry.
+fn holds_code(text: &str) -> bool {
+    text.contains("```")
+        || ["::", "=>", "->", "();", ".await", "&&", "||", "!=", "=="]
+            .iter()
+            .filter(|sign| text.contains(**sign))
+            .count()
+            >= 2
+}
+
+/// How hard a request reads, from several weak signs: two are needed, so one polite "explain" or
+/// one long paragraph alone does not move a small job to a slow model.
+fn weak_signs(text: &str) -> usize {
+    let words = spaced_words(text);
+    let asks = WEAK_ASKS.iter().filter(|ask| words.contains(**ask)).count();
+    asks.min(2) + usize::from(text.len() >= WORDY_REQUEST) + usize::from(holds_code(text))
+}
+
 /// Classify aliases without a model call or any network access. Unknown prose keeps
 /// the active model; only the declared task families produce a route key.
 pub fn automatic_key(body: &Value) -> Option<String> {
@@ -72,8 +121,8 @@ pub fn automatic_key(body: &Value) -> Option<String> {
     // `max_tokens` is a client cap (Claude Code always sends a large one), not evidence
     // of a hard task: it never decides the difficulty here.
     let long = text.len() >= LONG_REQUEST || message_count > 12;
-    let difficult = long
-        || contains_any(
+    let difficult =
+        long || contains_any(
             &text,
             &[
                 "analizza",
@@ -89,8 +138,17 @@ pub fn automatic_key(body: &Value) -> Option<String> {
                 "complex",
                 "security audit",
                 "architecture",
+                "analyze",
+                "analyse",
+                "analiza",
+                "arquitectura",
+                "demuestra",
+                "seguridad",
+                "matemática",
+                "mathematic",
+                "optimiza",
             ],
-        );
+        ) || weak_signs(&text) >= 2;
     let duration = if long { "lunga" } else { "breve" };
     let difficulty = if difficult { "difficile" } else { "medio" };
 
@@ -102,6 +160,7 @@ pub fn automatic_key(body: &Value) -> Option<String> {
             "extract",
             "campi strutturati",
             "named entities",
+            "extrae",
             "in formato json",
             "solo json",
         ],
@@ -114,6 +173,7 @@ pub fn automatic_key(body: &Value) -> Option<String> {
             "classify",
             "categoria",
             "categorize",
+            "clasifica",
             "etichetta",
             "sentiment",
         ],
@@ -137,6 +197,8 @@ pub fn automatic_key(body: &Value) -> Option<String> {
                 "refactor",
                 "compilatore",
                 "compiler",
+                "código",
+                "función",
                 "sql",
             ],
         );
@@ -152,6 +214,7 @@ pub fn automatic_key(body: &Value) -> Option<String> {
             "risposta breve",
             "traduci",
             "translate",
+            "traduce",
         ],
     );
     let kind = if extraction {
@@ -184,14 +247,24 @@ fn automatic_alias(model: &str) -> bool {
         || model.starts_with("gpt-")
 }
 
-/// `Ok(Some(model))` when a route picks a model, `Ok(None)` to keep the request as is,
+/// The model a route picked and the ones to try, in order, when it does not answer.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub model: String,
+    pub then: Vec<String>,
+}
+
+/// `Ok(Some(choice))` when a route picks a model, `Ok(None)` to keep the request as is,
 /// `Err` (503 with `Retry-After`) when the route has no usable model and no
 /// equal-or-stronger one: never a weaker model in silence.
+///
+/// A hard route is followed by the models that did at least as well as its own on the hard tasks
+/// of the bench. A resting model goes to the end of the list, so it is tried only as a last resort.
 pub fn choose(
     st: &AppState,
     headers: &HeaderMap,
     body: Option<&Value>,
-) -> Result<Option<String>, Failure> {
+) -> Result<Option<Choice>, Failure> {
     let explicit = headers
         .get(ROUTE_HEADER)
         .and_then(|v| v.to_str().ok())
@@ -209,28 +282,91 @@ pub fn choose(
         return Ok(None);
     };
     let agent = headers.get(AGENT_HEADER).and_then(|v| v.to_str().ok());
-    let routing = st.routing.lock().unwrap_or_else(PoisonError::into_inner);
-    let rules = Rules {
-        // Proof of capability is not stored yet: a model counts as usable while its circuit is closed.
-        has_proof: &|m| !st.pool.is_model_circuit_open(m),
-        order: &|models| st.traffic.order(models),
-        equal_or_stronger: &|_| None,
-        retry_after_s: 15,
+    let mut routing = st.routing.lock().unwrap_or_else(PoisonError::into_inner);
+    // An edited table applies to the next request, like the presets and the model options. A
+    // missing or half-written file leaves the last good one.
+    if let Ok(text) = std::fs::read_to_string(st.config_dir.join(ROUTING_FILE)) {
+        let table = routing::parse(&text);
+        if !table.rotte.is_empty() {
+            *routing = table;
+        }
+    }
+    let Some(listed) = routing.models(&key, agent) else {
+        return Ok(None);
     };
-    match routing.select(&key, agent, &rules) {
-        Selection::Model(m) | Selection::Fallback(m) => Ok(Some(m)),
-        Selection::NoRoute => Ok(None),
-        Selection::Unavailable { retry_after_s } => Err(Failure {
+    // Proof of capability is not stored yet: a model counts as usable while its circuit is
+    // closed and it answered at least one of its recent requests.
+    let usable = |m: &String| !st.pool.is_model_circuit_open(m) && !st.traffic.is_silent(m);
+    let mut chain = st
+        .traffic
+        .order(listed.iter().filter(|m| usable(m)).cloned().collect());
+    if key.split(':').nth(1) == Some("difficile") {
+        let scores = crate::bench::hard_scores(&bench_file(st));
+        let mut others = as_good_as(&listed, &scores);
+        others.retain(usable);
+        // All of them are good enough: the ones known to answer today come first.
+        others.sort_by_key(|m| !st.pool.answered_recently(m));
+        chain.extend(others);
+    }
+    let (ready, resting): (Vec<_>, Vec<_>) =
+        chain.into_iter().partition(|m| !st.pool.is_resting(m));
+    let mut chain = ready.into_iter().chain(resting);
+    match chain.next() {
+        Some(model) => Ok(Some(Choice {
+            model,
+            then: chain.collect(),
+        })),
+        None => Err(Failure {
             status: 503,
-            body: json!({"error": format!("no model with a valid proof for route {key}; retry in {retry_after_s} seconds")}),
-            retry_after: Some(retry_after_s),
+            body: json!({"error": format!("no model with a valid proof for route {key}; retry in {RETRY_AFTER_S} seconds")}),
+            retry_after: Some(RETRY_AFTER_S),
         }),
     }
+}
+
+/// A bench next to the configuration wins over the one the Team job writes in the cache.
+fn bench_file(st: &AppState) -> std::path::PathBuf {
+    let own = st.config_dir.join("banco.json");
+    if own.exists() {
+        return own;
+    }
+    crate::bench::default_paths(&crate::setup::home()).0
+}
+
+/// Models outside `listed` whose hard score is not below the first scored model of the list.
+/// Without a score to compare with, nothing is added: a guess is not a proof.
+fn as_good_as(listed: &[String], scores: &[(String, f64)]) -> Vec<String> {
+    let Some(floor) = listed
+        .iter()
+        .find_map(|m| scores.iter().find(|(s, _)| s == m).map(|(_, score)| *score))
+    else {
+        return Vec::new();
+    };
+    scores
+        .iter()
+        .filter(|(m, score)| *score >= floor && !listed.contains(m))
+        .map(|(m, _)| m.clone())
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_model_as_good_on_hard_tasks_joins_a_hard_route() {
+        let scores: Vec<(String, f64)> = [
+            ("mini", 1.0),
+            ("super", 0.77),
+            ("first", 0.75),
+            ("light", 0.4),
+        ]
+        .map(|(m, s)| (m.to_string(), s))
+        .into();
+        let listed = ["first".to_string(), "mini".to_string()];
+        assert_eq!(as_good_as(&listed, &scores), ["super"]);
+        assert!(as_good_as(&["unknown".to_string()], &scores).is_empty());
+    }
 
     #[test]
     fn classifies_declared_task_families() {
@@ -260,6 +396,55 @@ mod tests {
             automatic_key(&json!({"messages": [{"content": "Ciao"}]})),
             None
         );
+    }
+
+    /// The first one used to go to the lightest model.
+    #[test]
+    fn a_hard_question_is_hard_in_the_three_languages() {
+        for question in [
+            "A Rust service keeps a tokio::sync::Mutex guard across an .await on a database call, inside a select! with a 5 s timeout branch. Under load some requests hang for minutes although the timeout exists. Explain step by step the two most likely causes, how to tell them apart with one measurement, and write the corrected function.",
+            "Un servizio Rust tiene il lock durante una chiamata al database. Spiega passo passo perché alcune richieste restano ferme e scrivi la funzione corretta.",
+            "Un servicio Rust mantiene el lock durante una llamada. Explica paso a paso por qué se bloquea y escribe la función corregida.",
+        ] {
+            assert_eq!(
+                automatic_key(&json!({"messages": [{"role": "user", "content": question}]}))
+                    .as_deref(),
+                Some("codice:difficile:breve"),
+                "{question}"
+            );
+        }
+    }
+
+    #[test]
+    fn length_and_code_count_without_any_keyword() {
+        let code = "```rust\nlet a = b;\n```\n";
+        let short = json!({"input": format!("{code}Rename the variable.")});
+        assert_eq!(automatic_key(&short).as_deref(), Some("codice:medio:breve"));
+        let case = "The worker reads a row and writes it back. ".repeat(20);
+        let long = json!({"input": format!("{code}{case}")});
+        assert_eq!(
+            automatic_key(&long).as_deref(),
+            Some("codice:difficile:breve")
+        );
+    }
+
+    /// One weak sign is not enough: small jobs stay on the fast models.
+    #[test]
+    fn small_jobs_stay_small() {
+        for (question, key) in [
+            ("Explain this Python function.", "codice:medio:breve"),
+            ("Traduci: perché no?", "veloce:facile:breve"),
+            (
+                "Estrai la causale del bonifico, solo JSON.",
+                "estrazione:facile:breve",
+            ),
+        ] {
+            assert_eq!(
+                automatic_key(&json!({"input": question})).as_deref(),
+                Some(key),
+                "{question}"
+            );
+        }
     }
 
     #[test]

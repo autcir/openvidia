@@ -54,6 +54,24 @@ export function compare({ cargo, sitePackage, fallback }) {
   return problems;
 }
 
+/**
+ * The oldest Rust we promise is the pinned one, because it is the one the checks
+ * build with. The README said 1.89 long after a dependency had stopped reading it.
+ */
+export function compareRust({ cargo, toolchain, readme, page }) {
+  const pinned = toolchain?.match(/^channel = "([^"]+)"/m)?.[1];
+  if (!pinned) return ['rust/rust-toolchain.toml: no channel'];
+  const copies = {
+    'rust/Cargo.toml': cargo?.match(/^rust-version = "([^"]+)"/m)?.[1],
+    'README.md badge': readme?.match(/badge\/Rust-([\d.]+)%2B/)?.[1],
+    'README.md': readme?.match(/([\d.]+) or newer is required/)?.[1],
+    'site/app/page.tsx': page?.match(/Rust ([\d.]+) or newer/)?.[1],
+  };
+  return Object.entries(copies)
+    .filter(([, found]) => found !== pinned)
+    .map(([where, found]) => `${where} asks for Rust ${found ?? 'nothing'}, the pinned one is ${pinned}`);
+}
+
 /** Runs the check against a checkout and returns the problems it found. */
 export function inspect(root) {
   const read = (path) => {
@@ -66,11 +84,17 @@ export function inspect(root) {
   const cargo = read('rust/Cargo.toml');
   const pkg = read('site/package.json');
   const page = read('site/app/page.tsx');
+  const rust = compareRust({
+    cargo,
+    toolchain: read('rust/rust-toolchain.toml'),
+    readme: read('README.md'),
+    page,
+  });
   return compare({
     cargo: cargo === null ? null : cargoVersion(cargo),
     sitePackage: pkg === null ? null : packageVersion(pkg),
     fallback: page === null ? null : pageFallback(page),
-  });
+  }).concat(rust);
 }
 
 function main(argv) {

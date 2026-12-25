@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use ov_app::app::{Built, build_with};
+use ov_app::traffic::{Outcome, TrafficSample};
 use ov_rotation::engine::{KeyPool, ModelResult};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -60,6 +61,8 @@ async fn env_full(
     if let Some(r) = routing {
         std::fs::write(dir.path().join("instradamento.json"), r.to_string()).unwrap();
     }
+    // Without it the routes read the bench of whoever runs the tests.
+    std::fs::write(dir.path().join("banco.json"), "{}").unwrap();
     let data_path = data.path().to_path_buf();
     let built = build_with(dir.path(), 1919, false, data_path.clone()).unwrap();
     Env {
@@ -493,4 +496,285 @@ async fn a_404_without_a_fallback_is_returned_as_is() {
     )
     .await;
     assert_eq!(status, 404, "{body}");
+}
+
+fn failed(model: &str) -> TrafficSample {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    TrafficSample {
+        ts,
+        requested_model: model.into(),
+        served_model: model.into(),
+        provider: None,
+        ttft_s: None,
+        total_s: 90.0,
+        completion_tokens: None,
+        outcome: Outcome::HttpError,
+        status: Some(504),
+        client: None,
+        client_addr: None,
+        reason: None,
+    }
+}
+
+const HARD: &str = "Analizza e dimostra la sicurezza di questa architettura.";
+
+// 2026-12-23: both models of the hard routes had not answered for days, their circuits were closed
+// again after two minutes, and every hard request waited for the whole timeout.
+#[tokio::test]
+async fn a_route_skips_a_model_that_only_failed_lately() {
+    let route = |models: &[&str]| {
+        let entries: Vec<Value> = models.iter().map(|m| json!({"modello": m})).collect();
+        json!({"rotte": {"ragionamento:difficile:breve": entries}})
+    };
+    let e = env_with_routing(route(&[KIMI, LIGHTNING])).await;
+    mount_model(&e.server, KIMI, chat_ok(KIMI)).await;
+    mount_model(&e.server, LIGHTNING, chat_ok(LIGHTNING)).await;
+    for _ in 0..5 {
+        e.built.state.traffic.record(failed(KIMI));
+    }
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], LIGHTNING);
+
+    // The table is read again: with only the silent model the answer is an immediate 503.
+    std::fs::write(
+        e._dir.path().join("instradamento.json"),
+        route(&[KIMI]).to_string(),
+    )
+    .unwrap();
+    let (status, headers, _) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 503);
+    assert!(headers.contains_key("retry-after"));
+
+    // A half-written table changes nothing.
+    std::fs::write(e._dir.path().join("instradamento.json"), "{\"rotte\": {").unwrap();
+    let (status, _, _) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 503);
+}
+
+fn hard_route(models: &[&str]) -> Value {
+    let entries: Vec<Value> = models.iter().map(|m| json!({"modello": m})).collect();
+    json!({"rotte": {"ragionamento:difficile:breve": entries}})
+}
+
+fn write_bench(e: &Env, scores: &[(&str, f64)]) {
+    let timed: Vec<_> = scores.iter().map(|(m, score)| (*m, *score, 100)).collect();
+    write_timed_bench(e, &timed);
+}
+
+fn write_timed_bench(e: &Env, scores: &[(&str, f64, u32)]) {
+    let models: serde_json::Map<String, Value> = scores
+        .iter()
+        .map(|(m, score, seconds)| {
+            let hard = json!({"ruoli": {"difficile": {"punteggio": score, "secondi": seconds, "dettaglio": {"a": "8/8", "b": "8/8", "c": "6/8"}}}});
+            (format!("openvidia/{m}"), hard)
+        })
+        .collect();
+    std::fs::write(
+        e._dir.path().join("banco.json"),
+        json!({"modelli": models}).to_string(),
+    )
+    .unwrap();
+}
+
+async fn asked_times(e: &Env, model: &str) -> usize {
+    let requests = e.server.received_requests().await.unwrap();
+    requests
+        .iter()
+        .filter(|r| {
+            serde_json::from_slice::<Value>(&r.body).is_ok_and(|body| body["model"] == model)
+        })
+        .count()
+}
+
+// 2026-12-24: the first model of the hard routes disappeared from the provider and the next ones
+// were silent. Every hard question paid for all of them and came back with an error.
+#[tokio::test]
+async fn a_hard_question_reaches_a_model_as_good_as_the_missing_ones() {
+    let gone = || ResponseTemplate::new(404).set_body_string("Not found for account");
+    let e = env_with_routing(hard_route(&[KIMI, DEAD])).await;
+    write_bench(&e, &[(KIMI, 0.75), (LIGHTNING, 0.4), (ALIVE, 1.0)]);
+    mount_model(&e.server, KIMI, gone()).await;
+    mount_model(&e.server, DEAD, gone()).await;
+    mount_model(&e.server, LIGHTNING, chat_ok(LIGHTNING)).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    assert_eq!(
+        headers["x-openvidia-failover"],
+        format!("{KIMI} -> {ALIVE}; motivo=not-served")
+    );
+
+    // The missing models rest: the next question goes straight to the one that answers.
+    let (status, headers, _) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200);
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    assert_eq!(asked_times(&e, KIMI).await, 1);
+    assert_eq!(asked_times(&e, DEAD).await, 1);
+    assert_eq!(asked_times(&e, LIGHTNING).await, 0, "a weaker model");
+}
+
+// 2026-12-24: every replacement was good enough. The slowest ones came first and used up the question.
+#[tokio::test]
+async fn among_good_enough_models_the_quickest_at_hard_tasks_answers() {
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    let bench = [
+        (KIMI, 0.75, 98),
+        (DEAD, 1.0, 1801),
+        (ALIVE, 0.775, 178),
+        (LIGHTNING, 0.4, 9),
+    ];
+    write_timed_bench(&e, &bench);
+    let gone = ResponseTemplate::new(404).set_body_string("Not found for account");
+    mount_model(&e.server, KIMI, gone).await;
+    for model in [DEAD, ALIVE, LIGHTNING] {
+        mount_model(&e.server, model, chat_ok(model)).await;
+    }
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+}
+
+#[tokio::test]
+async fn a_stream_moves_to_the_next_model_before_the_first_byte() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    mount_model(
+        &e.server,
+        KIMI,
+        ResponseTemplate::new(404).set_body_string("404 page not found"),
+    )
+    .await;
+    let chunk = json!({"choices": [{"index": 0, "delta": {"content": "hello"}}]});
+    let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+    mount_model(
+        &e.server,
+        ALIVE,
+        ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"),
+    )
+    .await;
+    for uri in ["/v1/chat/completions", "/v1/messages"] {
+        let (status, _, _) = post(
+            &e.built.router,
+            uri,
+            json!({"model": "openvidia", "stream": true, "max_tokens": 16,
+                   "messages": [{"role": "user", "content": HARD}]}),
+        )
+        .await;
+        assert_eq!(status, 200, "{uri}");
+    }
+    assert_eq!(asked_times(&e, ALIVE).await, 2);
+    assert_eq!(asked_times(&e, KIMI).await, 1);
+}
+
+fn quiet(e: &Env) {
+    let first_word = &e.built.state.first_word_ms;
+    first_word.store(800, std::sync::atomic::Ordering::Relaxed);
+}
+
+// 2026-12-24: two silent models used 125 of the 170 seconds, and the third had no time to write.
+#[tokio::test]
+async fn a_silent_model_does_not_use_up_the_time_of_the_next_one() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    quiet(&e);
+    let never = std::time::Duration::from_secs(60);
+    mount_model(&e.server, KIMI, chat_ok(KIMI).set_delay(never)).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let started = std::time::Instant::now();
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+    assert!(e.built.state.pool.is_resting(KIMI));
+    let (live, valid) = e.built.state.pool.count_live();
+    assert_eq!((live, valid), (1, 1), "the key is free again");
+}
+
+#[tokio::test]
+async fn a_retired_model_rests_like_a_missing_one() {
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    let retired = "The model has reached its end of life and is no longer available.";
+    let retired = ResponseTemplate::new(410).set_body_string(retired);
+    mount_model(&e.server, KIMI, retired).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    let said = headers["x-openvidia-failover"].to_str().unwrap();
+    assert!(said.ends_with("motivo=not-served"), "{said}");
+    assert!(e.built.state.pool.is_resting(KIMI));
+}
+
+// 2026-12-24: the best model of the bench spent 3000 tokens thinking. The client got 200 and no word.
+#[tokio::test]
+async fn a_model_that_only_thinks_gives_way_to_one_that_answers() {
+    let thinks = || {
+        let piece = json!({"choices": [{"index": 0, "delta": {"reasoning_content": "hm"}}]});
+        let end = json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]});
+        let sse = format!("data: {piece}\n\ndata: {end}\n\ndata: [DONE]\n\n");
+        ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream")
+    };
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let e = env_with_routing(hard_route(&[KIMI, ALIVE])).await;
+    mount_model(&e.server, KIMI, thinks()).await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["x-openvidia-served-model"], ALIVE);
+    let said = headers["x-openvidia-failover"].to_str().unwrap();
+    assert!(said.ends_with("motivo=only-thinking"), "{said}");
+    assert!(e.built.state.pool.is_resting(KIMI));
+    assert_eq!(asked_times(&e, KIMI).await, 1, "another key thinks as much");
+
+    // Alone, it gives what it has: the reasoning, and the reason why it stopped.
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    mount_model(&e.server, KIMI, thinks()).await;
+    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["choices"][0]["finish_reason"], "length");
+}
+
+// The client wants one JSON; the provider is asked for a stream, so silence shows at once.
+#[tokio::test]
+async fn a_whole_answer_is_put_together_from_a_stream() {
+    let e = env_with_routing(hard_route(&[ALIVE])).await;
+    let piece =
+        |text: &str| json!({"id": "c1", "choices": [{"index": 0, "delta": {"content": text}}]});
+    let sse = format!(
+        "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+        piece("he"),
+        piece("llo")
+    );
+    let streamed = ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream");
+    mount_model(&e.server, ALIVE, streamed).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, headers, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(headers["content-type"], "application/json");
+    assert_eq!(body["object"], "chat.completion");
+    assert_eq!(body["choices"][0]["message"]["content"], "hello");
+    let sent = &e.server.received_requests().await.unwrap()[0].body;
+    let sent: Value = serde_json::from_slice(sent).unwrap();
+    assert_eq!(sent["stream"], true);
+}
+
+// A rest is an order of preference, never a refusal.
+#[tokio::test]
+async fn a_resting_model_still_answers_when_it_is_the_only_one() {
+    let e = env_with_routing(hard_route(&[KIMI])).await;
+    mount_model(&e.server, KIMI, chat_ok(KIMI)).await;
+    let pool = &e.built.state.pool;
+    pool.rest_model(KIMI, std::time::Duration::from_secs(300));
+    assert!(pool.is_resting(KIMI));
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": HARD}]});
+    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!pool.is_resting(KIMI), "an answer ends the rest");
 }

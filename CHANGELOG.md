@@ -5,37 +5,57 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [4.0.0] - 2026-12-25
 
 ### Added
 
+- Multi-provider proxy with explicit model prefixes: `on-nim/` (NVIDIA NIM,
+  also every unprefixed legacy id), `on-opr/` (OpenRouter), `on-tkr/`
+  (TokenRouter) and `on-exp/` (Experiential).
+- Per-provider key pools, endpoint breakers, base URLs, health, RPM tracking
+  and catalog caches (`providers.rs`, `provider_registry.rs`).
+- `provider-keys.json` for non-NIM keys (or `OPENVIDIA_*_KEYS` variables) and
+  `provider-endpoints.json` for base URL overrides.
+- Merged `/v1/models` catalog: legacy NIM rows stay unprefixed, each configured
+  provider contributes prefixed rows with metadata, health, validation and
+  `free` flags.
+- Explicit cross-provider failover through `provider-failover.json`, disabled
+  by `X-OpenVidia-Strict-Model: 1`, with visible `X-OpenVidia-Provider`,
+  `X-OpenVidia-Served-Model` and `X-OpenVidia-Failover` headers.
+- Dashboard Providers panel (pools, catalogs, endpoint health, add/remove
+  provider keys) and provider model filter.
+- `/ops/providers`, `/ops/keys?provider=`, `/api/providers`,
+  `/api/provider-keys/add` and `/api/provider-keys/remove`.
+- Provider catalogs list free models only by default: OpenRouter, TokenRouter
+  and Experiential rows must be marked free (`:free`/`-free`) or have every
+  published price at zero. `OPENVIDIA_INCLUDE_PAID=1` includes paid models.
+- Model ids with `:` (for example `on-exp/gpt-6-luna:free`) are valid in model
+  selection, presets and validation.
+- Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
+  ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
+  bridges.
+- `OPENVIDIA_LOAD_THRESHOLD`, off by default: above that one-minute load average at most 3 requests are forwarded at a time.
 - `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
-
-### Changed
-
-- On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
-
-- Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
-  tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks
-  and Shellcheck. `.github/workflows/ci.yml` is removed. The site publish and the release stay on GitHub workflows.
-
-### Added
-
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
   `site/package.json` and the page fallback, and the Site build job runs it, so
   the published install snippet cannot drift from the binary again.
 - The Site build job runs `npm run check`, the browser checks in
   `site/README.md`, on the export it just built.
 
-### Fixed
-
-- The shipped systemd unit no longer sets `OPENVIDIA_HTTP2=0`. That line came
-  from the Python front end and contradicted the documented default; the Rust
-  client negotiates HTTP/2 with ALPN and falls back to HTTP/1.1 when the
-  upstream or a proxy refuses, so nothing needs to disable it.
-
 ### Changed
 
+- `install.sh` copies a systemd unit that differs from ours to `openvidia-rs.service.bak-<date>` before it writes the new one,
+  and says so. Your own lines belong in `systemctl --user edit openvidia-rs.service`: no installer touches that file.
+- Extra provider keys from the environment go in `OPENVIDIA_OPENROUTER_KEYS`, `OPENVIDIA_TOKENROUTER_KEYS` and
+  `OPENVIDIA_EXPERIENTIAL_KEYS`, separated by commas. Generic names such as `OPENROUTER_API_KEY` are never read.
+- Protocol adapters and the dashboard treat non-NIM providers as pass-through:
+  only the upstream `model` field loses its prefix; NIM thinking/effort options
+  and compaction apply only to NIM.
+- `/ready` and `/health` count keys across all configured providers.
+- On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
+- Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
+  tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks
+  and Shellcheck. `.github/workflows/ci.yml` is removed. The site publish and the release stay on GitHub workflows.
 - The public page names the Windows zip next to the Linux tarball, with the
   download name, `install.ps1` and the `%APPDATA%\openvidia` configuration
   directory.
@@ -45,6 +65,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `wayfinder` tracker for the Python graph engine moved from `docs/` to
   `docs/archive/python/`, and the finished Rust improvement loop moved to
   `docs/archive/rust/loop/`: both describe work that is not in `main`.
+
+### Fixed
+
+- The dashboard asks the provider before it saves a key. An invented key was stored and shown as live. If the provider
+  does not answer in time the key is saved and the message says it is not checked yet.
+- Without a key the dashboard says so, and shows the key form first with the link to get one. It used to show a green
+  light, with the form below the fold.
+- Adding the first key loads the model list at once instead of within a minute.
+- The status panel no longer breaks its labels into pairs of letters: it has a row of its own at every width.
+- A new user lands on the list of chat models, with whole buttons on a phone, instead of on an empty list.
+- The All list shows the models that can chat. Embedding, safety and detection models appear when you search for them,
+  and `/v1/models` marks them with `"chat": false`.
+- `openvidia-rs run codex` reaches OpenVidia. Codex ignores `OPENAI_BASE_URL`, so the prompt went to
+  `api.openai.com` unless `~/.codex/config.toml` had a provider block. The provider is now on the command line of that run.
+- Building from source without rustup needs Rust 1.99, as the README now says.
+- `openvidia-rs setup` connects an OpenCode that was just installed. It used to skip it, because
+  OpenCode writes no configuration file until somebody creates one.
+- `model: auto` no longer offers again a model that just failed, and says what to do when none answers.
+- A hard question asked in English or Spanish reaches the strong model. The words that marked a
+  request as hard were almost all Italian, so it went to a light one.
+- A model that the provider no longer serves or has retired, or that stays silent, rests for a few minutes and is tried again later. The question moves to the next model of its route within the same 170 seconds, and the answer names both models. A hard question can also go to a model that did as well on the hard tasks of the bench. While another model can answer, one that has not answered lately has 25 seconds to start and, for a whole answer, one minute to stop thinking and write. A model that spends every token on reasoning gives way to the next one instead of returning an empty answer.
+- NVIDIA is always asked to stream. A client that wants a whole answer still gets one JSON: OpenVidia puts it together. A model that writes a long answer is no longer cut, and a silent one is found at once.
+- A connection that breaks is tried again instead of being reported as a slow model.
+- A request without streaming is no longer cut after 90 seconds when its model is allowed more.
+- Nemotron 3 Ultra gets 170 seconds before the first byte instead of 45. Without streaming, long
+  answers came back as `504`.
+- When the proxy itself refuses a request, the error body and the traffic log carry a `reason`:
+  `slots_full`, `keys_resting` or `account_throttled`.
+- A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and
+  point at `setup`, which never asked for one. A key of any provider is enough: only NVIDIA keys used to count.
+- `install.sh` builds with the pinned Rust toolchain. It used the default one of the machine, whatever its version.
+- `setup`, `run` and the dashboard snippets name the installed command, `openvidia-rs`.
+- A route no longer picks a model whose recent requests all failed: its circuit
+  closes again after two minutes, so each hard request waited for the whole
+  timeout. With no other model in the route the answer is an immediate 503.
+- An edited `instradamento.json` applies to the next request, without a restart.
+- The Antigravity model picker keeps our models in one section per provider
+  when the proxy merges them into Google's real `fetchAvailableModels` answer:
+  they are no longer appended to every Google group, which hid the provider
+  sections and listed `openvidia` twice.
+- The shipped systemd unit no longer sets `OPENVIDIA_HTTP2=0`. That line came
+  from the Python front end and contradicted the documented default; the Rust
+  client negotiates HTTP/2 with ALPN and falls back to HTTP/1.1 when the
+  upstream or a proxy refuses, so nothing needs to disable it.
 
 ## [3.0.3] - 2026-12-14
 

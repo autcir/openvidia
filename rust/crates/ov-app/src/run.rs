@@ -40,9 +40,12 @@ fn openai_env(port: u16) -> BTreeMap<String, String> {
 /// The shipped table (`_DEFAULT_CLI_TARGETS`).
 pub fn defaults(port: u16) -> BTreeMap<String, Target> {
     let base_url = format!("{}/v1", root_url(port));
-    let codex_note = format!(
-        "Codex may also need a provider block in ~/.codex/config.toml, and it starts in a read-only sandbox.\n  If it does not pick up the proxy, add once:\n\n    model = \"openvidia\"\n    model_provider = \"openvidia\"\n\n    [model_providers.openvidia]\n    name = \"OpenVidia\"\n    base_url = \"{base_url}\"\n    env_key = \"{ENV_VAR}\"\n    wire_api = \"responses\"\n\n  To let it write files, pass --sandbox workspace-write (13 Dec: without it the answer arrives and the file never appears)."
+    // Codex ignores OPENAI_BASE_URL and would talk to api.openai.com, so the
+    // provider goes on its command line, for this process only.
+    let codex_provider = format!(
+        "model_providers.openvidia={{name=\"OpenVidia\",base_url=\"{base_url}\",env_key=\"{ENV_VAR}\",wire_api=\"responses\"}}"
     );
+    let codex_note = "Codex talks to OpenVidia for this run only; ~/.codex/config.toml is not touched.\n  It starts in a read-only sandbox: to let it write files, pass --sandbox workspace-write.".to_string();
     let mut targets = BTreeMap::new();
     targets.insert(
         "opencode".to_string(),
@@ -82,7 +85,17 @@ pub fn defaults(port: u16) -> BTreeMap<String, Target> {
     targets.insert(
         "codex".to_string(),
         Target {
-            argv: vec!["codex".to_string()],
+            argv: [
+                "codex",
+                "-c",
+                "model=\"openvidia\"",
+                "-c",
+                "model_provider=\"openvidia\"",
+                "-c",
+                &codex_provider,
+            ]
+            .map(str::to_string)
+            .to_vec(),
             env: openai_env(port),
             note: Some(codex_note),
         },
@@ -182,7 +195,7 @@ fn is_executable(path: &Path) -> bool {
     }
 }
 
-fn which(command: &str) -> Option<PathBuf> {
+pub(crate) fn which(command: &str) -> Option<PathBuf> {
     let direct = Path::new(command);
     if direct.is_absolute() || command.contains(std::path::MAIN_SEPARATOR) {
         return is_executable(direct).then(|| direct.to_path_buf());
@@ -250,7 +263,7 @@ fn exec_child(executable: &Path, argv: &[String], env: &BTreeMap<String, String>
 pub fn run_cmd(args: &[String], port: u16, dir: &Path) -> i32 {
     let targets = cli_targets(port, dir);
     let Some((name, rest)) = args.split_first() else {
-        println!("Usage: openvidia run <cli> [args...]");
+        println!("Usage: openvidia-rs run <cli> [args...]");
         println!(
             "Known: {}",
             targets.keys().cloned().collect::<Vec<_>>().join(", ")
@@ -280,7 +293,7 @@ pub fn run_cmd(args: &[String], port: u16, dir: &Path) -> i32 {
 
     if !port_is_open(port) {
         println!(
-            "⚠ Nothing is serving {} — start it with `openvidia` first.",
+            "⚠ Nothing is serving {} — start it with `openvidia-rs` first.",
             root_url(port)
         );
     }
@@ -315,13 +328,20 @@ mod tests {
             "http://localhost:1919"
         );
         assert_eq!(targets["claude"].env["ANTHROPIC_API_KEY"], "ignored");
-        assert!(
-            targets["codex"]
-                .note
-                .as_deref()
-                .unwrap_or("")
-                .contains("[model_providers.openvidia]")
-        );
+    }
+
+    #[test]
+    fn codex_gets_the_provider_on_its_command_line() {
+        // OPENAI_BASE_URL alone sent the prompt to api.openai.com (Codex 0.170).
+        let argv = defaults(1939)["codex"].argv.clone();
+        assert_eq!(argv[0], "codex");
+        assert!(argv.contains(&"model_provider=\"openvidia\"".to_string()));
+        assert!(argv.iter().any(|arg| {
+            arg.starts_with("model_providers.openvidia=")
+                && arg.contains("base_url=\"http://localhost:1939/v1\"")
+                && arg.contains("env_key=\"OPENVIDIA_API_KEY\"")
+                && arg.contains("wire_api=\"responses\"")
+        }));
     }
 
     #[test]
@@ -359,7 +379,6 @@ mod tests {
         let targets = defaults(1919);
         let codex = targets["codex"].note.as_deref().unwrap();
         assert!(codex.contains("--sandbox workspace-write"), "{codex}");
-        assert!(codex.contains("model_provider"), "{codex}");
         let claude = targets["claude"].note.as_deref().unwrap();
         assert!(claude.contains("--permission-mode acceptEdits"), "{claude}");
     }

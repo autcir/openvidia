@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cargoVersion, compare, pageFallback, packageVersion } from './check-versions.mjs';
+import { cargoVersion, compare, compareRust, pageFallback, packageVersion } from './check-versions.mjs';
 
 const CARGO = `[workspace]
 members = ["crates/*"]
@@ -50,4 +50,19 @@ test('a missing copy is reported instead of passing', () => {
   assert.equal(cargoVersion('[workspace.package]\nedition = "2024"\n'), null);
   assert.equal(packageVersion('not json'), null);
   assert.equal(pageFallback("const RELEASE = '3.0.3'"), null);
+});
+
+test('the promised Rust is the pinned Rust', () => {
+  const good = {
+    cargo: 'rust-version = "1.99"\n',
+    toolchain: '[toolchain]\nchannel = "1.99"\n',
+    readme: 'badge/Rust-1.99%2B-orange\n1.99 or newer is required.',
+    page: 'Rust 1.99 or newer for a source build.',
+  };
+  assert.deepEqual(compareRust(good), []);
+  assert.deepEqual(compareRust({ ...good, cargo: 'rust-version = "1.89"\n' }), [
+    'rust/Cargo.toml asks for Rust 1.89, the pinned one is 1.99',
+  ]);
+  assert.equal(compareRust({ ...good, readme: null }).length, 2);
+  assert.equal(compareRust({ ...good, toolchain: null }).length, 1);
 });

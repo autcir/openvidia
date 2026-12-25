@@ -26,11 +26,7 @@ function brainPaths() {
   const cfg = readJsonSafe(cfgPath);
   const fromCfg = cfg && Array.isArray(cfg.brainPaths) ? cfg.brainPaths.filter((p) => typeof p === 'string') : [];
   if (fromCfg.length > 0) return fromCfg;
-  const defaults = [
-    join(HOME, 'Documents', 'cbrain', '00_Ufficio', 'Lezioni_er0s.md'),
-    join(HOME, '.claude', 'CLAUDE.md'),
-  ];
-  return defaults;
+  return [join(HOME, '.claude', 'CLAUDE.md')];
 }
 
 function dataPaths() {

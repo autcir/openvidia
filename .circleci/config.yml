@@ -49,6 +49,20 @@ jobs:
             - ~/.cargo/bin
             - rust/target
 
+  linux:
+    executor: rust
+    steps:
+      - checkout
+      - run:
+          name: Package
+          command: packaging/rust/package.sh
+      - run:
+          name: Collect the package
+          command: mkdir -p out && cp rust/target/package/*.tar.gz* out/
+      - store_artifacts:
+          path: out
+          destination: linux
+
   dashboard:
     executor: node
     steps:
@@ -88,7 +102,10 @@ jobs:
           command: |
             ZIP="rust/target/package/openvidia-rs-$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)-x86_64-pc-windows-gnu.zip"
             unzip -l "$ZIP" | tail -6
-            sha256sum "$ZIP" rust/target/package/*.zip.sha256
+            (cd rust/target/package && sha256sum -c ./*.zip.sha256)
+            mkdir -p out && cp "$ZIP" "$ZIP.sha256" out/
+      - store_artifacts:
+          path: out
       - save_cache:
           key: cargo-win-v1-{{ arch }}-{{ checksum "rust/Cargo.lock" }}
           paths:
@@ -144,11 +161,15 @@ jobs:
       - run:
           name: Installer test
           command: sh scripts/get.test.sh
+      - run:
+          name: Installed unit test
+          command: sh scripts/install-unit.test.sh
 
 workflows:
   ci:
     jobs:
       - rust
+      - linux
       - dashboard
       - plugins
       - windows

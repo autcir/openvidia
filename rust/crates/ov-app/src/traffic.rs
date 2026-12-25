@@ -18,6 +18,8 @@ const WINDOW: usize = 256;
 const ORDER_WINDOW: usize = 20;
 const MIN_ORDER_SAMPLES: usize = 5;
 const MAX_LOG_BYTES: u64 = 1_000_000;
+/// How long a run of failures speaks for a model. After it, one request tries the model again.
+const SILENT_FOR_S: u64 = 2 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,6 +50,10 @@ pub struct TrafficSample {
     /// The peer address the router saw for that request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_addr: Option<String>,
+    /// Why this proxy refused without an answer from upstream: `slots_full`, `keys_resting` or
+    /// `account_throttled`. The three ask for different cures and all read 429 without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug)]
@@ -155,6 +161,35 @@ impl TrafficStore {
         models
     }
 
+    /// Whether every recent request to this model failed. A circuit resets after two minutes, so a
+    /// model that has been down for hours kept taking a request and holding it until the timeout.
+    ///
+    /// A rate limit is about the key and a closed connection about the client: neither counts.
+    pub fn is_silent(&self, model: &str) -> bool {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        self.is_silent_at(model, now)
+    }
+
+    fn is_silent_at(&self, model: &str, now: u64) -> bool {
+        let all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(series) = all.get(model) else {
+            return false;
+        };
+        let recent: Vec<&TrafficSample> = series
+            .iter()
+            .rev()
+            .filter(|s| s.outcome != Outcome::ClientDisconnected && s.status != Some(429))
+            .take(ORDER_WINDOW)
+            .collect();
+        recent.len() >= MIN_ORDER_SAMPLES
+            && recent[0].ts.saturating_add(SILENT_FOR_S) >= now
+            && !recent
+                .iter()
+                .any(|s| matches!(s.outcome, Outcome::Complete | Outcome::Incomplete))
+    }
+
     pub fn snapshot(&self) -> Value {
         let all = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
         let mut models: Vec<_> = all.iter().collect();
@@ -260,6 +295,7 @@ pub struct Observation {
     started: Instant,
     ttft_s: Option<f64>,
     completion_tokens: Option<u64>,
+    reason: Option<String>,
     finished: bool,
 }
 
@@ -274,6 +310,7 @@ impl Observation {
             started: Instant::now(),
             ttft_s: None,
             completion_tokens: None,
+            reason: None,
             finished: false,
         }
     }
@@ -321,6 +358,15 @@ impl Observation {
         self.finish_with(outcome, status);
     }
 
+    /// End with the refusal the client is about to read, keeping the reason its body carries.
+    pub fn refused(&mut self, status: u16, body: &Value) {
+        self.reason = body
+            .get("reason")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        self.finish_with(Outcome::HttpError, Some(status));
+    }
+
     fn finish_with(&mut self, outcome: Outcome, status: Option<u16>) {
         if self.finished {
             return;
@@ -347,6 +393,7 @@ impl Observation {
             status,
             client: self.caller.user_agent.clone(),
             client_addr: self.caller.peer.map(|peer| peer.to_string()),
+            reason: self.reason.clone(),
         });
     }
 }
@@ -378,6 +425,7 @@ mod tests {
             status: None,
             client: None,
             client_addr: None,
+            reason: None,
         }
     }
 
@@ -399,6 +447,30 @@ mod tests {
         }
         let models = vec!["slow/ok".into(), "fast/flaky".into()];
         assert_eq!(store.order(models), ["slow/ok", "fast/flaky"]);
+    }
+
+    #[test]
+    fn a_model_that_only_failed_is_silent_until_it_answers_or_time_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TrafficStore::load(dir.path());
+        for _ in 0..4 {
+            store.record(sample("vendor/down", 1.0, Outcome::HttpError));
+        }
+        assert!(!store.is_silent_at("vendor/down", 1), "too few to say");
+        store.record(sample("vendor/down", 1.0, Outcome::HttpError));
+        store.record(sample("vendor/down", 1.0, Outcome::ClientDisconnected));
+        assert!(store.is_silent_at("vendor/down", 1));
+        assert!(!store.is_silent_at("vendor/down", 2 + SILENT_FOR_S));
+        store.record(sample("vendor/down", 1.0, Outcome::Complete));
+        assert!(!store.is_silent_at("vendor/down", 1));
+
+        for _ in 0..9 {
+            let mut limited = sample("vendor/busy", 1.0, Outcome::HttpError);
+            limited.status = Some(429);
+            store.record(limited);
+        }
+        assert!(!store.is_silent_at("vendor/busy", 1), "a limit of the key");
+        assert!(!store.is_silent_at("vendor/new", 1));
     }
 
     #[test]

@@ -39,9 +39,12 @@ pub const DEFAULT_PROFILE: ModelProfile = profile("default", 60, 1, false);
 
 /// `EXACT_OVERRIDES`.
 const EXACT: [(&str, ModelProfile); 2] = [
+    // Without streaming the first byte comes when the whole answer is written, and this model often
+    // needs more than the 45 s of its family. 170 s stays below the 180 s many clients wait, so
+    // they read the error instead of leaving first. The fast models keep the 45 s.
     (
         "nvidia/nemotron-3-ultra-550b-a55b",
-        profile("nvidia/nemotron-3-ultra-550b-a55b", 45, 1, true),
+        profile("nvidia/nemotron-3-ultra-550b-a55b", 170, 1, true),
     ),
     (
         "deepseek-ai/deepseek-v4.1-flash",
@@ -208,8 +211,15 @@ mod tests {
     fn resolution_order_is_exact_namespace_then_keyword() {
         assert_eq!(
             get(Some("nvidia/nemotron-3-ultra-550b-a55b")).read_timeout,
-            Duration::from_secs(45)
+            Duration::from_secs(170)
         );
+        // Only the strong model waits longer: the rest of its family still fails fast.
+        for fast in [
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        ] {
+            assert_eq!(get(Some(fast)).read_timeout, Duration::from_secs(45));
+        }
         assert!(get(Some("nvidia/nemotron-3-ultra-550b-a55b")).supports_thinking);
         assert_eq!(
             get(Some("mistralai/mistral-large-4-1t-a52b")).read_timeout,

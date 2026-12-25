@@ -566,6 +566,7 @@ async fn summarize(
             raw_body: None,
             headers: &headers,
             strict_model: true,
+            alternatives: Vec::new(),
             provider_fallback: false,
             caller: Some("openvidia compaction".to_string()),
         },
