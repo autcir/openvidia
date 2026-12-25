@@ -5,6 +5,7 @@ let allModels = []
 let presets = []
 let _logEntries = 0
 let modelFilter = 'tested'
+let filterChosen = false
 let keyFilter = 'active'
 let providers = []
 let providerFilter = 'all'
@@ -166,6 +167,7 @@ function renderFirstRun(on) {
   const grid = $('panels')
   if (on) { grid.classList.add('first-run'); $('keyAddForm').classList.remove('hidden') }
   else grid.classList.remove('first-run')
+  renderCatalogStatus()
 }
 
 async function updateRunningState() {
@@ -179,7 +181,7 @@ async function updateRunningState() {
     if (st.port) $('portDisplay').textContent = String(st.port)
     $('stopBtn').style.display = running ? '' : 'none'
     $('startBtn').style.display = running ? 'none' : ''
-    $('hKeyCount').textContent = `${total} keys`
+    $('hKeyCount').textContent = `${total} ${total === 1 ? 'key' : 'keys'}`
     renderUpstream(st.upstream)
   } catch (_) {
     $('statusText').textContent = 'Offline'
@@ -499,7 +501,7 @@ function renderFilters() {
     else if (f === 'recent') { b.textContent = 'Recent'; b.title = 'Recent free chat API models from NVIDIA Build, ordered by official update date; recency is not a quality ranking' }
     else if (f === 'starred') b.innerHTML = `★ Favorites <span class="filter-count">${presets.length}</span>`
     else b.textContent = 'All'
-    b.onclick = () => { modelFilter = f; renderFilters(); renderModelList(); renderCatalogStatus() }
+    b.onclick = () => { filterChosen = true; modelFilter = f; renderFilters(); renderModelList(); renderCatalogStatus() }
     c.appendChild(b)
   })
 }
@@ -521,6 +523,12 @@ function renderCatalogStatus() {
     ? `Recent: ${count} free chat API models from NVIDIA Build’s latest page. Ordered by update date, not benchmark strength.${Number.isFinite(officialTime) ? ' Metadata checked ' + new Date(officialTime).toLocaleString() + '.' : ''}${catalogMetadata.stale ? ' Metadata is stale; showing the last successful refresh.' : ''} All lists every chat model; search also finds the others.`
     : 'Recent metadata is unavailable. Open All for the complete API catalog; previews without API access are not selectable.'
   $('catalogInfo').className = `catalog-status${catalogMetadata.stale || !count ? ' warn' : ''}`
+  if (firstRun) {
+    status.className = $('catalogInfo').className = 'catalog-status'
+    status.textContent = 'The models appear here after you add a key.'
+    $('catalogInfo').textContent = ''
+    $('modelList').textContent = ''
+  }
 }
 
 async function fetchModels() {
@@ -540,6 +548,8 @@ async function fetchModels() {
     catalogRefreshedAt = new Date()
     catalogError = ''
     await loadModel()
+    // Nothing chosen and nothing tested yet: the tested list would be an empty first screen.
+    if (!filterChosen && modelFilter === 'tested' && !activeModel && !allModels.some(m => m.validation)) modelFilter = 'all'
     renderFilters(); renderModelList(); renderUsage()
   } catch (e) {
     catalogError = e.name === 'AbortError' ? 'Request timed out' : e.message
@@ -1314,7 +1324,7 @@ async function pollBench() {
     // Draw the key list immediately, before the catalog finishes: keys must be
     // visible even when /v1/models is slow or timed out (defect D10).
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
-    if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
+    if (keys.length) toast(`${keys.length} ${keys.length === 1 ? 'key' : 'keys'} loaded`, 'ok')
     await loadModel()
     await loadPresets()
     await loadCloudScope()
@@ -1322,7 +1332,7 @@ async function pollBench() {
     // Enrich the key list with stats once they arrive; do not change what the
     // list shows once the catalog is loaded.
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
-    if (keys.length) toast(`${keys.length} keys loaded`, 'ok')
+    if (keys.length) toast(`${keys.length} ${keys.length === 1 ? 'key' : 'keys'} loaded`, 'ok')
   } catch (e) { toast(e && e.message ? e.message : 'Request failed', 'error') }
   await updateRunningState()
   renderCliTabs()

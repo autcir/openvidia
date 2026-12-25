@@ -651,6 +651,7 @@ header{
 .browser-item.unavailable .browser-info{opacity:.55}
 
 .model-guidance{font-size:var(--nv-fs-2);color:var(--nv-text-2);line-height:1.55;margin:0 0 var(--nv-s-2)}
+.model-guidance a{color:var(--nv-accent);text-underline-offset:3px}
 .model-guidance code{font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);overflow-wrap:anywhere}
 .validation-badge{
   font-family:var(--nv-font-mono);font-size:var(--nv-fs-1);line-height:1.4;margin-top:2px;
@@ -677,6 +678,9 @@ header{
 @media(max-width:700px){
   .cell-status{flex-wrap:wrap}
   .status-info{grid-template-columns:minmax(0,1fr)}
+  .indicator-dot{align-self:flex-start;margin-top:6px}
+  .status-acts{flex:1 0 100%}
+  .status-acts .btn{flex:1}
 }
 
 /* ── Responsive: tablet ──────────────────────── */

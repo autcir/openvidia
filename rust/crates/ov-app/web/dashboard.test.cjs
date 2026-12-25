@@ -668,3 +668,15 @@ test('without a key the page asks for one first, and stops asking once it has it
   assert.equal(d.nodes.get('statusText').textContent, 'Running')
   assert.equal(d.nodes.get('panels').classList.contains('first-run'), false)
 })
+
+test('with no model chosen and none tested the page opens on All, unless a filter was picked', async () => {
+  const catalog = { data: [{ id: 'a/chat', chat: true }] }
+  const fetch = async url => reply(url === '/v1/models' ? catalog : { model: '' })
+  const d = dashboard(fetch)
+  await d.run('fetchModels()')
+  assert.equal(d.run('modelFilter'), 'all')
+  const picked = dashboard(fetch)
+  picked.run('filterChosen = true')
+  await picked.run('fetchModels()')
+  assert.equal(picked.run('modelFilter'), 'tested')
+})
