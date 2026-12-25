@@ -432,8 +432,8 @@ export default function Page() {
                   <ShotBar label="127.0.0.1:1919 · models" />
                   <img
                     src="/shots/dashboard-models.webp"
-                    width={1120}
-                    height={609}
+                    width={1264}
+                    height={640}
                     alt="The models tab of the OpenVidia dashboard: filters, search and the list of models served by the proxy."
                     loading="lazy"
                   />

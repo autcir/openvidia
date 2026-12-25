@@ -73,7 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Without a key the dashboard says so, and shows the key form first with the link to get one. It used to show a green
   light, with the form below the fold.
 - Adding the first key loads the model list at once instead of within a minute.
-- At half a screen the status panel no longer breaks its labels into pairs of letters.
+- The status panel no longer breaks its labels into pairs of letters: it has a row of its own at every width.
+- A new user lands on the list of chat models, with whole buttons on a phone, instead of on an empty list.
 - The All list shows the models that can chat. Embedding, safety and detection models appear when you search for them,
   and `/v1/models` marks them with `"chat": false`.
 - `openvidia-rs run codex` reaches OpenVidia. Codex ignores `OPENAI_BASE_URL`, so the prompt went to

@@ -9,7 +9,7 @@
 **One local address for all your AI models. Point your coding tool at it once, change provider whenever you want.**
 
 <p align="center">
-  <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="OpenVidia dashboard with pooled keys, model logos and the live activity log" width="800">
+  <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="The OpenVidia dashboard: the proxy running, the active model and the list of recent chat models" width="800">
 </p>
 
 OpenVidia is a small program that runs on your computer and gives OpenCode,
