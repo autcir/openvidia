@@ -340,6 +340,13 @@ header{
 .status-meta strong{color:var(--nv-text);font-weight:600}
 .status-acts{display:flex;gap:var(--nv-s-1);flex-shrink:0}
 
+/* ── First run: no key yet ───────────────────── */
+.pulse-dot.waiting{background:var(--nv-amber)}
+.first-run-only{display:none}
+.first-run .first-run-only{display:block}
+.first-run .cell-keys{order:-1}
+.first-run .keys-toolbar,.first-run #keysEmpty{display:none}
+
 /* ── Cella statistiche ───────────────────────── */
 .cell-stats{display:flex;align-items:center;justify-content:space-around;padding:var(--nv-s-3) var(--nv-s-4);gap:var(--nv-s-2)}
 .stat-mini{display:flex;flex-direction:column;align-items:center;gap:var(--nv-s-1);min-width:0}

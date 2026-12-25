@@ -154,16 +154,32 @@ function renderUpstream(up) {
   }
 }
 
+// Without a key nothing can answer: say so, and put the key form first and open.
+let firstRun = false
+function renderFirstRun(on) {
+  if (on) {
+    $('statusText').textContent = 'Add a key to start'
+    $('statusDot').querySelector('.pulse-dot').className = 'pulse-dot waiting'
+  }
+  if (on === firstRun) return
+  firstRun = on
+  const grid = $('panels')
+  if (on) { grid.classList.add('first-run'); $('keyAddForm').classList.remove('hidden') }
+  else grid.classList.remove('first-run')
+}
+
 async function updateRunningState() {
   try {
     const st = await api('GET', '/api/status')
     const running = st.running
     $('statusText').textContent = running ? 'Running' : 'Stopped'
     $('statusDot').querySelector('.pulse-dot').className = `pulse-dot ${running ? 'running' : ''}`
+    const total = st.total_keys ?? st.keys ?? 0
+    renderFirstRun(running && total === 0)
     if (st.port) $('portDisplay').textContent = String(st.port)
     $('stopBtn').style.display = running ? '' : 'none'
     $('startBtn').style.display = running ? 'none' : ''
-    $('hKeyCount').textContent = `${st.total_keys ?? st.keys ?? 0} keys`
+    $('hKeyCount').textContent = `${total} keys`
     renderUpstream(st.upstream)
   } catch (_) {
     $('statusText').textContent = 'Offline'
@@ -839,6 +855,7 @@ $('confirmAddKeyBtn').addEventListener('click', async () => {
     if (!d.ok) return toast(d.error || 'Add failed', d.refused ? 'error' : 'warn')
     keys = d.keys || []
     $('keyAddForm').classList.add('hidden')
+    updateRunningState()
     toast(d.checked ? 'Key accepted by NVIDIA and saved' : 'Key saved. NVIDIA did not answer in time, so it is not checked yet', d.checked ? 'ok' : 'warn')
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
     // The first key opens the catalog: do not wait for the next minute.

@@ -5,7 +5,7 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.0.0] - Unreleased
+## [4.0.0] - 2026-12-25
 
 ### Added
 
@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The dashboard asks the provider before it saves a key. An invented key was stored and shown as live. If the provider
   does not answer in time the key is saved and the message says it is not checked yet.
+- Without a key the dashboard says so, and shows the key form first with the link to get one. It used to show a green
+  light, with the form below the fold.
 - Adding the first key loads the model list at once instead of within a minute.
 - At half a screen the status panel no longer breaks its labels into pairs of letters.
 - The All list shows the models that can chat. Embedding, safety and detection models appear when you search for them,

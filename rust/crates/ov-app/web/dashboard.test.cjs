@@ -655,3 +655,16 @@ test('a refused key is reported and the form stays open', async () => {
   assert.equal(d.nodes.has('keyAddForm'), false, 'the form is not touched')
   assert.equal(d.nodes.get('confirmAddKeyBtn').disabled, false)
 })
+
+test('without a key the page asks for one first, and stops asking once it has it', async () => {
+  let total = 0
+  const d = dashboard(async () => reply({running:true, port:1919, total_keys:total}))
+  await d.run('updateRunningState()')
+  assert.equal(d.nodes.get('statusText').textContent, 'Add a key to start')
+  assert.equal(d.nodes.get('statusDot').querySelector('.pulse-dot').className, 'pulse-dot waiting')
+  assert.ok(d.nodes.get('panels').classList.contains('first-run'))
+  total = 1
+  await d.run('updateRunningState()')
+  assert.equal(d.nodes.get('statusText').textContent, 'Running')
+  assert.equal(d.nodes.get('panels').classList.contains('first-run'), false)
+})

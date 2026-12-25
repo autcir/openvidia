@@ -42,7 +42,7 @@
         <button class="theme-btn" id="themeToggle" type="button" title="Switch theme" aria-label="Switch theme"><span id="themeLabel">Dark</span></button>
       </header>
 
-      <div class="bento">
+      <div class="bento" id="panels">
         <!-- ── STATUS (cell-status) ── -->
         <div class="bento-cell cell-status">
           <span class="indicator-dot" id="statusDot"><span class="pulse-dot running"></span></span>
@@ -135,8 +135,9 @@
                 </div>
                 <button class="btn btn-sm btn-primary" id="addKeyBtn">+ Add Key</button>
               </div>
+              <p class="model-guidance first-run-only">OpenVidia needs one key to reach the models. Create a free one at <a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noopener">build.nvidia.com</a>, then paste it here.</p>
               <div class="slide-form hidden" id="keyAddForm">
-                <input type="text" id="newKeyInput" spellcheck="false" placeholder="nvapi-…" autocomplete="off" />
+                <input type="text" id="newKeyInput" spellcheck="false" placeholder="nvapi-…" aria-label="NVIDIA API key" autocomplete="off" />
                 <div class="slide-form-actions">
                   <button class="btn btn-sm btn-primary" id="confirmAddKeyBtn">Add</button>
                   <button class="btn btn-sm" id="cancelAddKeyBtn">Cancel</button>
