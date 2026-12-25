@@ -82,8 +82,8 @@ for upstream requests. Treat live API checks and long operational probes as
 separate validation with explicit limits and reports.
 
 The static site under `site/` is a single route with `output: 'export'`,
-published by the Pages workflow on every push to `main` that touches it: the
-export is pushed to the `pages` branch, which GitHub Pages serves. Build it
+published by hand: the export goes to the `pages` branch, which GitHub Pages
+serves. Build it
 with `cd site && npm run build`; its checks run in a real browser and are
 described in `site/README.md`.
 
@@ -103,14 +103,19 @@ Checks run on CircleCI (`.circleci/config.yml`). They cover Rust formatting, Cli
 workspace tests and unused dependencies, the dashboard behavior tests, the team plugin tests, the Linux and Windows packages, the site build with its browser checks and
 Shellcheck. CircleCI never starts a pipeline for an external-fork pull request;
 maintainers must review code and use an isolated environment before running
-untrusted changes. The site publish and the release workflows stay on GitHub, on
-the self-hosted `soliso-autcir-openvidia` runner.
+untrusted changes.
 
-The release workflow is triggered by `v*` tags. It publishes the GitHub release
-and attaches the Linux x86_64 tarball and the Windows x86_64 zip, each with its
-SHA-256 and a build-provenance attestation. The changelog section for the tag
-becomes the release body. Publishing to PyPI was part of the Python release line
-and is not part of the Rust-only workflow.
+Releases and the site are published by hand. The GitHub workflows `Release` and `Pages`
+are disabled and stay disabled unless the maintainer turns them on. For a release:
+
+1. Merge to `main` with every required check green.
+2. Take the Linux tarball and the Windows zip, each with its `.sha256`, from the
+   CircleCI `linux` and `windows` jobs of the released commit, and check the sums.
+3. Tag that commit `vX.Y.Z` and run `gh release create` with those four files. The
+   changelog section of the version is the body.
+4. Run `scripts/get.sh` with an empty home and check `openvidia-rs --version`.
+
+Packages published this way carry a checksum and no build-provenance attestation.
 Source checkouts, published releases and installed copies are separate and do
 not update together.
 

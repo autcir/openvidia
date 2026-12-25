@@ -45,8 +45,7 @@ the workspace. The last Python tree is archived on the `python` branch and the
 `python-final` tag.
 
 The public page of the project is [openvidia.studiocentos.com](https://openvidia.studiocentos.com);
-the static site lives in `site/`, and the Pages workflow publishes it to the
-`pages` branch on every change under `site/`.
+its source lives in `site/`, and GitHub Pages serves it from the `pages` branch.
 
 ---
 
@@ -104,9 +103,8 @@ live in `%APPDATA%\openvidia`. The full guide ships inside the zip as
 
 The Windows package is produced from Linux with MinGW-w64 by
 `packaging/windows/package.sh`, which takes the exe built with
-`cargo build --release --target x86_64-pc-windows-gnu`. The release workflow
-builds the zip for every tag, so the tarball and the zip sit on the same
-release.
+`cargo build --release --target x86_64-pc-windows-gnu`. Every
+release carries the zip next to the Linux tarball.
 
 ### From source
 
