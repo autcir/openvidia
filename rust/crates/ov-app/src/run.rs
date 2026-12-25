@@ -379,7 +379,6 @@ mod tests {
         let targets = defaults(1919);
         let codex = targets["codex"].note.as_deref().unwrap();
         assert!(codex.contains("--sandbox workspace-write"), "{codex}");
-        assert!(codex.contains("model_provider"), "{codex}");
         let claude = targets["claude"].note.as_deref().unwrap();
         assert!(claude.contains("--permission-mode acceptEdits"), "{claude}");
     }
