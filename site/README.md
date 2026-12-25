@@ -1,7 +1,8 @@
 # OpenVidia site
 
-One static page that explains OpenVidia in words: what it does, how the rotation
-works, what the dashboard shows, and what the licence allows. It is a Next.js
+One static page that opens on a switchboard to try with your hands, then explains
+OpenVidia in words: how the rotation works, what the dashboard shows, and what
+the licence allows. It is a Next.js
 app with `output: 'export'`, a single route, self-hosted Inter, Funnel Display
 and IBM Plex Mono, and no image pipeline. The build writes plain files to
 `out/`, so the page can live behind any static host or a plain GitHub Pages
@@ -20,6 +21,25 @@ npm run build      # writes out/
 npm run preview    # serves out/ on :4321
 ```
 
+## The switchboard
+
+`components/Switchboard.tsx` holds the words, the buttons and what is plugged
+where. They work alone. The 3D board behind them is `scene/src`, drawn with
+three.js: it follows the page through the `switchboard:state` event and answers
+a click on a socket or a key with `switchboard:pick`.
+
+The bundle is committed in `public/scene`, so the site has no 3D dependency.
+After a change to `scene/src`, build it again:
+
+```bash
+THREE_MODULES=/path/to/node_modules site/scene/build.sh   # a folder with three 0.188
+```
+
+A browser without a graphics card, a data saver or a card that cannot keep up
+shows a photograph instead, `still.webp` or `still-tall.webp`. `/?still=board`
+draws the picture they are taken from, and `/?live` skips the check of the card.
+Models and surfaces are CC0: their cards are beside the files.
+
 ## Checks
 
 The page is verified in a real headless Chromium, not by reading the markup.
@@ -28,8 +48,10 @@ Chrome DevTools Protocol and asserts what a reader would see:
 
 - no horizontal overflow on the page, a column, a card, a code well or a
   diagram node at 1280, 700 and 375 px;
-- three code wells, each with a head, one block and a copy button, and each
+- four code wells, each with a head, one block and a copy button, and each
   scrolling its own content instead of pushing the page wide;
+- the switchboard answers its buttons: a cord moves to another model, the next
+  key answers when one is out, and a board without keys says so;
 - ten sections with two-digit, visible, unclipped numbers, and a rail holding
   one numbered and visible entry per section in the same order;
 - the rail marks exactly the section the reader is in, and marks none at the

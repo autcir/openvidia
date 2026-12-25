@@ -1,11 +1,11 @@
 import { CopyButton } from '@/components/CopyButton'
 import { DocRail } from '@/components/DocRail'
 import { FlowDiagram } from '@/components/FlowDiagram'
+import { Switchboard } from '@/components/Switchboard'
 import { familyFooter, familyJsonLd } from '@/lib/family-footer'
 import { DOCS, REPO } from '@/lib/nav'
 
-// The Pages workflow reads the binary version from rust/Cargo.toml at build
-// time, so the install snippet on the public page cannot drift from the release.
+// The version of the release is given at build time, so the install snippet on the public page cannot drift from the release.
 const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.0.0'
 const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
 const BASE = `https://github.com/autcir/openvidia/releases/download/v${RELEASE}`
@@ -74,36 +74,6 @@ const EFFORT: ReadonlyArray<readonly [string, string]> = [
   ['everything else', 'the model default'],
 ]
 
-const IconRotate = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    <path d="M20 4v5h-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="12" cy="12" r="2.4" fill="currentColor" />
-  </svg>
-)
-
-const IconBreaker = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-    <path d="M12.6 8l-3.1 4.6h2.6L11.4 16l3.1-4.6h-2.6L12.6 8z" fill="currentColor" />
-  </svg>
-)
-
-const IconClock = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-    <path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-const IconFallback = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M4 7h5.5c2 0 3 1.2 4 3l1.5 3c1 1.8 2 3 4 3H20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    <path d="M17 13l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M4 17h5.5c1.3 0 2.2-.5 3-1.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" opacity=".45" />
-  </svg>
-)
-
 const ShotBar = ({ label }: { label: string }) => (
   <div className="shot-bar" aria-hidden="true">
     <span className="shot-url">{label}</span>
@@ -113,126 +83,61 @@ const ShotBar = ({ label }: { label: string }) => (
 export default function Page() {
   return (
     <>
-      <section className="hero" id="top">
-        <div className="wrap hero-in">
-          <h1>
-            Every provider,
-            <br />
-            <span className="hero-accent">one local endpoint.</span>
-          </h1>
-          <p className="hero-lead">
-            OpenVidia is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and
-            Experiential behind a single OpenAI-compatible URL. Every provider has its own key pool,
-            endpoint breaker and catalog; the prefix <code>on-nim/</code>, <code>on-opr/</code>,{' '}
-            <code>on-tkr/</code> or <code>on-exp/</code> chooses it without rewriting the model.
-          </p>
-          <div className="cta-row">
-            <a className="btn primary" href="#start">
-              Install OpenVidia
-              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </a>
-            <a className="btn secondary" href={REPO} target="_blank" rel="noreferrer">
-              View on GitHub
-            </a>
-            <a className="btn ghost" href={DOCS} target="_blank" rel="noreferrer">
-              Documentation
-            </a>
-          </div>
+      <Switchboard />
 
-          <div className="endpoint">
-            <span className="endpoint-label">the URL your clients use</span>
-            <span className="endpoint-row">
-              <code>http://localhost:1919/v1</code>
-              <CopyButton text="http://localhost:1919/v1" />
-            </span>
-          </div>
-
-          <p className="hero-clients">
-            Works with OpenCode, Codex CLI, Claude Code, the Antigravity desktop app and any
-            OpenAI-compatible client.
-          </p>
-
-          <figure className="shot hero-shot">
-            <ShotBar label="127.0.0.1:1919 · proxy control" />
+      <section className="band" id="features">
+        <div className="wrap">
+          <header className="band-head">
+            <h2 className="h2">See which models work, before you use them.</h2>
+            <p className="band-lead">
+              The control page opens in your browser. It checks each key with a real request before
+              saving it, and can test any model with the tools your coding agent needs.
+            </p>
+          </header>
+          <figure className="shot">
             <img
               src="/shots/dashboard-top.webp"
               width={1280}
               height={860}
               alt="The OpenVidia dashboard: proxy running on port 1919, request counters and the model list with the NVIDIA catalog."
-              loading="eager"
-              fetchPriority="high"
+              loading="lazy"
             />
           </figure>
-          <p className="shot-cap">
-            Captured from a real local run. The key panel is closed, so no key material is in the
-            picture.
-          </p>
-        </div>
-      </section>
 
-      <section className="band" id="features">
-        <div className="wrap">
-          <header className="band-head">
-            <p className="eyebrow">What it does</p>
-            <h2 className="h2">A pool of keys behind one stable URL.</h2>
-            <p className="band-lead">
-              Clients keep pointing at localhost. OpenVidia handles the part that breaks:
-              rotation, cooldowns, timeouts and endpoints that stop answering.
-            </p>
-          </header>
-
-          <div className="cards">
-            <article className="card">
-              <span className="card-icon">
-                <IconRotate />
-              </span>
-              <h3>Key rotation</h3>
-              <p>
-                Every key has its own rpm ladder and cooldown. The engine separates request
-                errors, key failures, shared-account throttling and worker exhaustion.
-              </p>
-            </article>
-            <article className="card">
-              <span className="card-icon">
-                <IconBreaker />
-              </span>
-              <h3>Endpoint breaker</h3>
-              <p>
-                An endpoint that fails is broken and tried again when it cools down. Gateway
-                failures spend a bounded attempt budget instead of endless retries.
-              </p>
-            </article>
-            <article className="card">
-              <span className="card-icon">
-                <IconClock />
-              </span>
-              <h3>Per-model timeouts</h3>
-              <p>
-                A 90-second probe on the catch-all route, then the profile of the model that
-                answers: 180 seconds for Kimi, 60 for MiniMax and z-ai, 45 for NVIDIA.
-              </p>
-            </article>
-            <article className="card">
-              <span className="card-icon">
-                <IconFallback />
-              </span>
-              <h3>Optional fallback</h3>
-              <p>
-                Off by default. A chat request swaps models only when the original is queued, has
-                an open circuit or fails every key rotation.
-              </p>
-            </article>
-          </div>
+          <dl className="facts">
+            <div>
+              <dt>When a key hits its limit</dt>
+              <dd>It cools down on its own and another key of the same provider takes the request.</dd>
+            </div>
+            <div>
+              <dt>When a provider stops answering</dt>
+              <dd>
+                OpenVidia stops calling it for a while, then tries again. The number of attempts is
+                limited, so your tool gets a reply and not an endless wait.
+              </dd>
+            </div>
+            <div>
+              <dt>When a model is slow</dt>
+              <dd>
+                Each model has its own time limit: 180 seconds for Kimi, 60 for MiniMax and GLM, 45
+                for the NVIDIA models.
+              </dd>
+            </div>
+            <div>
+              <dt>When a model is down</dt>
+              <dd>
+                You choose. Automatic replacement is off until you turn it on, and every
+                replacement is written in the reply.
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
 
       <section className="band band-alt" id="start">
         <div className="wrap">
           <header className="band-head">
-            <p className="eyebrow">Quick start</p>
-            <h2 className="h2">One command, one user service.</h2>
+            <h2 className="h2">Install it with one command.</h2>
             <p className="band-lead">
               The installer writes <code>~/.local/bin/openvidia-rs</code> and the systemd user
               unit. It never uses root, and <code>setup</code> configures OpenCode and Jcode with
@@ -285,7 +190,6 @@ export default function Page() {
       <section className="band docs" id="docs">
         <div className="wrap">
           <header className="band-head docs-head">
-            <p className="eyebrow">Documentation</p>
             <h2 className="h2">How it works, and what to do when it doesn&rsquo;t.</h2>
             <p className="band-lead">
               A short reference for the behaviour that matters in daily use. The repository keeps
@@ -594,7 +498,7 @@ export default function Page() {
         <div className="wrap foot-in">
           <div className="foot-brand">
             <BrandInline />
-            <p>One local endpoint, every free NVIDIA key.</p>
+            <p>One local address for every model.</p>
             <p className="foot-fine">MIT · Rust · keys stay on this machine.</p>
           </div>
           <nav className="foot-links" aria-label="Elsewhere">
