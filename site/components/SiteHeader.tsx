@@ -6,10 +6,10 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import { links, nav, REPO } from '@/lib/nav'
 
 const TOP_LINKS = [
-  { label: 'What it does', href: '#features' },
+  { label: 'Models', href: '#models' },
   { label: 'Install', href: '#start' },
   { label: 'Docs', href: '#docs' },
-  { label: 'Dashboard', href: '#dashboard' },
+  { label: 'Dashboard', href: '#features' },
 ]
 
 export function SiteHeader() {

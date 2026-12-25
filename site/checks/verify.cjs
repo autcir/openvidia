@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT || 9240)
 const DIAG = `(() => {
   const html = document.documentElement
   const blocks = [...document.querySelectorAll(
-    '.hero-in, .band, .band-head, .wrap, .cards, .card, .split, .well, .flow, .flow-node, .rows, .rows li, .callout, .docs-grid, .docs-body, .sect, .list li, .foot-in, .foot-links, .family, .family li, .cta-row, .endpoint, .endpoint-row'
+    '.stop-in, .words, .picks, .picks button, .band, .band-head, .wrap, .facts, .split, .well, .flow, .flow-node, .rows, .rows li, .callout, .docs-grid, .docs-body, .sect, .list li, .foot-in, .foot-links, .family, .family li, .cta-row, .endpoint-row'
   )]
   const loose = blocks
     .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -64,15 +64,15 @@ const DIAG = `(() => {
   }
   const sized = {
     body: parseFloat(getComputedStyle(document.body).fontSize),
-    h1: parseFloat(getComputedStyle(document.querySelector('.hero h1')).fontSize),
+    h1: parseFloat(getComputedStyle(document.querySelector('.stage h1')).fontSize),
     band: parseFloat(getComputedStyle(document.querySelector('.h2')).fontSize),
     lead: parseFloat(getComputedStyle(document.querySelector('.band-lead')).fontSize),
     note: parseFloat(getComputedStyle(document.querySelector('.note')).fontSize),
     pre: parseFloat(getComputedStyle(document.querySelector('.well pre')).fontSize),
-    card: parseFloat(getComputedStyle(document.querySelector('.card p')).fontSize),
+    fact: parseFloat(getComputedStyle(document.querySelector('.facts dd')).fontSize),
   }
   const preFamily = getComputedStyle(document.querySelector('.well pre')).fontFamily
-  const h1Family = getComputedStyle(document.querySelector('.hero h1')).fontFamily
+  const h1Family = getComputedStyle(document.querySelector('.stage h1')).fontFamily
   const bodyFamily = getComputedStyle(document.body).fontFamily
   return {
     horizontal: html.scrollWidth - html.clientWidth,
@@ -101,7 +101,7 @@ const DIAG = `(() => {
       stored: window.localStorage.getItem('theme'),
       meta: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') || '',
       bodyBg: getComputedStyle(document.body).backgroundColor,
-      heroBg: getComputedStyle(document.querySelector('.hero')).backgroundColor,
+      stageBg: getComputedStyle(document.querySelector('.stage')).backgroundColor,
     },
     headBottom: Math.round(document.querySelector('.site-head').getBoundingClientRect().bottom),
   }
@@ -185,7 +185,7 @@ const CONTRAST = `(() => {
 })()`
 
 const TAP_TARGETS = `(() => {
-  const selectors = ['.btn', '.theme-btn', '.menu-btn', '.head-gh', '.brand-link', '.copy', '.rail nav a', '.menu-group a', '.foot-links a', '.family a', '.rail-search']
+  const selectors = ['.btn', '.picks button', '.theme-btn', '.menu-btn', '.head-gh', '.brand-link', '.copy', '.rail nav a', '.menu-group a', '.foot-links a', '.family a', '.rail-search']
   const out = []
   for (const selector of selectors) {
     for (const el of document.querySelectorAll(selector)) {
@@ -286,7 +286,7 @@ const TAP_TARGETS = `(() => {
       note(d.sized.body === 16, scheme + ' body text is 16px', String(d.sized.body))
       note(d.sized.h1 >= 33, scheme + ' the hero headline leads', String(d.sized.h1))
       note(d.sized.band >= 28, scheme + ' band headings carry the section', String(d.sized.band))
-      note(d.sized.lead >= 17 && d.sized.note >= 15 && d.sized.card >= 15,
+      note(d.sized.lead >= 17 && d.sized.note >= 15 && d.sized.fact >= 15,
         scheme + ' body-copy sizes stay readable', JSON.stringify(d.sized))
       await contrast(scheme)
 
@@ -333,6 +333,30 @@ const TAP_TARGETS = `(() => {
       }
       await contrast(width + ' ')
     }
+
+    // the switchboard answers its buttons, with or without the drawing behind it
+    await setViewport(session, 1280, 900)
+    await goto(session, URL)
+    await settle()
+    const board = await evaluate(session, `(async () => {
+      const said = () => document.querySelector('#keys .on-line').innerText.trim()
+      const rest = () => new Promise((done) => setTimeout(done, 80))
+      const press = async (selector, i) => { document.querySelectorAll(selector)[i].click(); await rest() }
+      const start = said()
+      await press('#models .sockets button', 1)
+      const moved = said() + ' ' + document.querySelector('.request').innerText
+      await press('#keys .locks button', 0)
+      const next = said()
+      for (const i of [1, 2, 3]) await press('#keys .locks button', i)
+      const none = said()
+      await press('#keys .locks button', 2)
+      const back = said()
+      const still = document.querySelector('.stage-view img')
+      return { start, moved, next, none, back, still: still.complete && still.naturalWidth > 0 }
+    })()`)
+    note(/GLM 5\.3, with key 1/.test(board.start) && /Kimi K3\.1, with key 1.*kimi-k3\.1-pro/.test(board.moved), 'a cord moves to another model', board.moved)
+    note(/key 2/.test(board.next) && /no key is left/.test(board.none) && /key 3/.test(board.back), 'the next key answers, and no key is said plainly', [board.next, board.none, board.back].join(' | '))
+    note(board.still, 'the photograph of the board loads', String(board.still))
 
     // the phone layout really opens and closes its contents
     await setViewport(session, 375, 812)

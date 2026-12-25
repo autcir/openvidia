@@ -14,7 +14,7 @@ const themeBootstrap = `(function(){try{var r=document.documentElement;var v=win
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://openvidia.studiocentos.com'),
-  title: 'OpenVidia: one local endpoint, every provider key',
+  title: 'OpenVidia: plug your coding tools into any model',
   description:
     'OpenVidia is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint, with per-provider rotation, endpoint breakers, catalogs and per-model timeouts. Open source, MIT, written in Rust.',
   applicationName: 'OpenVidia',
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     type: 'website',
     url: 'https://openvidia.studiocentos.com',
     siteName: 'OpenVidia',
-    title: 'OpenVidia: one local endpoint, every provider key',
+    title: 'OpenVidia: plug your coding tools into any model',
     description:
       'A small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint. Per-provider rotation, endpoint breakers, catalogs and timeouts. Rust, MIT.',
   },
@@ -47,6 +47,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="en"
+      // The page opens on the stage: Switchboard.tsx takes this away once the reader leaves it.
+      data-on-stage=""
       className={`${inter.variable} ${funnelDisplay.variable} ${plexMono.variable}`}
       suppressHydrationWarning
     >

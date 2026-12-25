@@ -10,8 +10,7 @@
   resolves through light-dark(), so nothing renders in one scheme and
   then re-renders. There is no .dark class.
 
-  The hero is deliberately dark in both schemes, like a product
-  screenshot on a light page.
+  The stage at the top is a room at night in both schemes.
 */
 
 @theme {
@@ -259,10 +258,10 @@ kbd {
 }
 
 .head-in {
-  max-width: var(--wrap);
+  max-width: 1480px;
   margin: 0 auto;
   height: var(--head-h);
-  padding: 0 24px;
+  padding: 0 48px;
   display: flex;
   align-items: center;
   gap: 20px;
@@ -500,75 +499,273 @@ kbd {
   font-size: 0.9375rem;
 }
 
-/* -------------------------------------------------------------- hero */
+/* -------------------------------------------------------------- stage */
 
-.hero {
-  position: relative;
-  overflow: hidden;
-  background: #070b08;
-  color: #f0f5eb;
+/*
+  The switchboard fills the window and stays still while its three stops scroll over it. It is night in the room
+  whatever the theme, so the stage and the header above it are always dark.
+*/
+:root[data-on-stage] .site-head {
   color-scheme: dark;
-  padding: 76px 0 64px;
+  --color-paper: #0b0a09;
+  --color-ink: #f6efe3;
+  --color-muted: #c9bfae;
+  --color-faint: #b9ae9b;
+  --color-accent-strong: #b8f25c;
+  --color-line-soft: #2b2114;
+  --color-line: #5a4d3a;
+  --color-surface: #17130e;
+  --color-well: #2b2114;
+  background: rgb(11 10 9 / 0.86);
+  border-bottom-color: transparent;
 }
 
-.hero::before {
+.stage {
+  position: relative;
+  margin-top: calc(-1px - var(--head-h));
+  background: #0b0a09;
+  color: #f6efe3;
+  color-scheme: dark;
+}
+
+.stage-view {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+}
+
+.stage-view img,
+.stage-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-view img {
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+
+.stage-view canvas {
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.live .stage-view canvas {
+  opacity: 1;
+}
+
+/* The words need a calm ground; the board stays in full light. */
+.stage-pin::after {
   content: '';
   position: absolute;
-  inset: -20% -10% auto;
-  height: 70%;
-  background: radial-gradient(
-    55% 60% at 50% 10%,
-    rgb(118 185 0 / 0.17),
-    rgb(118 185 0 / 0.05) 45%,
-    transparent 75%
-  );
+  inset: 0;
+  background: linear-gradient(90deg, rgb(11 10 9 / 0.88), rgb(11 10 9 / 0.66) 30%, transparent 56%);
   pointer-events: none;
 }
 
-.hero-in {
+.pointing,
+.pointing [data-pass] {
+  cursor: pointer;
+}
+
+.stop {
   position: relative;
-  z-index: 1;
+  /* A link to a stop lands on the whole window, under the header. */
+  scroll-margin-top: calc(-24px - var(--head-h));
+  min-height: 100vh;
+  min-height: 100svh;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  text-align: center;
 }
 
-.hero h1 {
-  margin: 26px 0 0;
-  font-size: clamp(2.1rem, 6.2vw, 4.6rem);
-  line-height: 1.03;
-  letter-spacing: -0.032em;
-  max-width: 20ch;
+.stop + .stop {
+  margin-top: 36vh;
+}
+
+.stop-in {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: calc(var(--head-h) + 24px) 48px 40px;
+}
+
+.words {
+  max-width: 430px;
+}
+
+.words h1,
+.words h2 {
+  margin: 0;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
   text-wrap: balance;
-  color: #f4f8ef;
 }
 
-.hero-accent {
-  color: #b8f25c;
+.words h1 {
+  width: max-content;
+  max-width: min(500px, 100%);
+  font-size: clamp(2.4rem, 3.9vw, 4rem);
 }
 
-.hero-lead {
-  margin: 24px 0 0;
-  max-width: 62ch;
-  font-size: clamp(1.0625rem, 1.6vw, 1.1875rem);
-  line-height: 1.6;
-  color: #b5c1ac;
+.words h2 {
+  font-size: clamp(2.1rem, 3.5vw, 3.25rem);
 }
 
-.hero-lead code {
-  white-space: nowrap;
-  border-color: #2c372a;
-  background: #141c13;
-  color: #d4dfcd;
+.words p {
+  margin: 20px 0 0;
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: #d9cfbe;
+}
+
+.words .aside {
+  font-size: 0.9375rem;
+  color: #b9ae9b;
+}
+
+.words .endpoint-row {
+  margin-top: 20px;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.picks.sockets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.picks.locks {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+}
+
+.picks button {
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid #5a4d3a;
+  border-radius: 8px;
+  background: #17130e;
+  color: #f1e8d8;
+  font: 500 0.9375rem/1.25 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.picks button:hover {
+  border-color: #b98a45;
+}
+
+.picks button:active {
+  transform: translateY(1px);
+}
+
+.picks button[aria-pressed='true'] {
+  border-color: #d9b36c;
+  background: #2b2114;
+}
+
+.picks b,
+.picks span {
+  display: block;
+}
+
+.picks b {
+  font-weight: 600;
+}
+
+.picks span {
+  font-size: 0.8125rem;
+  color: #bfb29c;
+}
+
+.words .on-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #f6efe3;
+}
+
+.on-line i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #7fe08a;
+  box-shadow: 0 0 12px #7fe08a;
+}
+
+.on-line[data-lost] i {
+  background: #ff5236;
+  box-shadow: 0 0 12px #ff5236;
+}
+
+.words .request {
+  display: block;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #d9b36c;
+  overflow-wrap: anywhere;
+}
+
+/* Taller than wide: the board stands above, the words below it. The same limit is in scene/src/main.js. */
+@media (max-aspect-ratio: 6/5) {
+  .stage-pin::after {
+    background: linear-gradient(180deg, transparent 28%, rgb(11 10 9 / 0.86) 46%, #0b0a09 64%);
+  }
+  .stop {
+    align-items: flex-end;
+  }
+  .stop-in {
+    padding: 38svh 24px 24px;
+  }
+  .words {
+    max-width: 620px;
+    margin: 0 auto;
+  }
+  .words p {
+    margin-top: 12px;
+    font-size: 1.0625rem;
+  }
+  .picks {
+    margin-top: 14px;
+  }
+}
+
+@media (max-aspect-ratio: 6/5) and (min-width: 601px) {
+  .words h1 {
+    width: auto;
+    max-width: none;
+  }
+  .picks.sockets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .picks.locks {
+    display: flex;
+  }
 }
 
 .cta-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 12px;
-  margin-top: 32px;
+  margin-top: 28px;
 }
 
 .btn {
@@ -615,31 +812,6 @@ kbd {
   background: rgb(255 255 255 / 0.09);
 }
 
-.btn.ghost {
-  color: #b8c4ae;
-}
-
-.btn.ghost:hover {
-  color: #ffffff;
-  background: rgb(255 255 255 / 0.06);
-}
-
-.endpoint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin-top: 26px;
-  max-width: 100%;
-}
-
-.endpoint-label {
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #85927d;
-}
-
 .endpoint-row {
   display: inline-flex;
   align-items: center;
@@ -661,13 +833,6 @@ kbd {
   white-space: nowrap;
 }
 
-.hero-clients {
-  margin: 18px 0 0;
-  max-width: 66ch;
-  font-size: 0.875rem;
-  color: #8e9b86;
-}
-
 /* -------------------------------------------------------- screenshots */
 
 .shot {
@@ -677,15 +842,6 @@ kbd {
   background: var(--color-surface);
   overflow: hidden;
   box-shadow: var(--shadow-card);
-}
-
-.hero-shot {
-  width: 100%;
-  max-width: 1100px;
-  margin-top: 52px;
-  border-color: #2c372a;
-  background: #0d130e;
-  box-shadow: var(--shadow-shot);
 }
 
 .shot-bar {
@@ -698,11 +854,6 @@ kbd {
   background: var(--color-well);
 }
 
-.hero-shot .shot-bar {
-  border-bottom-color: #222b20;
-  background: #0b100c;
-}
-
 .shot-url {
   margin-left: 10px;
   font-family: var(--font-mono);
@@ -711,10 +862,6 @@ kbd {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.hero-shot .shot-url {
-  color: #97a48f;
 }
 
 .shot img {
@@ -736,11 +883,6 @@ kbd {
   margin-inline: auto;
 }
 
-.hero .shot-cap {
-  color: #8b9783;
-  margin-top: 16px;
-}
-
 /* ------------------------------------------------------------- bands */
 
 .band {
@@ -757,49 +899,28 @@ kbd {
   max-width: 760px;
 }
 
-.cards {
+.band-head + .shot {
+  margin-top: 44px;
+  box-shadow: var(--shadow-shot);
+}
+
+.facts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 40px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 56px;
+  margin: 56px 0 0;
 }
 
-.card {
-  padding: 24px 22px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-
-.card-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
-}
-
-.card-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.card h3 {
-  margin: 16px 0 6px;
-  font-family: var(--font-sans);
-  font-size: 1.0625rem;
+.facts dt {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
-.card p {
-  margin: 0;
-  font-size: 0.9375rem;
-  line-height: 1.6;
+.facts dd {
+  margin: 6px 0 0;
+  max-width: 52ch;
   color: var(--color-muted);
 }
 
@@ -1288,10 +1409,6 @@ kbd {
 /* ---------------------------------------------------------- responsive */
 
 @media (max-width: 1100px) {
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .docs-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -1372,6 +1489,7 @@ li {
   }
 
   .head-in {
+    padding: 0 24px;
     gap: 12px;
   }
 }
@@ -1379,10 +1497,6 @@ li {
 @media (max-width: 760px) {
   .band {
     padding: 64px 0;
-  }
-
-  .hero {
-    padding: 56px 0 52px;
   }
 
   .flow-track {
@@ -1406,10 +1520,6 @@ li {
   .flow-link-label {
     white-space: normal;
   }
-
-  .hero-shot {
-    margin-top: 40px;
-  }
 }
 
 @media (max-width: 600px) {
@@ -1424,8 +1534,9 @@ li {
     padding-right: 18px;
   }
 
-  .cards {
+  .facts {
     grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
   }
 
   .rows li {
@@ -1451,10 +1562,6 @@ li {
 }
 
 @media (max-width: 420px) {
-  .hero h1 {
-    font-size: 2rem;
-  }
-
   .cta-row {
     flex-direction: column;
     align-items: stretch;
@@ -1463,10 +1570,6 @@ li {
 
   .btn {
     width: 100%;
-  }
-
-  .endpoint {
-    justify-content: center;
   }
 
   .brand-word {

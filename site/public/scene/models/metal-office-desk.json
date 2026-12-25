@@ -1,0 +1,14 @@
+{
+  "id": "metal-office-desk",
+  "nome": "Scrivania di metallo",
+  "famiglia": "ufficio",
+  "autori": [
+    "Ulan Cabanilla"
+  ],
+  "origine": "https://polyhaven.com/a/metal_office_desk",
+  "licenza": "CC0-1.0",
+  "licenza_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "sha256_originale": "f07032a5ee89aacceebf10fd9fa192c22775ae81861cfb0bdb1594497179373c",
+  "byte": 223064,
+  "sha256": "8de74fab72a650fd66096956bf9c9d956dd00a40a4b49acc1dafc082bcc6dd22"
+}
