@@ -496,6 +496,11 @@ pub(crate) async fn models(
         if let Some(row) = row {
             obj.insert("validation".into(), Value::Object(row));
         }
+        // Embedding, safety and detection models are listed too; the dashboard keeps them apart.
+        obj.insert(
+            "chat".into(),
+            json!(crate::cloudcode_shim::is_chat_model(&id)),
+        );
         let id_value = obj.get("id").cloned().unwrap_or_else(|| json!(""));
         obj.entry("provider".to_string())
             .or_insert_with(|| json!("nim"));

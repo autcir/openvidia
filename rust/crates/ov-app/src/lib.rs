@@ -15,6 +15,7 @@ pub mod config;
 pub mod embeddings;
 pub mod forward;
 pub mod guard;
+pub mod key_probe;
 pub mod keycheck;
 pub mod logbuf;
 pub mod logos;

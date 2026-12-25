@@ -435,7 +435,8 @@ function getFilteredModels() {
     // in the order they were starred
     list = presets.map(id => allModels.find(m => m.id === id) || { id, owned_by: '', unavailable: catalogLoaded })
   } else {
-    list = [...allModels]
+    // Embedding, safety and detection models cannot chat: a search still finds them.
+    list = allModels.filter(m => m.chat !== false || m.id === activeModel || $('modelSearch').value)
   }
   if (providerFilter !== 'all') list = list.filter(m => modelProvider(m) === providerFilter)
   const q = ($('modelSearch').value || '').toLowerCase()
@@ -501,7 +502,7 @@ function renderCatalogStatus() {
   $('catalogInfo').textContent = modelFilter === 'tested'
     ? `${allModels.filter(m => m.id !== 'openvidia' && validationState(m).eligible).length} models have fresh tool checks. OpenCode has a separate client-test badge. Use Check tools in Recent or All. No quality ranking.`
     : count
-    ? `Recent: ${count} free chat API models from NVIDIA Build’s latest page. Ordered by update date, not benchmark strength.${Number.isFinite(officialTime) ? ' Metadata checked ' + new Date(officialTime).toLocaleString() + '.' : ''}${catalogMetadata.stale ? ' Metadata is stale; showing the last successful refresh.' : ''} All contains the full API catalog.`
+    ? `Recent: ${count} free chat API models from NVIDIA Build’s latest page. Ordered by update date, not benchmark strength.${Number.isFinite(officialTime) ? ' Metadata checked ' + new Date(officialTime).toLocaleString() + '.' : ''}${catalogMetadata.stale ? ' Metadata is stale; showing the last successful refresh.' : ''} All lists every chat model; search also finds the others.`
     : 'Recent metadata is unavailable. Open All for the complete API catalog; previews without API access are not selectable.'
   $('catalogInfo').className = `catalog-status${catalogMetadata.stale || !count ? ' warn' : ''}`
 }
@@ -829,16 +830,21 @@ $('cancelAddKeyBtn').addEventListener('click', () => $('keyAddForm').classList.a
 $('confirmAddKeyBtn').addEventListener('click', async () => {
   const v = $('newKeyInput').value.trim()
   if (!v) return toast('Enter a key', 'warn')
+  const btn = $('confirmAddKeyBtn')
   try {
     // The pool is server-side, so duplicate detection lives there too, and the
     // page cannot compare a cleartext key against its masked list.
-    const d = await api('POST', '/api/keys/add', { key: v })
-    if (!d.ok) return toast(d.error || 'Add failed', 'warn')
+    btn.disabled = true; btn.textContent = 'Checking…'
+    const d = await api('POST', '/api/keys/add', { key: v, check: true })
+    if (!d.ok) return toast(d.error || 'Add failed', d.refused ? 'error' : 'warn')
     keys = d.keys || []
     $('keyAddForm').classList.add('hidden')
-    toast('Key added', 'ok')
+    toast(d.checked ? 'Key accepted by NVIDIA and saved' : 'Key saved. NVIDIA did not answer in time, so it is not checked yet', d.checked ? 'ok' : 'warn')
     renderKeys(await api('GET', '/api/keys/stats').catch(() => null))
-  } catch (e) { toast(`Add failed: ${e.message}`, 'error') }
+    // The first key opens the catalog: do not wait for the next minute.
+    fetchModels()
+  } catch (e) { toast(e.message, 'error') }
+  finally { btn.disabled = false; btn.textContent = 'Add' }
 })
 $('newKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('confirmAddKeyBtn').click() })
 
@@ -1199,9 +1205,9 @@ async function addProviderKey() {
   const key = String((input && input.value) || '').trim()
   if (!key) { toast('Provider key required', 'warn'); return }
   try {
-    const r = await api('POST', '/api/provider-keys/add', { provider, key })
+    const r = await api('POST', '/api/provider-keys/add', { provider, key, check: true })
     input.value = ''
-    toast(`Key added to ${providerLabel(provider)}`, 'ok')
+    toast(r.checked ? `Key accepted by ${providerLabel(provider)} and saved` : `Key saved for ${providerLabel(provider)}, not checked yet`, r.checked ? 'ok' : 'warn')
     if (r && r.provider) providers = providers.map(p => p.id === r.provider ? { ...p, keys_masked: r.keys || p.keys_masked } : p)
     await pollProviders()
   } catch (e) { toast(`Could not add provider key: ${e.message}`, 'error') }

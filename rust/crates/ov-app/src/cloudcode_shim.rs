@@ -351,10 +351,12 @@ const NON_CHAT: &[&str] = &[
     "retriever",
     "rerank",
     "riva-translate",
+    "decision",
+    "decider",
     "parse",
 ];
 
-fn is_chat_model(id: &str) -> bool {
+pub(crate) fn is_chat_model(id: &str) -> bool {
     let lower = id.to_ascii_lowercase();
     !NON_CHAT.iter().any(|word| lower.contains(word))
 }

@@ -634,3 +634,73 @@ async fn provider_ops_routes_and_key_crud_mask_secrets() {
         std::fs::read_to_string(e.built.state.config_dir.join("provider-keys.json")).unwrap();
     assert!(!disk.contains(&fake_key));
 }
+
+/// 25 Dec: an invented key was saved and shown as live. NVIDIA lists its models to any key, so only a
+/// refused chat tells.
+#[tokio::test]
+async fn the_dashboard_does_not_save_a_key_the_provider_refuses() {
+    let e = env("[]", json!({})).await;
+    let models = json!({"data": [
+        {"id": "nvidia/nvclip"}, {"id": "a/one"}, {"id": "a/two"}, {"id": "a/retired"}
+    ]});
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(models))
+        .mount(&e.nim)
+        .await;
+    Mock::given(method("POST"))
+        .and(header("authorization", "Bearer nvapi-good"))
+        .and(body_partial_json(json!({"model": "a/two"})))
+        .respond_with(chat_ok("a/two"))
+        .mount(&e.nim)
+        .await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(json!({"model": "a/retired"})))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&e.nim)
+        .await;
+    // Also what a good key gets from a model closed to its account.
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&e.nim)
+        .await;
+    let add = |key: &'static str| {
+        post_guarded(
+            &e.built.router,
+            "/api/keys/add",
+            &e.token,
+            json!({"key": key, "check": true}),
+        )
+    };
+    let (_, bad) = add("nvapi-invented").await;
+    assert_eq!(bad["ok"], json!(false), "{bad}");
+    assert_eq!(bad["refused"], json!(true));
+    assert_eq!(e.built.state.pool.key_count(), 0);
+    let (_, good) = add("nvapi-good").await;
+    assert_eq!(good["ok"], json!(true), "{good}");
+    assert_eq!(good["checked"], json!(true));
+    assert_eq!(e.built.state.pool.key_count(), 1);
+}
+
+#[tokio::test]
+async fn a_provider_that_says_nothing_useful_does_not_block_a_key() {
+    let e = env("[]", json!({})).await;
+    let add = |provider: &'static str, key: &'static str| {
+        post_guarded(
+            &e.built.router,
+            "/api/provider-keys/add",
+            &e.token,
+            json!({"provider": provider, "key": key, "check": true}),
+        )
+    };
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&e.opr)
+        .await;
+    let (_, refused) = add("openrouter", "or-invented").await;
+    assert_eq!(refused["refused"], json!(true), "{refused}");
+    // TokenRouter answers 404 to everything here: no verdict, so the key is kept and marked.
+    let (_, unknown) = add("tokenrouter", "tkr-maybe").await;
+    assert_eq!(unknown["ok"], json!(true), "{unknown}");
+    assert_eq!(unknown["checked"], json!(false));
+}

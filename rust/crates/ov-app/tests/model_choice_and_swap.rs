@@ -61,6 +61,8 @@ async fn env_full(
     if let Some(r) = routing {
         std::fs::write(dir.path().join("instradamento.json"), r.to_string()).unwrap();
     }
+    // Without it the routes read the bench of whoever runs the tests.
+    std::fs::write(dir.path().join("banco.json"), "{}").unwrap();
     let data_path = data.path().to_path_buf();
     let built = build_with(dir.path(), 1919, false, data_path.clone()).unwrap();
     Env {

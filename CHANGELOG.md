@@ -34,8 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Replay tests for prefixed chat and SSE streaming, provider pools and catalogs,
   ops routes, explicit failover and the `/v1/messages` and `/v1/responses`
   bridges.
-- `teamswarm` options have English names (`--parallel`, `--check`, `--status`, ...), and a round speaks
-  English from the start to its report. The Italian names still work.
 - `OPENVIDIA_LOAD_THRESHOLD`, off by default: above that one-minute load average at most 3 requests are forwarded at a time.
 - `scripts/get.sh`: one command installs the released Linux x86_64 build (`curl -fsSL <raw URL> | sh`, add `| sh -s -- --service` for the user service). It downloads the latest release, checks the `.sha256` file, unpacks the tarball and runs its `install.sh`; nothing is installed when the checksum differs. `scripts/get.test.sh` tests it against a fake release and runs in the Shellcheck job. The README and the site show the command.
 - `scripts/check-versions.mjs` compares the version in `rust/Cargo.toml` with
@@ -70,13 +68,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The dashboard asks the provider before it saves a key. An invented key was stored and shown as live. If the provider
+  does not answer in time the key is saved and the message says it is not checked yet.
+- Adding the first key loads the model list at once instead of within a minute.
+- At half a screen the status panel no longer breaks its labels into pairs of letters.
+- The All list shows the models that can chat. Embedding, safety and detection models appear when you search for them,
+  and `/v1/models` marks them with `"chat": false`.
 - `openvidia-rs run codex` reaches OpenVidia. Codex ignores `OPENAI_BASE_URL`, so the prompt went to
   `api.openai.com` unless `~/.codex/config.toml` had a provider block. The provider is now on the command line of that run.
-- Building from source without rustup needs Rust 1.99. The README said 1.89, which cannot read the
-  dependencies of the harness.
+- Building from source without rustup needs Rust 1.99, as the README now says.
 - `openvidia-rs setup` connects an OpenCode that was just installed. It used to skip it, because
   OpenCode writes no configuration file until somebody creates one.
-- The report a round leaves behind no longer stops the next round with "commit first".
 - `model: auto` no longer offers again a model that just failed, and says what to do when none answers.
 - A hard question asked in English or Spanish reaches the strong model. The words that marked a
   request as hard were almost all Italian, so it went to a light one.
@@ -88,8 +90,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers came back as `504`.
 - When the proxy itself refuses a request, the error body and the traffic log carry a `reason`:
   `slots_full`, `keys_resting` or `account_throttled`.
-- The harness never gives an order to a model that cannot chat, reads the model list from `OPENCODE_CONFIG_DIR` like its
-  workers do, and reports the provider's own error when a worker fails.
 - A new installation without keys starts and opens the dashboard, where the first key is added. It used to stop and
   point at `setup`, which never asked for one. A key of any provider is enough: only NVIDIA keys used to count.
 - `install.sh` builds with the pinned Rust toolchain. It used the default one of the machine, whatever its version.

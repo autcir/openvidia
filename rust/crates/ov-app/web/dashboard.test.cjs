@@ -636,3 +636,22 @@ test('provider filter narrows the model list', () => {
   const rowText = textOf(d.nodes.get('modelList').children[0])
   assert.match(rowText, /on-tkr\/foo\/bar/)
 })
+
+test('All hides models that cannot chat until somebody searches for them', () => {
+  const d = dashboard(async () => reply({}))
+  d.run("modelFilter = 'all'; allModels = [{id:'a/chat',chat:true},{id:'a/embed',chat:false},{id:'a/unknown'}]")
+  assert.equal(d.run('getFilteredModels().map(m => m.id).join()'), 'a/chat,a/unknown')
+  d.nodes.get('modelSearch').value = 'embed'
+  assert.equal(d.run('getFilteredModels().map(m => m.id).join()'), 'a/embed')
+})
+
+test('a refused key is reported and the form stays open', async () => {
+  const sent = []
+  const d = dashboard(async (url, init) => { sent.push([url, init && init.body]); return reply({ok:false,refused:true,error:'NVIDIA refused this key'}) })
+  d.nodes.get('newKeyInput').value = 'nvapi-wrong'
+  await d.nodes.get('confirmAddKeyBtn')._listeners.click[0]()
+  assert.equal(JSON.parse(sent[0][1]).check, true)
+  assert.equal(d.run('notices.at(-1).text'), 'NVIDIA refused this key')
+  assert.equal(d.nodes.has('keyAddForm'), false, 'the form is not touched')
+  assert.equal(d.nodes.get('confirmAddKeyBtn').disabled, false)
+})

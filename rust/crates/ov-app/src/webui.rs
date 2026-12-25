@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::config;
 use crate::forward::AppState;
+use crate::key_probe::{self, Verdict};
 use crate::proxy::json_response;
 
 const INDEX: &[u8] = include_bytes!("../web/index.html");
@@ -44,6 +45,19 @@ fn save_keys(st: &AppState, keys: &[String]) -> bool {
     config::ensure_private_dir(&st.config_dir);
     let text = serde_json::to_string_pretty(keys).unwrap_or_else(|_| "[]".into());
     config::write_locked(&st.config_dir.join("keys.json"), &text).is_ok()
+}
+
+/// The dashboard sends `check: true`; scripts that only store a key keep the old behaviour.
+fn wants_check(body: &Value) -> bool {
+    body.get("check").and_then(Value::as_bool).unwrap_or(false)
+}
+
+fn refused_reply(provider: &str) -> Response {
+    json_response(
+        200,
+        json!({"ok": false, "refused": true,
+            "error": format!("{provider} refused this key, so it was not saved. Copy it again from your {provider} account.")}),
+    )
 }
 
 fn index_of(body: &Value, len: usize) -> Result<usize, &'static str> {
@@ -134,6 +148,17 @@ async fn keys_add(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> R
     if key.is_empty() {
         return json_response(200, json!({"ok": false, "error": "key required"}));
     }
+    let mut verdict = Verdict::Unknown;
+    if wants_check(&body)
+        && !st.pool.keys().contains(&key)
+        && let Some(base) = st.breaker.candidates_or_all().first()
+    {
+        verdict = key_probe::check(&st.up.client, base, &key, true).await;
+        if verdict == Verdict::Refused {
+            return refused_reply("NVIDIA");
+        }
+    }
+    // Read after the check: another key may have been added while the provider answered.
     let mut keys = st.pool.keys();
     if keys.contains(&key) {
         return json_response(200, json!({"ok": false, "error": "key already in pool"}));
@@ -143,7 +168,10 @@ async fn keys_add(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> R
     if !save_keys(&st, &keys) {
         return json_response(200, json!({"ok": false, "error": "could not save keys"}));
     }
-    json_response(200, json!({"ok": true, "keys": masked(&keys)}))
+    json_response(
+        200,
+        json!({"ok": true, "checked": verdict == Verdict::Accepted, "keys": masked(&keys)}),
+    )
 }
 
 async fn keys_remove(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
@@ -243,6 +271,13 @@ async fn provider_keys_add(State(st): State<Arc<AppState>>, Json(body): Json<Val
     if key.is_empty() {
         return json_response(200, json!({"ok": false, "error": "key required"}));
     }
+    let mut verdict = Verdict::Unknown;
+    if wants_check(&body) && !runtime.pool.keys().contains(&key) {
+        verdict = key_probe::check(&st.up.client, &runtime.base_url, &key, false).await;
+        if verdict == Verdict::Refused {
+            return refused_reply(provider.label());
+        }
+    }
     let mut keys = runtime.pool.keys();
     if keys.contains(&key) {
         return json_response(200, json!({"ok": false, "error": "key already in pool"}));
@@ -262,7 +297,8 @@ async fn provider_keys_add(State(st): State<Arc<AppState>>, Json(body): Json<Val
     }
     json_response(
         200,
-        json!({"ok": true, "provider": provider.id(), "keys": masked(&keys)}),
+        json!({"ok": true, "checked": verdict == Verdict::Accepted, "provider": provider.id(),
+            "keys": masked(&keys)}),
     )
 }
 

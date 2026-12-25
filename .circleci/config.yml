@@ -57,13 +57,8 @@ jobs:
           name: Package
           command: packaging/rust/package.sh
       - run:
-          # Optimised builds of the window's crates are killed for memory with one job per core.
-          name: Window and round commands
-          command: |
-            cargo build --release --manifest-path rust/Cargo.toml --locked -j 4 -p ov-harness --bins
-            mkdir -p out && cp rust/target/package/*.tar.gz* out/
-            tar -C rust/target/release -czf out/harness.tar.gz openvidia-harness teamswarm
-            (cd out && sha256sum harness.tar.gz > harness.tar.gz.sha256)
+          name: Collect the package
+          command: mkdir -p out && cp rust/target/package/*.tar.gz* out/
       - store_artifacts:
           path: out
           destination: linux

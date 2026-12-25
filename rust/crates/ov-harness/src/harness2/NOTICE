@@ -1,6 +1,0 @@
-Harness² Rust port
-Source: https://github.com/google-research/harness2
-Commit: 6868817518876de8fd170c6a8354daca273b6191
-Copyright Google LLC.
-Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
-This is an independent Rust port of the Harness² method, not an official Google product.
