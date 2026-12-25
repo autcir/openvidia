@@ -737,6 +737,9 @@ async fn forward_inner(
     let mut asked = vec![model.clone()];
     let origin = swap.as_ref().map_or(&model, |s| &s.requested).clone();
     while is_chat && let Some(why) = unanswered(&outcome) {
+        if outcome.class == Some(FailureClassTag::NotServed) {
+            st.pool.note_not_served(&model);
+        }
         if let Some(rest) = why.rest {
             let rest = st.pool.rest_model(&model, rest);
             st.log(&format!(

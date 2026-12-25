@@ -9,6 +9,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
+use ov_app::activemodel;
 use ov_app::app::{Built, build_with};
 use ov_app::traffic::{Outcome, TrafficSample};
 use ov_rotation::engine::{KeyPool, ModelResult};
@@ -496,6 +497,33 @@ async fn a_404_without_a_fallback_is_returned_as_is() {
     )
     .await;
     assert_eq!(status, 404, "{body}");
+}
+
+// 25 Dec, the measured case: the active model was withdrawn with a 404, not with a 410, so the
+// alias `openvidia` answered 404 for as long as nobody opened the dashboard.
+#[tokio::test]
+async fn an_active_model_withdrawn_with_a_404_is_replaced() {
+    let e = env(KIMI, None, json!([KIMI, ALIVE])).await;
+    mount_model(
+        &e.server,
+        KIMI,
+        ResponseTemplate::new(404).set_body_string("Not found for account"),
+    )
+    .await;
+    mount_model(&e.server, ALIVE, chat_ok(ALIVE)).await;
+    let ask = json!({"model": "openvidia", "messages": [{"role": "user", "content": "hi"}]});
+    for _ in 0..2 {
+        let (status, _, _) = post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+        assert_eq!(status, 404);
+    }
+    // Two answers can be a mistake of the provider: the choice of the user stays.
+    assert_eq!(activemodel::repair_once(&e.built.state, false).await, None);
+    post(&e.built.router, "/v1/chat/completions", ask.clone()).await;
+    let new = activemodel::repair_once(&e.built.state, false).await;
+    assert_eq!(new.as_deref(), Some(ALIVE));
+    let (status, _, body) = post(&e.built.router, "/v1/chat/completions", ask).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["model"], ALIVE);
 }
 
 fn failed(model: &str) -> TrafficSample {

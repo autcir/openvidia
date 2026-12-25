@@ -79,6 +79,8 @@ struct ModelState {
     resting_until: Option<Instant>,
     /// Rests in a row, without an answer between them.
     rests: u32,
+    /// Times in a row the provider said it does not serve the model.
+    not_served: u32,
 }
 
 impl ModelState {
@@ -233,6 +235,24 @@ impl NativePool {
         m.rests += 1;
         m.resting_until = Some(Instant::now() + rest);
         rest
+    }
+
+    /// The provider answered that it does not serve `model`. That is a fact about the model and
+    /// not a failure, so the circuit stays closed.
+    pub fn note_not_served(&self, model: &str) {
+        self.g()
+            .models
+            .entry(model.to_string())
+            .or_default()
+            .not_served += 1;
+    }
+
+    /// Whether the provider keeps saying it does not serve `model`: once can be a mistake.
+    pub fn is_withdrawn(&self, model: &str) -> bool {
+        self.g()
+            .models
+            .get(model)
+            .is_some_and(|m| m.not_served >= CIRCUIT_OPEN_AFTER)
     }
 
     /// Whether another model should be tried first. It never refuses a request: a resting model
@@ -539,6 +559,7 @@ impl KeyPool for NativePool {
             m.success += 1;
             m.failures = 0;
             m.rests = 0;
+            m.not_served = 0;
             m.resting_until = None;
             if !m.tripped() {
                 m.opened_at = None;

@@ -5,6 +5,13 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- An active model that the provider withdrew with a 404 is replaced by the first working preset or validated model after three
+  such answers, as already happened for a 410. The `openvidia` alias answered 404 until somebody opened the dashboard.
+
 ## [4.0.0] - 2026-12-25
 
 ### Added
