@@ -10,10 +10,12 @@ use futures_util::stream::FuturesUnordered;
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 
-const DEADLINE: Duration = Duration::from_secs(12);
+/// A refusal takes well under a second; the rest is for a model at work to say yes.
+const DEADLINE: Duration = Duration::from_secs(6);
 /// One refusal may be a model closed to this account; this many together are the key.
 const REFUSALS: usize = 2;
-const MODELS: usize = 5;
+/// Most free models are silent at any moment (25 Dec: five of six), so a few are not enough.
+const MODELS: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
