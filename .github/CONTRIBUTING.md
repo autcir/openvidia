@@ -1,6 +1,6 @@
 # Contributing to OpenVidia
 
-The canonical repository is [autcir/openvidia](https://github.com/autcir/openvidia).
+The canonical repository is [autcir/openvidia-rs](https://github.com/autcir/openvidia-rs).
 Fork it, create a branch and submit a pull request against `main`.
 
 ## Development setup

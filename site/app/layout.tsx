@@ -44,6 +44,8 @@ export const viewport: Viewport = {
   themeColor: '#f6f6f2',
 }
 
+const visitCounter = process.env.NEXT_PUBLIC_VISIT_COUNTER
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
@@ -65,6 +67,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteHeader />
 
         <main id="main">{children}</main>
+        {/* Cloudflare Web Analytics: no cookies. The code is public and comes from the build; without it nothing loads. */}
+        {visitCounter && (
+          <script
+            defer
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon={JSON.stringify({ token: visitCounter })}
+          />
+        )}
       </body>
     </html>
   )
