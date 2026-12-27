@@ -2,9 +2,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-1.99%2B-orange?logo=rust&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
-![Stars](https://img.shields.io/github/stars/autcir/openvidia?style=social)
-![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia)
-[![Release](https://img.shields.io/github/v/release/autcir/openvidia)](https://github.com/autcir/openvidia/releases)
+![Stars](https://img.shields.io/github/stars/autcir/openvidia-rs?style=social)
+![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia-rs)
+[![Release](https://img.shields.io/github/v/release/autcir/openvidia-rs)](https://github.com/autcir/openvidia-rs/releases)
 
 **One local address for all your AI models. Point your coding tool at it once, change provider whenever you want.**
 
@@ -37,8 +37,8 @@ You use your own keys, and the terms of your provider account apply, for NVIDIA 
 
 **This project is built by directing AI coding agents**, with tests and checks
 on every change. That makes outside eyes valuable: try to break it and
-[open an issue](https://github.com/autcir/openvidia/issues/new/choose), or tell us
-how you use it in the [discussions](https://github.com/autcir/openvidia/discussions).
+[open an issue](https://github.com/autcir/openvidia-rs/issues/new/choose), or tell us
+how you use it in the [discussions](https://github.com/autcir/openvidia-rs/discussions).
 
 `main` is the Rust implementation. There is no Python runtime and no PyO3 in
 the workspace. The last Python tree is archived on the `python` branch and the
@@ -54,7 +54,7 @@ its source lives in `site/`, and GitHub Pages serves it from the `pages` branch.
 ### One command (Linux x86_64)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-rs/main/scripts/get.sh | sh
 openvidia-rs setup    # configures OpenCode and Jcode if you have them
 openvidia-rs          # opens the dashboard: add your first provider key, then pick a model
 ```
@@ -68,9 +68,9 @@ the systemd user service. `sh scripts/get.test.sh` tests it against a fake relea
 
 ```bash
 # latest published release
-V=$(curl -s https://api.github.com/repos/autcir/openvidia/releases/latest \
+V=$(curl -s https://api.github.com/repos/autcir/openvidia-rs/releases/latest \
   | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-BASE=https://github.com/autcir/openvidia/releases/download/v$V
+BASE=https://github.com/autcir/openvidia-rs/releases/download/v$V
 curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
 curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
 sha256sum -c openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
@@ -88,9 +88,9 @@ never uses root. The tarball also carries `logo.png`.
 Windows gets the same proxy in a zip.
 
 ```bash
-V=$(curl -s https://api.github.com/repos/autcir/openvidia/releases/latest \
+V=$(curl -s https://api.github.com/repos/autcir/openvidia-rs/releases/latest \
   | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-curl -LO https://github.com/autcir/openvidia/releases/download/v$V/openvidia-rs-$V-x86_64-pc-windows-gnu.zip
+curl -LO https://github.com/autcir/openvidia-rs/releases/download/v$V/openvidia-rs-$V-x86_64-pc-windows-gnu.zip
 ```
 
 Extract the zip and run
@@ -109,8 +109,8 @@ release carries the zip next to the Linux tarball.
 ### From source
 
 ```bash
-git clone https://github.com/autcir/openvidia.git
-cd openvidia
+git clone https://github.com/autcir/openvidia-rs.git
+cd openvidia-rs
 ./install.sh              # build the release binary and install it for this user
 ./install.sh --service    # also enable and restart the user service
 ```

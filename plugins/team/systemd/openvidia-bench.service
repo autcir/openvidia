@@ -1,6 +1,6 @@
 [Unit]
 Description=OpenVidia daily model bench on the live models
-Documentation=https://github.com/autcir/openvidia/blob/main/plugins/README.md
+Documentation=https://github.com/autcir/openvidia-rs/blob/main/plugins/README.md
 Wants=openvidia-rs.service
 After=network-online.target openvidia-rs.service
 
