@@ -29,9 +29,10 @@ export const metadata: Metadata = {
     title: 'OpenVidia: plug your coding tools into any model',
     description:
       'A small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint. Per-provider rotation, endpoint breakers, catalogs and timeouts. Rust, MIT.',
+    images: [{ url: '/share.jpg', width: 1200, height: 630, alt: 'The OpenVidia switchboard on a desk' }],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'OpenVidia',
     description: 'One local endpoint, every provider key. Rust, MIT.',
   },
