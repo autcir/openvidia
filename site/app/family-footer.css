@@ -22,6 +22,21 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: 0.75rem 2rem;
 }
+.family .family-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+.family .family-places a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
 .family .family-channels {
   display: flex;
   flex-wrap: wrap;
@@ -42,10 +57,12 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
 }
-.family a.family-name:hover {
+.family a.family-name:hover,
+.family .family-places a:hover {
   text-decoration-thickness: 2px;
 }
-.family a.family-name:focus-visible {
+.family a.family-name:focus-visible,
+.family .family-places a:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }

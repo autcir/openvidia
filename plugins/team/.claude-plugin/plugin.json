@@ -19,8 +19,8 @@
     "orchestration",
     "free models"
   ],
-  "homepage": "https://github.com/autcir/openvidia",
-  "repository": "https://github.com/autcir/openvidia",
+  "homepage": "https://github.com/autcir/openvidia-harness",
+  "repository": "https://github.com/autcir/openvidia-harness",
   "license": "MIT",
   "skills": [
     "./skills/"

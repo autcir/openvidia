@@ -8,7 +8,7 @@ Generation never goes to Google: it is answered by our models.
 | --- | --- |
 | `claude-*` | Anthropic, with the key in the file `anthropic_key` in the OpenVidia config dir (first line, mode 600; never logged) |
 | `openvidia` | the model named in `cloudcode_model` (or the app's active model), any provider |
-| `on-nim/…`, `on-opr/…`, `on-tkr/…`, `on-exp/…`, `on-zen/…` | the matching provider pool (NVIDIA NIM, OpenRouter, TokenRouter, Experiential, OpenCode Zen) |
+| `on-nim/…`, `on-opr/…`, `on-tkr/…`, `on-exp/…` | the matching provider pool (NVIDIA NIM, OpenRouter, TokenRouter, Experiential) |
 | any other `provider/model` | the NVIDIA rotation (all keys) |
 | any Google model (sub-agents such as the browser) | `OPENVIDIA_CLOUDCODE_FALLBACK`, default `openvidia` (a provider-prefixed model is accepted) |
 

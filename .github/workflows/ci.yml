@@ -1,0 +1,167 @@
+name: CI
+
+# The checks run on GitHub-hosted machines, which are free for a public repository.
+# Every job starts on a clean machine and uses no secret, and the token only reads,
+# so a pull request from a fork can run here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      # Run inside rust/, where rust-toolchain.toml selects the compiler.
+      - name: rustfmt
+        working-directory: rust
+        run: cargo fmt --all -- --check
+      - name: clippy
+        working-directory: rust
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: test
+        working-directory: rust
+        run: cargo test --workspace --locked
+      - name: unused dependencies
+        working-directory: rust
+        run: |
+          cargo install cargo-machete --locked
+          cargo machete
+
+  linux:
+    # An older system keeps the binary usable on older distributions.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package
+        working-directory: rust
+        run: ../packaging/rust/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: rust/target/package/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: MinGW and zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 zip unzip
+      - name: Build
+        working-directory: rust
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          cargo build --release --locked -p ov-app --target x86_64-pc-windows-gnu
+      - name: Package
+        run: packaging/windows/package.sh
+      - name: Checksum
+        working-directory: rust/target/package
+        run: sha256sum -c ./*.zip.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: rust/target/package/*.zip*
+          if-no-files-found: error
+          retention-days: 7
+
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: node --test rust/crates/ov-app/web/dashboard.test.cjs
+
+  plugins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: node --check plugins/team/bin/bench-daily.mjs
+      - run: node --test plugins/team/sidecars/team_board/test/main.test.mjs plugins/team/sidecars/team_board/test/data.test.mjs
+      - run: node --test scripts/check_automation.test.mjs scripts/check-versions.test.mjs
+
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Versions agree
+        run: node scripts/check-versions.mjs
+      - name: Install
+        working-directory: site
+        run: npm ci
+      - name: Build
+        working-directory: site
+        run: npm run build
+      - name: Chrome, under the name the checks launch
+        run: |
+          sudo ln -sf "$(command -v google-chrome-stable)" /usr/local/bin/chromium
+          chromium --version
+      - name: Page checks in a browser
+        working-directory: site
+        run: npm run check
+
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The distribution package is older and flags a line that 0.11.0 accepts.
+      - name: Install shellcheck 0.11.0
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sc.tar.xz" https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $RUNNER_TEMP/sc.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/sc.tar.xz" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck" /usr/local/bin/shellcheck
+      - name: Check every shell script
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck
+      - name: Installer test
+        run: sh scripts/get.test.sh
+      - name: Installed unit test
+        run: sh scripts/install-unit.test.sh

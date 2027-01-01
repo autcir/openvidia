@@ -48,6 +48,20 @@ impl FailureClass {
     }
 }
 
+/// A 403 that names the model, not the key. Seen on 1 Jan: one model refused under the
+/// account's data policy took every key of that provider out of the pool, although the
+/// same keys answered 200 on the other models.
+fn is_model_refusal(body: Option<&[u8]>) -> bool {
+    const PHRASES: [&str; 3] = [
+        "is not available with no-training routing",
+        "model alias is not granted",
+        "is offered to a selected audience",
+    ];
+    let Some(body) = body else { return false };
+    let text = String::from_utf8_lossy(body).to_lowercase();
+    PHRASES.iter().any(|p| text.contains(p))
+}
+
 pub fn classify(status: u16, body: Option<&[u8]>) -> FailureClass {
     if status == 503 && is_queue_timeout(body) {
         return FailureClass::QueueTimeout;
@@ -60,6 +74,9 @@ pub fn classify(status: u16, body: Option<&[u8]>) -> FailureClass {
     }
     if status == 500 && is_inference_connection_error(body) {
         return FailureClass::ProviderFault;
+    }
+    if status == 403 && is_model_refusal(body) {
+        return FailureClass::NotServed;
     }
     match status {
         // 410 Gone ("end of life"): the model is retired, for every key.
@@ -151,6 +168,19 @@ mod tests {
         let body = br#"{"detail":"Inference connection error while making inference request"}"#;
         assert_eq!(classify(500, Some(body)), FailureClass::ProviderFault);
         assert_eq!(classify(500, Some(b"boom")), FailureClass::KeyFault);
+    }
+
+    #[test]
+    fn a_403_about_one_model_is_not_a_key_fault() {
+        let model = br#"{"error":{"type":"permission_error","message":"m-latest is not available with no-training routing. To use it, turn it off in Settings"}}"#;
+        assert_eq!(classify(403, Some(model)), FailureClass::NotServed);
+        assert!(!classify(403, Some(model)).counts_against_model());
+        assert_eq!(
+            classify(403, Some(br#"{"detail":"Authorization failed"}"#)),
+            FailureClass::KeyFault
+        );
+        assert_eq!(classify(403, None), FailureClass::KeyFault);
+        assert_eq!(classify(401, Some(model)), FailureClass::KeyFault);
     }
 
     #[test]

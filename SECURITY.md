@@ -3,7 +3,7 @@
 ## Reporting
 
 Report vulnerabilities privately through
-[GitHub private vulnerability reporting](https://github.com/autcir/openvidia/security/advisories/new)
+[GitHub private vulnerability reporting](https://github.com/autcir/openvidia-harness/security/advisories/new)
 when available. If that feature is unavailable, use the maintainer contact
 already listed in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Do not include
 credentials or exploit details in public issues.
@@ -56,8 +56,7 @@ Read [rollback](docs/rust/ROLLBACK.md) for the archived Python tree and the
 configuration contract.
 
 External-fork code must not run on the persistent self-hosted runner. Pull request
-checks run on CircleCI, whose GitHub App never starts a pipeline for a forked pull
-request, and the workflows that still use the self-hosted runner (site publish
+checks run on GitHub-hosted machines with a read-only token and no secrets, and the workflows that still use the self-hosted runner (site publish
 and release) run only for pushes to `main` and for tags. Maintainers should review
 fork changes and test them in an isolated environment. Authentication failures, unauthorized administrative
 access, leaked keys, unsafe release replacement and remote-data injection in the

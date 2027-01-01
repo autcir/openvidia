@@ -5,7 +5,7 @@
 // the user service.
 //
 // Usage: node scripts/check_automation.mjs --output <path>
-//        [--repository autcir/openvidia] [--runner soliso-autcir-openvidia]
+//        [--repository autcir/openvidia-harness] [--runner soliso-autcir-openvidia]
 //        [--max-age-hours 48] [--help]
 //
 // Exit codes: 0 healthy, 1 unhealthy, 2 the report was not written.
@@ -21,7 +21,7 @@ const SERVICE_NAME = 'openvidia-rs.service';
 
 const USAGE = `usage: node scripts/check_automation.mjs --output <path>
   --output <path>        where to write the JSON report (required)
-  --repository <name>    GitHub repository, default autcir/openvidia
+  --repository <name>    GitHub repository, default autcir/openvidia-harness
   --runner <name>        self-hosted runner, default soliso-autcir-openvidia
   --max-age-hours <n>    catalog freshness limit in hours, default 48
   --help                 print this help`;
@@ -30,7 +30,7 @@ const USAGE = `usage: node scripts/check_automation.mjs --output <path>
 export function parseArgs(argv) {
   const options = {
     output: null,
-    repository: 'autcir/openvidia',
+    repository: 'autcir/openvidia-harness',
     runner: 'soliso-autcir-openvidia',
     maxAgeHours: 48,
     help: false,
@@ -91,7 +91,7 @@ export function inspect({
   readCatalog,
   isActive,
   now = () => Math.floor(Date.now() / 1_000),
-  repository = 'autcir/openvidia',
+  repository = 'autcir/openvidia-harness',
   runner = 'soliso-autcir-openvidia',
   maxAgeHours = 48,
 }) {

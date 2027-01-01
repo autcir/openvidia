@@ -1,7 +1,8 @@
 # Contributing to OpenVidia
 
-The canonical repository is [autcir/openvidia](https://github.com/autcir/openvidia).
-Fork it, create a branch and submit a pull request against `main`.
+The canonical repository is [autcir/openvidia-harness](https://github.com/autcir/openvidia-harness).
+Fork it, create a branch and submit a pull request against `harness`, the
+working branch. `main` only receives releases.
 
 ## Development setup
 
@@ -18,9 +19,35 @@ cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
 ```
 
+From the repository root: the plugin, version and skills checks.
+
+```bash
+node --test plugins/team/sidecars/team_board/test/
+node scripts/check-versions.mjs
+node scripts/check-skills.mjs
+```
+
+Build the release tarball and checksum:
+
+```bash
+packaging/rust/package.sh <version>
+packaging/windows/package.sh <version>
+```
+
 Only `rust/crates/ov-app` needs the web bundle at build time. The bundle lives
 in `rust/crates/ov-app/web/`, and catalog fixtures live in
 `rust/crates/ov-app/testdata/`. Keep both paths inside the Rust tree.
+
+## Workspace
+
+| Crate | Responsibility |
+|-------|----------------|
+| `ov-app` | HTTP server, dashboard, CLI, adapters and app state |
+| `ov-config-core` | Config paths, keys, token, atomic writes |
+| `ov-http` | Upstream client, endpoint breaker, relay and provider fallback |
+| `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |
+| `ov-protocol` | SSE, compaction, Responses and Messages translation |
+| `ov-probe` | Validation probes and live catalog cycle |
 
 ## Changes and tests
 
@@ -56,11 +83,10 @@ catalog listing.
 
 ## CI and review
 
-Checks run on CircleCI (`.circleci/config.yml`): Rust formatting, Clippy, tests and
+Checks run on GitHub Actions (`.github/workflows/ci.yml`), on GitHub-hosted machines: Rust formatting, Clippy, tests and
 unused dependencies, the dashboard and plugin tests, the Linux and Windows packages, the site
-build with its browser checks, and Shellcheck. CircleCI never starts a pipeline for
-an external-fork pull request, so a maintainer must review the changes and arrange
-isolated validation.
+build with its browser checks, and Shellcheck. Those machines are
+discarded after each job and hold no secrets. A maintainer still reviews every change.
 
 Include the problem, resulting behavior, relevant checks and remaining limits
 in the PR. Update behavior documentation and the changelog when appropriate.

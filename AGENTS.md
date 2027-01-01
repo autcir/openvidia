@@ -99,9 +99,9 @@ are not quality benchmarks.
 
 ## Automation
 
-Checks run on CircleCI (`.circleci/config.yml`). They cover Rust formatting, Clippy,
+Checks run on GitHub Actions (`.github/workflows/ci.yml`), on GitHub-hosted machines. They cover Rust formatting, Clippy,
 workspace tests and unused dependencies, the dashboard behavior tests, the team plugin tests, the Linux and Windows packages, the site build with its browser checks and
-Shellcheck. CircleCI never starts a pipeline for an external-fork pull request;
+Shellcheck. Those machines hold no secrets;
 maintainers must review code and use an isolated environment before running
 untrusted changes.
 
@@ -110,7 +110,7 @@ are disabled and stay disabled unless the maintainer turns them on. For a releas
 
 1. Merge to `main` with every required check green.
 2. Take the Linux tarball and the Windows zip, each with its `.sha256`, from the
-   CircleCI `linux` and `windows` jobs of the released commit, and check the sums.
+   CI `linux` and `windows` artifacts of the released commit, and check the sums.
 3. Tag that commit `vX.Y.Z` and run `gh release create` with those four files. The
    changelog section of the version is the body.
 4. Run `scripts/get.sh` with an empty home and check `openvidia-rs --version`.

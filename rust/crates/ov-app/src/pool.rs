@@ -79,6 +79,8 @@ struct ModelState {
     resting_until: Option<Instant>,
     /// Rests in a row, without an answer between them.
     rests: u32,
+    /// Times in a row the provider said it does not serve the model.
+    not_served: u32,
 }
 
 impl ModelState {
@@ -235,6 +237,24 @@ impl NativePool {
         rest
     }
 
+    /// The provider answered that it does not serve `model`. That is a fact about the model and
+    /// not a failure, so the circuit stays closed.
+    pub fn note_not_served(&self, model: &str) {
+        self.g()
+            .models
+            .entry(model.to_string())
+            .or_default()
+            .not_served += 1;
+    }
+
+    /// Whether the provider keeps saying it does not serve `model`: once can be a mistake.
+    pub fn is_withdrawn(&self, model: &str) -> bool {
+        self.g()
+            .models
+            .get(model)
+            .is_some_and(|m| m.not_served >= CIRCUIT_OPEN_AFTER)
+    }
+
     /// Whether another model should be tried first. It never refuses a request: a resting model
     /// is still used when nothing else can answer.
     pub fn is_resting(&self, model: &str) -> bool {
@@ -277,7 +297,7 @@ impl NativePool {
             let Some(s) = g.states.get(key) else {
                 continue;
             };
-            if s.invalid {
+            if is_dead(s, now) {
                 continue;
             }
             valid += 1;
@@ -429,6 +449,12 @@ fn score(p: &Pair) -> f64 {
     }
 }
 
+/// A key refused with 401 or 403 sits out its cooldown, then gets one more try: nothing
+/// else can revive it, because a success only comes to a key that is offered.
+fn is_dead(s: &KeyState, now: Instant) -> bool {
+    s.invalid && s.cooldown_until.is_none_or(|u| u > now)
+}
+
 impl KeyPool for NativePool {
     fn candidates(&self, model: &str) -> Vec<(usize, String)> {
         let g = self.g();
@@ -437,7 +463,7 @@ impl KeyPool for NativePool {
         let mut cooling: Vec<(f64, usize, String)> = Vec::new();
         for (i, k) in g.keys.iter().enumerate() {
             let Some(s) = g.states.get(k) else { continue };
-            if s.invalid {
+            if is_dead(s, now) {
                 continue;
             }
             if let Some(u) = s.cooldown_until.filter(|u| *u > now) {
@@ -539,6 +565,7 @@ impl KeyPool for NativePool {
             m.success += 1;
             m.failures = 0;
             m.rests = 0;
+            m.not_served = 0;
             m.resting_until = None;
             if !m.tripped() {
                 m.opened_at = None;
@@ -825,6 +852,18 @@ mod tests {
         let v = p.key_views().into_iter().find(|v| v.index == 0).unwrap();
         assert_eq!((v.requests, v.success), (1, 1));
         assert!(!v.invalid);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_403_key_is_tried_again_after_its_cooldown() {
+        let p = pool(1);
+        p.mark_key_failed("k0", Some(403), None, None);
+        assert!(p.candidates("m").is_empty());
+        tokio::time::advance(Duration::from_secs(3601)).await;
+        assert_eq!(p.candidates("m").len(), 1, "the hour is over");
+        assert_eq!(p.count_live(), (1, 1));
+        p.mark_key_failed("k0", Some(403), None, None);
+        assert!(p.candidates("m").is_empty(), "refused again, out again");
     }
 
     #[tokio::test(start_paused = true)]

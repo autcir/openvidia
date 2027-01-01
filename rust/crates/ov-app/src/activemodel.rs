@@ -1,5 +1,6 @@
 //! Repair of a retired active model. At start, and whenever the active model's circuit is
-//! open (a 410 «end of life» opens it), the proxy moves `active_model` to a model that
+//! open (a 410 «end of life» opens it) or the provider keeps answering that it does not serve
+//! it (404: some models are withdrawn that way), the proxy moves `active_model` to a model that
 //! works and writes it back, so the `openvidia` alias stops answering 503.
 //!
 //! The Python tree resolves the alias lazily in `proxy_app.py:56-70` (`default_model`) and
@@ -24,16 +25,16 @@ pub fn replacement(
     dir: &Path,
     active: &str,
     live: Option<&[String]>,
-    circuit_open: &dyn Fn(&str) -> bool,
+    unusable: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
     if active.is_empty() {
         return None;
     }
     let listed = |m: &str| live.is_none_or(|l| l.iter().any(|x| x == m));
-    if listed(active) && !circuit_open(active) {
+    if listed(active) && !unusable(active) {
         return None;
     }
-    let usable = |m: &str| m != active && listed(m) && !circuit_open(m);
+    let usable = |m: &str| m != active && listed(m) && !unusable(m);
     let presets = swap::load_presets(dir);
     let passed = ValidationStore::new(dir).passed();
     presets
@@ -53,7 +54,7 @@ pub async fn repair_once(st: &Arc<AppState>, fetch_live: bool) -> Option<String>
     let active = st.default_model();
     let pool = st.pool.clone();
     let new = replacement(&st.config_dir, &active, live.as_deref(), &|m| {
-        pool.is_model_circuit_open(m)
+        pool.is_model_circuit_open(m) || pool.is_withdrawn(m)
     })?;
     if let Ok(mut a) = st.active_model.lock() {
         *a = new.clone();

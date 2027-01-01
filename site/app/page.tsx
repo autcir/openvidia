@@ -3,14 +3,14 @@ import { DocRail } from '@/components/DocRail'
 import { FlowDiagram } from '@/components/FlowDiagram'
 import { Switchboard } from '@/components/Switchboard'
 import { familyFooter, familyJsonLd } from '@/lib/family-footer'
-import { DOCS, REPO } from '@/lib/nav'
+import { DOCS, PRIVACY, REPO } from '@/lib/nav'
 
 // The version of the release is given at build time, so the install snippet on the public page cannot drift from the release.
-const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.0.0'
+const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.1.0'
 const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
-const BASE = `https://github.com/autcir/openvidia/releases/download/v${RELEASE}`
+const BASE = `https://github.com/autcir/openvidia-harness/releases/download/v${RELEASE}`
 
-const ONE_LINE = `curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
+const ONE_LINE = `curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh
 openvidia-rs setup`
 
 const INSTALL = `curl -LO ${BASE}/${TARBALL}.tar.gz
@@ -21,8 +21,8 @@ cd ${TARBALL}
 ./install.sh --service
 openvidia-rs setup`
 
-const SOURCE = `git clone https://github.com/autcir/openvidia.git
-cd openvidia
+const SOURCE = `git clone https://github.com/autcir/openvidia-harness.git
+cd openvidia-harness
 ./install.sh              # build the release binary and install it
 ./install.sh --service    # also enable and restart the user service`
 
@@ -516,6 +516,9 @@ export default function Page() {
             </a>
             <a href={`${REPO}/blob/main/SECURITY.md`} target="_blank" rel="noreferrer">
               Security
+            </a>
+            <a href={PRIVACY} target="_blank" rel="noreferrer">
+              Privacy
             </a>
           </nav>
         </div>

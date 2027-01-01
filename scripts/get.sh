@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs OpenVidia from a GitHub release in one command, without root:
 #
-#   curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/autcir/openvidia/main/scripts/get.sh | sh -s -- --service
+#   curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh -s -- --service
 #
 # It downloads the Linux x86_64 tarball of the latest release (or OPENVIDIA_VERSION), checks it against the
 # release's .sha256 file, unpacks it in a temporary folder and runs the install.sh inside it, which puts
@@ -10,13 +10,13 @@
 # install.sh: --service also enables and restarts the user service. Nothing is installed when the checksum differs.
 #
 # Environment: OPENVIDIA_VERSION (for example 3.0.3), OPENVIDIA_RELEASE_URL (default
-# https://github.com/autcir/openvidia/releases, for mirrors and tests).
+# https://github.com/autcir/openvidia-harness/releases, for mirrors and tests).
 #
 # The whole script is one function called on the last line, so a download cut short runs nothing.
 set -eu
 
 main() {
-  repo_url="${OPENVIDIA_RELEASE_URL:-https://github.com/autcir/openvidia/releases}"
+  repo_url="${OPENVIDIA_RELEASE_URL:-https://github.com/autcir/openvidia-harness/releases}"
 
   [ "$(uname -s)" = "Linux" ] || fail "this installer is for Linux (this is $(uname -s)); Windows has install.ps1 in the zip of the release."
   case "$(uname -m)" in
