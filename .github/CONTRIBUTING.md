@@ -1,7 +1,8 @@
 # Contributing to OpenVidia
 
-The canonical repository is [autcir/openvidia-rs](https://github.com/autcir/openvidia-rs).
-Fork it, create a branch and submit a pull request against `main`.
+The canonical repository is [autcir/openvidia-harness](https://github.com/autcir/openvidia-harness).
+Fork it, create a branch and submit a pull request against `harness`, the
+working branch. `main` only receives releases.
 
 ## Development setup
 
@@ -18,9 +19,35 @@ cargo test --workspace --locked --offline
 node --test crates/ov-app/web/dashboard.test.cjs
 ```
 
+From the repository root: the plugin, version and skills checks.
+
+```bash
+node --test plugins/team/sidecars/team_board/test/
+node scripts/check-versions.mjs
+node scripts/check-skills.mjs
+```
+
+Build the release tarball and checksum:
+
+```bash
+packaging/rust/package.sh <version>
+packaging/windows/package.sh <version>
+```
+
 Only `rust/crates/ov-app` needs the web bundle at build time. The bundle lives
 in `rust/crates/ov-app/web/`, and catalog fixtures live in
 `rust/crates/ov-app/testdata/`. Keep both paths inside the Rust tree.
+
+## Workspace
+
+| Crate | Responsibility |
+|-------|----------------|
+| `ov-app` | HTTP server, dashboard, CLI, adapters and app state |
+| `ov-config-core` | Config paths, keys, token, atomic writes |
+| `ov-http` | Upstream client, endpoint breaker, relay and provider fallback |
+| `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |
+| `ov-protocol` | SSE, compaction, Responses and Messages translation |
+| `ov-probe` | Validation probes and live catalog cycle |
 
 ## Changes and tests
 

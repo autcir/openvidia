@@ -29,14 +29,14 @@ So `team` keeps both, byte for byte identical, and Antigravity's `suggestedPromp
 Claude Code:
 
 ```text
-/plugin marketplace add autcir/openvidia-rs
+/plugin marketplace add autcir/openvidia-harness
 /plugin install openvidia-usage@openvidia
 ```
 
 Codex:
 
 ```bash
-codex plugin marketplace add autcir/openvidia-rs
+codex plugin marketplace add autcir/openvidia-harness
 codex plugin add openvidia-team@openvidia
 ```
 

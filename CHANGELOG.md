@@ -52,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the upstream `model` field loses its prefix; NIM thinking/effort options
   and compaction apply only to NIM.
 - `/ready` and `/health` count keys across all configured providers.
+- When the provider answers `404` three times in a row for the active model, that model is replaced, so a withdrawn
+  model no longer fails every request.
+- The repository is now `autcir/openvidia-harness`. The program is still called `openvidia-rs`, and the old address redirects.
+- The README is shorter. The details moved to `docs/HOW-IT-WORKS.md`, `docs/CONFIGURATION.md` and `docs/API.md`.
 - On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
 - Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
   tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks

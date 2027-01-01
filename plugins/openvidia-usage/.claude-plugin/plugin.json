@@ -7,8 +7,8 @@
     "name": "autcir",
     "url": "https://github.com/autcir"
   },
-  "homepage": "https://github.com/autcir/openvidia-rs",
-  "repository": "https://github.com/autcir/openvidia-rs",
+  "homepage": "https://github.com/autcir/openvidia-harness",
+  "repository": "https://github.com/autcir/openvidia-harness",
   "license": "MIT",
   "keywords": ["openvidia", "nvidia", "openai-compatible", "proxy", "skills"],
   "skills": ["./skills/"]
