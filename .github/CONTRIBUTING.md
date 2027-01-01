@@ -83,11 +83,10 @@ catalog listing.
 
 ## CI and review
 
-Checks run on CircleCI (`.circleci/config.yml`): Rust formatting, Clippy, tests and
+Checks run on GitHub Actions (`.github/workflows/ci.yml`), on GitHub-hosted machines: Rust formatting, Clippy, tests and
 unused dependencies, the dashboard and plugin tests, the Linux and Windows packages, the site
-build with its browser checks, and Shellcheck. CircleCI never starts a pipeline for
-an external-fork pull request, so a maintainer must review the changes and arrange
-isolated validation.
+build with its browser checks, and Shellcheck. Those machines are
+discarded after each job and hold no secrets. A maintainer still reviews every change.
 
 Include the problem, resulting behavior, relevant checks and remaining limits
 in the PR. Update behavior documentation and the changelog when appropriate.

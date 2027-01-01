@@ -87,9 +87,8 @@ one. With OpenCode, after `openvidia-rs setup`:
 
 ## How this package is produced
 
-CI builds this zip on CircleCI with
-`mingw-w64-gcc` installed, so no GitHub-hosted runner and no manual build are
-involved:
+CI builds this zip on a GitHub-hosted Linux machine with MinGW-w64
+installed, so no manual build is involved:
 
 ```bash
 rustup target add x86_64-pc-windows-gnu

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README is shorter. The details moved to `docs/HOW-IT-WORKS.md`, `docs/CONFIGURATION.md` and `docs/API.md`.
 - The manual install in the README follows redirects, so it keeps working when the repository moves.
 - The site links the privacy notice and the studio pages of Barcelona and Salerno.
+- The checks run on GitHub Actions, on GitHub-hosted machines. They replace CircleCI.
 - Dependencies: tokio 1.55, toml_edit 0.25.22 and next 16.5.3.
 
 ### Fixed
