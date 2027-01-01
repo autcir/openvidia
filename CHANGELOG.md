@@ -5,6 +5,22 @@ All notable changes to OpenVidia will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2027-01-01
+
+### Changed
+
+- The repository is now `autcir/openvidia-harness`. The program is still called `openvidia-rs`, and the old address redirects.
+- The README is shorter. The details moved to `docs/HOW-IT-WORKS.md`, `docs/CONFIGURATION.md` and `docs/API.md`.
+- The manual install in the README follows redirects, so it keeps working when the repository moves.
+- The site links the privacy notice and the studio pages of Barcelona and Salerno.
+- Dependencies: tokio 1.55, toml_edit 0.25.22 and next 16.5.3.
+
+### Fixed
+
+- When the provider answers `404` three times in a row for the active model, that model is replaced, so a withdrawn
+  model no longer fails every request.
+- A `403` about one model no longer retires the key, and a retired key is tried again after its cooldown.
+
 ## [4.0.0] - 2026-12-25
 
 ### Added
@@ -52,10 +68,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the upstream `model` field loses its prefix; NIM thinking/effort options
   and compaction apply only to NIM.
 - `/ready` and `/health` count keys across all configured providers.
-- When the provider answers `404` three times in a row for the active model, that model is replaced, so a withdrawn
-  model no longer fails every request.
-- The repository is now `autcir/openvidia-harness`. The program is still called `openvidia-rs`, and the old address redirects.
-- The README is shorter. The details moved to `docs/HOW-IT-WORKS.md`, `docs/CONFIGURATION.md` and `docs/API.md`.
 - On the site, a jump to a section no longer counts the header offset twice: it landed exactly on the 20% line the contents rail uses, so the rail could mark the previous section.
 - Pull request checks moved from the self-hosted GitHub workflow to CircleCI (`.circleci/config.yml`): Rust formatting, Clippy,
   tests and unused dependencies, the dashboard and plugin tests, the Windows package, the site build with its browser checks
