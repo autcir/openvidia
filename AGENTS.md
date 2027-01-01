@@ -105,17 +105,15 @@ Shellcheck. Those machines hold no secrets;
 maintainers must review code and use an isolated environment before running
 untrusted changes.
 
-Releases and the site are published by hand. The GitHub workflows `Release` and `Pages`
-are disabled and stay disabled unless the maintainer turns them on. For a release:
+Releases and the site are published by GitHub workflows, also on GitHub-hosted machines.
+`Pages` publishes the site when `site/` changes on `main`. For a release:
 
 1. Merge to `main` with every required check green.
-2. Take the Linux tarball and the Windows zip, each with its `.sha256`, from the
-   CI `linux` and `windows` artifacts of the released commit, and check the sums.
-3. Tag that commit `vX.Y.Z` and run `gh release create` with those four files. The
-   changelog section of the version is the body.
-4. Run `scripts/get.sh` with an empty home and check `openvidia-rs --version`.
+2. Tag that commit `vX.Y.Z` and push the tag. `Release` takes the body from the changelog
+   section of the version and attaches the Linux tarball and the Windows zip, each with its `.sha256`.
+3. Run `scripts/get.sh` with an empty home and check `openvidia-rs --version`.
 
-Packages published this way carry a checksum and no build-provenance attestation.
+Packages published this way carry a checksum and a build-provenance attestation.
 Source checkouts, published releases and installed copies are separate and do
 not update together.
 
