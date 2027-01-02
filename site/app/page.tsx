@@ -6,7 +6,7 @@ import { familyFooter, familyJsonLd } from '@/lib/family-footer'
 import { DOCS, PRIVACY, REPO } from '@/lib/nav'
 
 // The version of the release is given at build time, so the install snippet on the public page cannot drift from the release.
-const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.1.0'
+const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.2.0'
 const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
 const BASE = `https://github.com/autcir/openvidia-harness/releases/download/v${RELEASE}`
 

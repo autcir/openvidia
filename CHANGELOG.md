@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2027-01-02
+
 ### Added
 
 - `openvidia-rs team` runs several OpenCode workers on one Git project. Each works on its own copy, and a change is applied only when it stays inside its order and the project's checks pass. See `docs/TEAM.md`.
