@@ -136,6 +136,7 @@ dashboard behavior tests.
 | `openvidia-rs serve [--port N]` | Alias of `foreground` |
 | `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
 | `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
+| `openvidia-rs team <command>` | Run several OpenCode workers on one project, each change checked before it is applied. See [docs/TEAM.md](docs/TEAM.md) |
 | `openvidia-rs --version` | Print the installed version |
 
 The dashboard URL carries a one-time token in the query string. The page moves
@@ -268,6 +269,7 @@ ranking. A model can be listed by NVIDIA and still return 404 or time out.
 | Page | Contents |
 |------|----------|
 | [How it works](docs/HOW-IT-WORKS.md) | Routing, providers, rotation and timeouts, thinking, fallback, compaction |
+| [Team](docs/TEAM.md) | Several OpenCode workers on one project: orders, checks, limits |
 | [Configuration](docs/CONFIGURATION.md) | Files in `~/.config/openvidia/`, environment variables, timeouts |
 | [API](docs/API.md) | Every HTTP route and which ones need the control token |
 | [Smart routing](docs/rust/SMART-ROUTING.md) | How the `openvidia` alias chooses a model, and the route file |

@@ -51,6 +51,8 @@ when they are set.
 | `OPENVIDIA_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_TOKENROUTER_BASE_URL` | `https://api.tokenrouter.com/v1` | TokenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_EXPERIENTIAL_BASE_URL` | `https://api.experientiallabs.ai/v1` | Experiential base URL; wins over `provider-endpoints.json`. |
+| `OPENVIDIA_TEAM_DIR` | `~/.cache/openvidia/team` | Copies, logs and results of `openvidia-rs team`. |
+| `OPENVIDIA_OPENCODE` | `opencode` | The OpenCode program that `openvidia-rs team` starts. |
 | `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
 | `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |
 | `OPENVIDIA_LOG_FORMAT` | text | `json` writes the log lines as JSON. |

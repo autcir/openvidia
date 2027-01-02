@@ -55,3 +55,9 @@ A worker that is told "improve" or "clean up" is not briefed. Rewrite it.
 
 Run `git diff --stat` and `git diff --name-only` against the perimeter, read the diff, run the check.
 A diff outside the perimeter is reverted before anything else.
+
+## Outside Antigravity
+
+`openvidia-rs team run <folder>` does steps 4 and 5 by itself with OpenCode workers: one copy for each
+worker, the perimeter enforced, the project's checks run before a change is applied. Use it when the
+work fits written orders. See `docs/TEAM.md` in the OpenVidia repository.

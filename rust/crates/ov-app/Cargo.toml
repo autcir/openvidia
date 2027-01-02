@@ -17,6 +17,7 @@ ov-http = { path = "../ov-http" }
 ov-probe = { path = "../ov-probe" }
 ov-protocol = { path = "../ov-protocol" }
 ov-rotation = { path = "../ov-rotation" }
+ov-team = { path = "../ov-team" }
 axum = { workspace = true }
 bytes = { workspace = true }
 futures-util = { workspace = true }

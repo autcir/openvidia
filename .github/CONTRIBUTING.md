@@ -48,6 +48,7 @@ in `rust/crates/ov-app/web/`, and catalog fixtures live in
 | `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |
 | `ov-protocol` | SSE, compaction, Responses and Messages translation |
 | `ov-probe` | Validation probes and live catalog cycle |
+| `ov-team` | `team` command: orders, one clone per worker, checks, patches |
 
 ## Changes and tests
 

@@ -740,7 +740,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "ov-app"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "axum",
  "bytes",
@@ -751,6 +751,7 @@ dependencies = [
  "ov-probe",
  "ov-protocol",
  "ov-rotation",
+ "ov-team",
  "reqwest",
  "serde",
  "serde_json",
@@ -765,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "ov-config-core"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -773,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "ov-http"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -786,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "ov-probe"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "ov-rotation",
  "serde",
@@ -797,7 +798,7 @@ dependencies = [
 
 [[package]]
 name = "ov-protocol"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "bytes",
  "serde_json",
@@ -806,11 +807,21 @@ dependencies = [
 
 [[package]]
 name = "ov-rotation"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "ov-http",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "ov-team"
+version = "4.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

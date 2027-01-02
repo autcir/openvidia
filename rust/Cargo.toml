@@ -6,6 +6,7 @@ members = [
   "crates/ov-rotation",
   "crates/ov-probe",
   "crates/ov-protocol",
+  "crates/ov-team",
   "crates/ov-app",
 ]
 
@@ -16,7 +17,7 @@ codegen-units = 1
 strip = "symbols"
 
 [workspace.package]
-version = "4.1.0"
+version = "4.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
