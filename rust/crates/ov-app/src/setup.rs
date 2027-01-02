@@ -1,4 +1,4 @@
-//! `openvidia setup`: the persistent, backed-up edits to other tools' configuration.
+//! `teamswarm setup`: the persistent, backed-up edits to other tools' configuration.
 //!
 //! Contract: `rust/research/setup-run-inventory.md` and ADR-009. The Python
 //! reference is `openvidia/__main__.py` (`_setup_proxy_config`, `_setup_opencode`,
@@ -144,7 +144,7 @@ pub fn setup_opencode_at(path: &Path, port: u16) -> Result<bool, String> {
         providers.insert(
             "openvidia".to_string(),
             json!({
-                "models": {"openvidia": {"name": "OpenVidia", "tools": true}},
+                "models": {"openvidia": {"name": "TeamSwarm", "tools": true}},
                 "npm": "@ai-sdk/openai-compatible",
                 "options": {
                     "apiKey": "ignored",
@@ -153,7 +153,7 @@ pub fn setup_opencode_at(path: &Path, port: u16) -> Result<bool, String> {
             }),
         );
         changed = true;
-        println!("✓ Added OpenVidia provider to opencode");
+        println!("✓ Added TeamSwarm provider to opencode");
     } else {
         let Some(ov) = providers
             .get_mut("openvidia")
@@ -179,10 +179,10 @@ pub fn setup_opencode_at(path: &Path, port: u16) -> Result<bool, String> {
         if !models.contains_key("openvidia") {
             models.insert(
                 "openvidia".to_string(),
-                json!({"name": "OpenVidia", "tools": true}),
+                json!({"name": "TeamSwarm", "tools": true}),
             );
             changed = true;
-            println!("✓ Added OpenVidia model to opencode provider");
+            println!("✓ Added TeamSwarm model to opencode provider");
         }
     }
 
@@ -228,7 +228,7 @@ pub fn setup_opencode_at(path: &Path, port: u16) -> Result<bool, String> {
         atomic_write(path, &body, 0o644)
             .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
     }
-    println!("✓ OpenVidia provider ready → http://localhost:{port}/v1");
+    println!("✓ TeamSwarm provider ready → http://localhost:{port}/v1");
     println!("✓ Dashboard at http://localhost:{port}");
     Ok(true)
 }
@@ -301,7 +301,7 @@ pub fn setup_jcode_at(path: &Path, port: u16) -> Result<bool, String> {
             ov.insert("models", Item::ArrayOfTables(models));
             providers.insert("openvidia", Item::Table(ov));
             changed = true;
-            println!("✓ Added OpenVidia provider to Jcode");
+            println!("✓ Added TeamSwarm provider to Jcode");
         } else {
             let Some(ov) = providers.get_mut("openvidia").and_then(Item::as_table_mut) else {
                 println!(
@@ -313,7 +313,7 @@ pub fn setup_jcode_at(path: &Path, port: u16) -> Result<bool, String> {
             if ov.get("base_url").and_then(Item::as_str) != Some(base_url.as_str()) {
                 ov.insert("base_url", value(base_url.clone()));
                 changed = true;
-                println!("✓ Updated OpenVidia base_url in Jcode");
+                println!("✓ Updated TeamSwarm base_url in Jcode");
             }
         }
     }
@@ -359,13 +359,13 @@ pub fn setup_jcode_at(path: &Path, port: u16) -> Result<bool, String> {
         atomic_write(path, &doc.to_string(), 0o644)
             .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
     }
-    println!("✓ OpenVidia provider ready in Jcode → {}", path.display());
+    println!("✓ TeamSwarm provider ready in Jcode → {}", path.display());
     Ok(true)
 }
 
-/// `openvidia setup`: proxy template, opencode, Jcode, then the `run` hints.
+/// `teamswarm setup`: proxy template, opencode, Jcode, then the `run` hints.
 pub fn setup_cmd(port: u16) -> Result<(), String> {
-    println!("OpenVidia setup");
+    println!("TeamSwarm setup");
     println!();
     setup_proxy_config(&crate::config::config_dir())?;
     println!();
@@ -377,13 +377,13 @@ pub fn setup_cmd(port: u16) -> Result<(), String> {
     println!("Dashboard:  http://localhost:{port}");
     println!();
     println!(
-        "Next: run `openvidia-rs`. The dashboard opens: add your first provider key, then pick a model."
+        "Next: run `teamswarm`. The dashboard opens: add your first provider key, then pick a model."
     );
     println!();
     println!("Other CLIs need no setup — run them against the proxy on demand:");
     for name in crate::run::cli_targets(port, &crate::config::config_dir()).keys() {
         if name != "opencode" && name != "jcode" {
-            println!("  openvidia-rs run {name}");
+            println!("  teamswarm run {name}");
         }
     }
     Ok(())

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { FONT, brass, canvasTexture, createKit, metal } from "./kit.js";
 
 /*
-  A telephone switchboard on a desk. Every part stands for something OpenVidia does: a cord is a coding tool,
+  A telephone switchboard on a desk. Every part stands for something TeamSwarm does: a cord is a coding tool,
   a socket is a model, a brass key in its lock is a provider key. The page tells it what is plugged where.
 */
 export const STATIONS = {

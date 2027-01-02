@@ -7,7 +7,7 @@
 //!
 //! A route key is `<tipo>:<facile|medio|difficile>:<breve|lunga>`. `punti` and
 //! `secondi` are numbers or absent, never null. The list order in the file is the
-//! preference order; OpenVidia reads the file and never writes it.
+//! preference order; TeamSwarm reads the file and never writes it.
 
 use serde_json::Value;
 

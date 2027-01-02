@@ -17,7 +17,7 @@ const LINES = [
 ]
 const KEYS = [0, 1, 2, 3]
 const START = { plugged: [2, 1, 3], out: [] as number[] }
-const BOARD = JSON.stringify({ tools: TOOLS, lines: LINES, title: 'OpenVidia', address: 'localhost:1919' })
+const BOARD = JSON.stringify({ tools: TOOLS, lines: LINES, title: 'TeamSwarm', address: 'localhost:1919' })
 
 export function Switchboard() {
   const [plugged, setPlugged] = useState(START.plugged)
@@ -88,12 +88,12 @@ export function Switchboard() {
           <div className="words">
             <h1>Plug your coding tools into any model.</h1>
             <p>
-              OpenVidia runs on your computer. Codex, Claude Code and OpenCode call one local address, and it passes each
+              TeamSwarm runs on your computer. Codex, Claude Code and OpenCode call one local address, and it passes each
               request to the model you name, with a key that works.
             </p>
             <div className="cta-row">
               <a className="btn primary" href="#start">
-                Install OpenVidia
+                Install TeamSwarm
               </a>
               <a className="btn secondary" href={REPO} target="_blank" rel="noreferrer">
                 View on GitHub
@@ -149,7 +149,7 @@ export function Switchboard() {
               ))}
             </div>
             <div aria-live="polite">{answer}</div>
-            <p className="aside">This board is a drawing and calls no model. In OpenVidia each provider has its own keys, and they stay on your computer.</p>
+            <p className="aside">This board is a drawing and calls no model. In TeamSwarm each provider has its own keys, and they stay on your computer.</p>
           </div>
         </div>
       </section>

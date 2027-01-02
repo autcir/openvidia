@@ -1,6 +1,6 @@
 # Smart routing and traffic measurements
 
-OpenVidia chooses a model in three steps, in this order:
+TeamSwarm chooses a model in three steps, in this order:
 
 1. An explicit `provider/model` in the request is never changed.
 2. `x-openvidia-route: <tipo>:<facile|medio|difficile>:<breve|lunga>` selects a route.
@@ -13,7 +13,7 @@ payload always gets the same key.
 
 ## Route file
 
-`~/.config/openvidia/instradamento.json` is read at every routed request. OpenVidia never
+`~/.config/openvidia/instradamento.json` is read at every routed request. TeamSwarm never
 writes it.
 
 ```json
@@ -81,7 +81,7 @@ answer, a whole answer that is still only reasoning after one minute, or that en
 dropped and the next model is asked (`motivo=only-thinking`). The last model gives what it has. Among
 the models that the bench adds to a hard route, those that answered lately come first.
 
-A client that does not stream is served the same way. OpenVidia asks NVIDIA for a stream, reads it
+A client that does not stream is served the same way. TeamSwarm asks NVIDIA for a stream, reads it
 to the end and gives the client one JSON answer, so a dead model is not mistaken for one that
 writes a long answer. Requests with `n` above 1, `logprobs` or audio are sent as they are. A route whose difficulty is
 `difficile` continues, after its own models, with those that scored at least as well as the
@@ -127,9 +127,9 @@ the file.
 `GET /ops/bench` (control token required) returns the daily quality bench from
 the Team plugin cache: `~/.cache/teamswarm/banco.json` (or
 `~/.cache/squadra/banco.json` when it exists) and
-`~/.cache/modelli-migliori-oggi.json`. Only entries for models OpenVidia serves
+`~/.cache/modelli-migliori-oggi.json`. Only entries for models TeamSwarm serves
 (the `openvidia/` prefix) are included: the teamswarm cache also holds other
-providers, and their scores must not appear as OpenVidia models. Each model
+providers, and their scores must not appear as TeamSwarm models. Each model
 appears once, with the `openvidia/` prefix removed so it matches the traffic
 rows, plus `quality`, `quality_source`, `quality_when`, `seconds` and
 `ranking_score`. The `bench` and `ranking` objects carry `updated_epoch_s`,

@@ -15,7 +15,7 @@ case "$TARGET" in
     ''|*[!0-9A-Za-z._-]*) echo "invalid target: $TARGET" >&2; exit 2 ;;
 esac
 
-NAME="openvidia-rs-${VERSION}-${TARGET}"
+NAME="teamswarm-${VERSION}-${TARGET}"
 STAGE="$OUT/$NAME"
 
 # Reproducible archive: the build and every file mtime come from the same epoch.
@@ -25,15 +25,15 @@ if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
 fi
 export SOURCE_DATE_EPOCH
 
-echo "▶ building openvidia-rs $VERSION ($TARGET) at epoch $SOURCE_DATE_EPOCH"
+echo "▶ building teamswarm $VERSION ($TARGET) at epoch $SOURCE_DATE_EPOCH"
 cargo build --release --locked --manifest-path "$ROOT/rust/Cargo.toml" -p ov-app
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-install -m 755 "$ROOT/rust/target/release/openvidia-rs" "$STAGE/openvidia-rs"
+install -m 755 "$ROOT/rust/target/release/teamswarm" "$STAGE/teamswarm"
 install -m 755 "$ROOT/packaging/rust/install.sh" "$STAGE/install.sh"
 install -m 644 "$ROOT/packaging/rust/README.md" "$STAGE/README.md"
-install -m 644 "$ROOT/packaging/systemd/openvidia-rs.service" "$STAGE/openvidia-rs.service"
+install -m 644 "$ROOT/packaging/systemd/teamswarm.service" "$STAGE/teamswarm.service"
 install -m 644 "$ROOT/docs/rust/ROLLBACK.md" "$STAGE/ROLLBACK.md"
 install -m 644 "$ROOT/LICENSE" "$STAGE/LICENSE"
 install -m 644 "$ROOT/rust/crates/ov-app/web/assets/logo.png" "$STAGE/logo.png"

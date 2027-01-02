@@ -54,7 +54,7 @@ function minutesLeftFrom(resumeAt, nowMs) {
   return diff > 0 ? diff : 0;
 }
 
-// The bench and the daily ranking list an OpenVidia model as
+// The bench and the daily ranking list a TeamSwarm model as
 // `openvidia/<id>`; the proxy traffic records `<id>`. One row per served model.
 function servedId(id) {
   const s = String(id || '');
@@ -84,7 +84,7 @@ export function readBench(bancoPath, rankingPath, traffic = null, nowMs = Date.n
   const rankingItems = Array.isArray(asObject(ranking.data).ranking) ? ranking.data.ranking : [];
   const trafficModels = Array.isArray(traffic?.models) ? traffic.models : [];
   // The Team cache also holds models from other providers (OpenCode free,
-  // OpenRouter, ...). OpenVidia only shows the models it serves: a cache row is
+  // OpenRouter, ...). TeamSwarm only shows the models it serves: a cache row is
   // kept when it carries the openvidia/ prefix or appears in live traffic.
   const trafficIds = new Set(trafficModels.map((row) => servedId(asObject(row).model)).filter(Boolean));
   const isOpenvidiaModel = (rawId) => String(rawId).startsWith('openvidia/') || trafficIds.has(servedId(rawId));
@@ -153,7 +153,7 @@ export function readBench(bancoPath, rankingPath, traffic = null, nowMs = Date.n
     rowsById.set(id, existing);
   }
 
-  // OpenVidia's own completed traffic is the freshest evidence: it replaces the
+  // TeamSwarm's own completed traffic is the freshest evidence: it replaces the
   // cached score and seconds for the same model and adds tokens/s, which no cache
   // file carries. Once the recent window has enough samples, the tab shows that
   // window instead of the full history, so a policy change shows up quickly.

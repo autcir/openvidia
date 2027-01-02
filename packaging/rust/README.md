@@ -1,6 +1,6 @@
-# OpenVidia, pure Rust binary
+# TeamSwarm, pure Rust binary
 
-Linux x86_64 tarball for the Rust implementation of OpenVidia. It speaks the
+Linux x86_64 tarball for the Rust implementation of TeamSwarm. It speaks the
 same OpenAI, Anthropic and Responses endpoints as the archived Python front end
 and reads the same `~/.config/openvidia` directory: `keys.json`,
 `control_token`, `model_options.json`, `build-catalog.json`, `cli_targets.json`
@@ -12,32 +12,32 @@ native window and no tray in this release (ADR-003).
 ## Install
 
 ```bash
-tar -xzf openvidia-rs-<version>-x86_64-unknown-linux-gnu.tar.gz
-cd openvidia-rs-<version>-x86_64-unknown-linux-gnu
-sha256sum -c ../openvidia-rs-<version>-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf teamswarm-<version>-x86_64-unknown-linux-gnu.tar.gz
+cd teamswarm-<version>-x86_64-unknown-linux-gnu
+sha256sum -c ../teamswarm-<version>-x86_64-unknown-linux-gnu.tar.gz.sha256
 ./install.sh             # binary and unit only
 ./install.sh --service   # also enable and start the user service
 ```
 
-`install.sh` writes `~/.local/bin/openvidia-rs` and
-`~/.config/systemd/user/openvidia-rs.service`. It never uses root.
+`install.sh` writes `~/.local/bin/teamswarm` and
+`~/.config/systemd/user/teamswarm.service`. It never uses root.
 
 ## First run
 
 ```bash
-openvidia-rs setup      # OpenCode and Jcode config, with backups
-openvidia-rs            # open the dashboard with a one-time token in the URL
-openvidia-rs foreground # own the proxy in this terminal
-openvidia-rs run codex  # process-local variables for one CLI
+teamswarm setup      # OpenCode and Jcode config, with backups
+teamswarm            # open the dashboard with a one-time token in the URL
+teamswarm foreground # own the proxy in this terminal
+teamswarm run codex  # process-local variables for one CLI
 ```
 
-`openvidia-rs setup` backs up every file it changes and is idempotent: a second
+`teamswarm setup` backs up every file it changes and is idempotent: a second
 run with no user changes writes nothing and creates no new backup.
 
 ## Verify
 
 ```bash
-openvidia-rs --version
+teamswarm --version
 curl -s http://localhost:1919/health
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:1919/api/status  # 401
 ```

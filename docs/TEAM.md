@@ -1,17 +1,17 @@
 # Run a team of workers
 
-`openvidia-rs team` runs several [OpenCode](https://opencode.ai) workers on one Git project. You write
+`teamswarm team` runs several [OpenCode](https://opencode.ai) workers on one Git project. You write
 what each one must do. Each worker edits its own copy of the project, your checks run on the copy, and
 only a change that passes reaches your files. Nothing is committed.
 
-You need Git, OpenCode 2 or later, and OpenVidia running with a key and a model selected.
-`openvidia-rs setup` connects OpenCode to it.
+You need Git, OpenCode 2 or later, and TeamSwarm running with a key and a model selected.
+`teamswarm setup` connects OpenCode to it.
 
 This page takes a tiny Python project from a failing check to a fixed file.
 
 ## 1. Say how the project is checked
 
-`openvidia-rs team init` writes `.openvidia/team.json` with a first guess. For this project it holds:
+`teamswarm team init` writes `.openvidia/team.json` with a first guess. For this project it holds:
 
 ```json
 {
@@ -74,8 +74,8 @@ Commit first. Workers start from the last commit, and a round refuses to touch f
 are not committed.
 
 ```bash
-openvidia-rs team check rounds/1                          # says what is wrong, starts nothing
-openvidia-rs team run rounds/1 --parallel 2 --minutes 10
+teamswarm team check rounds/1                          # says what is wrong, starts nothing
+teamswarm team run rounds/1 --parallel 2 --minutes 10
 git diff                                                  # keep it or drop it
 ```
 
@@ -86,7 +86,7 @@ change that never passes stays out, and its patch is kept next to the log.
 marked `NO CHECK`. The checks see one change at a time, so run the whole test suite at the end.
 
 Run the same round again after an interruption: applied orders are skipped until you edit them, or until
-you pass `--again`. `openvidia-rs team status rounds/1` shows the saved results.
+you pass `--again`. `teamswarm team status rounds/1` shows the saved results.
 
 ## Limits of a worker
 

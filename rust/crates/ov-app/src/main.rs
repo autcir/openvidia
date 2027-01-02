@@ -1,4 +1,4 @@
-//! `openvidia-rs`: the Rust front door.
+//! `teamswarm`: the Rust front door.
 //!
 //! `foreground`/`serve` own the listener, `setup` edits client configuration,
 //! `run` points one child process at the proxy and writes nothing. With no
@@ -15,14 +15,14 @@ use std::time::Duration;
 use ov_app::app::{DEFAULT_PORT, build};
 use ov_app::{config, run, server, setup};
 
-const HELP: &str = "openvidia-rs: one local address for your own NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys\n\n\
-USAGE:\n    openvidia-rs [--port N]              open the dashboard, start the server if needed\n    \
-openvidia-rs foreground [--port N]   run the server in the foreground\n    \
-openvidia-rs serve [--port N]        alias of foreground\n    \
-openvidia-rs setup                   configure opencode and Jcode (backs up first)\n    \
-openvidia-rs run <cli> [args...]     run a client against the proxy, writing nothing\n    \
-openvidia-rs team <command>          run several OpenCode workers on one project\n    \
-openvidia-rs --help | --version\n";
+const HELP: &str = "teamswarm: one local address for your own NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys\n\n\
+USAGE:\n    teamswarm [--port N]              open the dashboard, start the server if needed\n    \
+teamswarm foreground [--port N]   run the server in the foreground\n    \
+teamswarm serve [--port N]        alias of foreground\n    \
+teamswarm setup                   configure opencode and Jcode (backs up first)\n    \
+teamswarm run <cli> [args...]     run a client against the proxy, writing nothing\n    \
+teamswarm team <command>          run several OpenCode workers on one project\n    \
+teamswarm --help | --version\n";
 
 enum Exit {
     Stop,
@@ -176,7 +176,7 @@ fn acquire_instance_lock(dir: &Path) -> Result<std::fs::File, String> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => Err(format!(
-            "another openvidia-rs already uses {}; stop it before starting this one",
+            "another teamswarm already uses {}; stop it before starting this one",
             dir.display()
         )),
         Err(TryLockError::Error(e)) => Err(format!("cannot lock {}: {e}", path.display())),
@@ -199,14 +199,14 @@ async fn run_once(port: u16, open_dashboard: bool) -> Result<Exit, String> {
     ov_app::prober::spawn_live_catalog(built.state.clone());
     let server = server::start(port, built.router).await?;
     eprintln!(
-        "openvidia-rs listening on http://localhost:{} ({keys} keys)",
+        "teamswarm listening on http://localhost:{} ({keys} keys)",
         server.port
     );
     eprintln!("dashboard token: {}", built.token_path.display());
     // The dashboard is where a first key is added, so a server without keys still starts.
     if keys == 0 {
         eprintln!(
-            "no provider keys yet: run `openvidia-rs` to open the dashboard and add one, or write {}",
+            "no provider keys yet: run `teamswarm` to open the dashboard and add one, or write {}",
             dir.join("keys.json").display()
         );
     }
@@ -236,7 +236,7 @@ async fn launch(port: u16) -> Result<(), String> {
     if proxy_is_serving(port).await {
         let dir = config::config_dir();
         let token = read_token(&config::control_token_path(&dir));
-        println!("OpenVidia is already running at http://localhost:{port} — opening the dashboard");
+        println!("TeamSwarm is already running at http://localhost:{port} — opening the dashboard");
         open_browser(&dashboard_url(port, token.as_deref()));
         return Ok(());
     }
@@ -246,7 +246,7 @@ async fn launch(port: u16) -> Result<(), String> {
         ));
     }
     println!(
-        "Starting OpenVidia on http://localhost:{port}; the dashboard opens in your browser \
+        "Starting TeamSwarm on http://localhost:{port}; the dashboard opens in your browser \
          (no native window or tray in this release)"
     );
     let mut open_dashboard = true;
@@ -279,7 +279,7 @@ async fn main() {
             print!("{HELP}");
         }
         Some("--version" | "-V" | "version") => {
-            println!("openvidia-rs {}", env!("CARGO_PKG_VERSION"));
+            println!("teamswarm {}", env!("CARGO_PKG_VERSION"));
         }
         Some("setup") => {
             let port = std::env::var("OPENVIDIA_PORT")

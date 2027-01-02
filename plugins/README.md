@@ -1,10 +1,10 @@
 # Plugins
 
-Plugins for tools that use OpenVidia. Each folder is a self-contained plugin with its own installer notes.
+Plugins for tools that use TeamSwarm. Each folder is a self-contained plugin with its own installer notes.
 
 | Plugin | For | What it does |
 |---|---|---|
-| [`team`](team/) | Antigravity, Claude Code, Codex | Runs swarm workers on the OpenVidia models that are alive, picked by job and spread over providers. Adds a Team side panel with Bench, Providers and Brain tabs next to the native swarm panel. |
+| [`team`](team/) | Antigravity, Claude Code, Codex | Runs swarm workers on the TeamSwarm models that are alive, picked by job and spread over providers. Adds a Team side panel with Bench, Providers and Brain tabs next to the native swarm panel. |
 | [`openvidia-usage`](openvidia-usage/) | any coding agent | Teaches the agent the endpoint, the live model list, how to pick a model per job, how to spread parallel workers over providers, and what to do on a 429 or a quota end. |
 
 The repo root holds the marketplace index, [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json), with both plugins. NVIDIA's own catalog of official skills is described in [NVIDIA-SKILLS.md](NVIDIA-SKILLS.md).
@@ -29,14 +29,14 @@ So `team` keeps both, byte for byte identical, and Antigravity's `suggestedPromp
 Claude Code:
 
 ```text
-/plugin marketplace add autcir/openvidia-harness
+/plugin marketplace add autcir/teamswarm
 /plugin install openvidia-usage@openvidia
 ```
 
 Codex:
 
 ```bash
-codex plugin marketplace add autcir/openvidia-harness
+codex plugin marketplace add autcir/teamswarm
 codex plugin add openvidia-team@openvidia
 ```
 
@@ -56,7 +56,7 @@ plugins/install-antigravity.sh
 plugins/install-antigravity.sh --uninstall
 ```
 
-Needs Node.js (the side panel is a Node process, like Antigravity's own swarm panel) and a running OpenVidia on `127.0.0.1:1919`.
+Needs Node.js (the side panel is a Node process, like Antigravity's own swarm panel) and a running TeamSwarm on `127.0.0.1:1919`.
 
 What is inside:
 
@@ -69,8 +69,8 @@ The tabs read local files and the loopback proxy, and never write:
 
 | Tab | Source |
 |---|---|
-| Bench | OpenVidia `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over the daily bench `~/.cache/teamswarm/banco.json` (or `~/.cache/squadra/banco.json`, whichever exists) and `~/.cache/modelli-migliori-oggi.json`; only the models OpenVidia serves are listed |
-| Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` (or the same files under `~/.cache/teamswarm`) and `GET /v1/models` of the local OpenVidia |
+| Bench | TeamSwarm `/ops/traffic` (live samples, reliability, p95 TTFT, tokens/s, last 20 requests once measured) merged over the daily bench `~/.cache/teamswarm/banco.json` (or `~/.cache/squadra/banco.json`, whichever exists) and `~/.cache/modelli-migliori-oggi.json`; only the models TeamSwarm serves are listed |
+| Providers | `~/.cache/squadra/provider-stato.json`, `sonda.json` (or the same files under `~/.cache/teamswarm`) and `GET /v1/models` of the local TeamSwarm |
 | Brain | the markdown files listed in `~/.config/openvidia/team.json` as `{"brainPaths": ["/abs/file.md", "/abs/dir"]}` |
 
 The cache files are written by the Team plugin for Herdr or by the teamswarm bench. Bench and Providers work without them: the live traffic and `/v1/models` fill the tabs, and a missing cache file is not reported as an error.

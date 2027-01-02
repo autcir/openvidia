@@ -86,7 +86,7 @@ test('a healthy report has the expected shape', () => {
     age_hours: 1,
     max_age_hours: 48,
   });
-  assert.deepEqual(report.service, { name: 'openvidia-rs.service', active: true });
+  assert.deepEqual(report.service, { name: 'teamswarm.service', active: true });
 });
 
 test('a missing catalog is reported without a crash', () => {

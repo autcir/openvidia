@@ -1,9 +1,9 @@
 ---
 name: team-swarm
 description: >-
-  Choose the model of each swarm worker from the OpenVidia models that are alive, by job type
+  Choose the model of each swarm worker from the TeamSwarm models that are alive, by job type
   (code, review, reasoning, draft) and by provider, and write briefs a free model cannot misread.
-  Use when you are about to run `swarm{action:"add"}` and OpenVidia models are listed.
+  Use when you are about to run `swarm{action:"add"}` and TeamSwarm models are listed.
 ---
 
 # Pick the model, then brief the worker
@@ -14,7 +14,7 @@ description: >-
 swarm{action:"models"}
 ```
 
-Then read what OpenVidia itself knows, with the control token it keeps next to its config:
+Then read what TeamSwarm itself knows, with the control token it keeps next to its config:
 
 ```bash
 TOKEN=$(cat ~/.config/openvidia/control_token)
@@ -58,6 +58,6 @@ A diff outside the perimeter is reverted before anything else.
 
 ## Outside Antigravity
 
-`openvidia-rs team run <folder>` does steps 4 and 5 by itself with OpenCode workers: one copy for each
+`teamswarm team run <folder>` does steps 4 and 5 by itself with OpenCode workers: one copy for each
 worker, the perimeter enforced, the project's checks run before a change is applied. Use it when the
-work fits written orders. See `docs/TEAM.md` in the OpenVidia repository.
+work fits written orders. See `docs/TEAM.md` in the TeamSwarm repository.

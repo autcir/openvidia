@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Nightly quality bench on the models OpenVidia actually serves.
+// Nightly quality bench on the models TeamSwarm actually serves.
 //
 // The Team Bench tab and the dashboard read the files the bench writes:
 //   ~/.cache/teamswarm/banco.json            quality on real coding tasks

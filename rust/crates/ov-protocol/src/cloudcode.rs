@@ -1,4 +1,4 @@
-//! Shapes for the Antigravity ("Cloud Code") backend endpoints that OpenVidia
+//! Shapes for the Antigravity ("Cloud Code") backend endpoints that TeamSwarm
 //! answers locally instead of forwarding to Google. The response field names
 //! were taken from the reference tests under `docs/antigravity/reference/tests`
 //! (google-personal-flow, google-onboarding, cloudCodeDiscovery) and the
@@ -23,8 +23,8 @@ pub fn load_code_assist() -> Value {
     json!({
         "currentTier": {
             "id": "free-tier",
-            "name": "OpenVidia",
-            "description": "Local OpenVidia proxy",
+            "name": "TeamSwarm",
+            "description": "Local TeamSwarm proxy",
         },
         "allowedTiers": [{"id": "free-tier", "isDefault": true}],
         "cloudaicompanionProject": "openvidia-cloud-code-project",
@@ -221,19 +221,19 @@ fn provider_of(id: &str) -> &'static str {
                 "tkr" => "TokenRouter",
                 "exp" => "Experiential",
                 "zen" => "OpenCode Zen",
-                _ => "OpenVidia",
+                _ => "TeamSwarm",
             },
-            None => "OpenVidia",
+            None => "TeamSwarm",
         }
     } else if id == "openvidia" {
-        "OpenVidia"
+        "TeamSwarm"
     } else if id.starts_with("claude-") {
         "Anthropic"
     } else if id.contains('/') {
         // The unprefixed catalog is NVIDIA NIM.
         "NVIDIA NIM"
     } else {
-        "OpenVidia"
+        "TeamSwarm"
     }
 }
 
@@ -247,7 +247,7 @@ fn provider_sorts(rows: &[Row]) -> Vec<Value> {
         "Experiential",
         "OpenCode Zen",
         "Anthropic",
-        "OpenVidia",
+        "TeamSwarm",
     ];
     let mut by_provider: std::collections::BTreeMap<String, Vec<String>> =
         std::collections::BTreeMap::new();
@@ -652,7 +652,7 @@ mod tests {
                 "Experiential",
                 "OpenCode Zen",
                 "Anthropic",
-                "OpenVidia"
+                "TeamSwarm"
             ]
         );
     }
@@ -684,7 +684,7 @@ mod tests {
         assert_eq!(out["models"]["model-a"]["model"], "MODEL_PLACEHOLDER_M401");
         assert_eq!(out["models"]["model-b"]["model"], "MODEL_PLACEHOLDER_M402");
         // Our rows get their own provider section, never Google's group.
-        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "TeamSwarm");
         assert_eq!(
             out["agentModelSorts"][0]["groups"][0]["modelIds"],
             json!(["model-a", "model-b"])
@@ -699,7 +699,7 @@ mod tests {
     #[test]
     fn merge_models_creates_a_sort_when_google_sent_none() {
         let out = merge_models(&json!({"models": {}}), &sample_models());
-        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "TeamSwarm");
         assert_eq!(out["models"].as_object().map(|m| m.len()), Some(2));
         assert_eq!(merge_models(&json!({"a": 1}), &[]), json!({"a": 1}));
     }
@@ -770,7 +770,7 @@ mod tests {
             1,
             "openvidia must appear once, got {ids:?}"
         );
-        assert_eq!(out["agentModelSorts"][0]["displayName"], "OpenVidia");
+        assert_eq!(out["agentModelSorts"][0]["displayName"], "TeamSwarm");
         assert_eq!(
             out["agentModelSorts"][0]["groups"][0]["modelIds"],
             json!(["openvidia"])

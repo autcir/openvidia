@@ -1,6 +1,6 @@
-# OpenVidia on Windows
+# TeamSwarm on Windows
 
-OpenVidia gives your machine an OpenAI-compatible endpoint on `http://127.0.0.1:1919`
+TeamSwarm gives your machine an OpenAI-compatible endpoint on `http://127.0.0.1:1919`
 that talks to models hosted by NVIDIA, with several keys rotating in the background.
 It works the same on Windows as on Linux: this folder is the Windows build.
 
@@ -22,8 +22,8 @@ Open PowerShell in this folder and run:
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The script copies `openvidia-rs.exe` to
-`%LOCALAPPDATA%\openvidia\bin\openvidia-rs.exe`, adds that folder to your user
+The script copies `teamswarm.exe` to
+`%LOCALAPPDATA%\openvidia\bin\teamswarm.exe`, adds that folder to your user
 PATH and tells you the command to use in a new terminal.
 
 To remove it later, run `install.ps1 -Uninstall`.
@@ -33,7 +33,7 @@ To remove it later, run `install.ps1 -Uninstall`.
 In a new PowerShell window:
 
 ```powershell
-openvidia-rs setup
+teamswarm setup
 ```
 
 It asks for the NVIDIA keys one by one (they are stored in
@@ -41,7 +41,7 @@ It asks for the NVIDIA keys one by one (they are stored in
 configuration for your user. Then:
 
 ```powershell
-openvidia-rs
+teamswarm
 ```
 
 opens the dashboard in your browser and starts the proxy. The dashboard address
@@ -53,28 +53,28 @@ screenshot.
 To keep the proxy in the foreground, or inside a service you control yourself:
 
 ```powershell
-openvidia-rs foreground
+teamswarm foreground
 ```
 
 ## 4. Start with your session (optional)
 
 ```powershell
-schtasks /Create /TN "OpenVidia" /TR "'%LOCALAPPDATA%\openvidia\bin\openvidia-rs.exe' foreground" /SC ONLOGON /RL LIMITED
+schtasks /Create /TN "TeamSwarm" /TR "'%LOCALAPPDATA%\openvidia\bin\teamswarm.exe' foreground" /SC ONLOGON /RL LIMITED
 ```
 
-Remove it with `schtasks /Delete /TN "OpenVidia" /F`.
+Remove it with `schtasks /Delete /TN "TeamSwarm" /F`.
 
 ## 5. Tell your clients
 
 Any OpenAI-compatible client points at the local endpoint instead of the NVIDIA
-one. With OpenCode, after `openvidia-rs setup`:
+one. With OpenCode, after `teamswarm setup`:
 
 - `OPENAI_BASE_URL=http://127.0.0.1:1919/v1` and `OPENAI_API_KEY=openvidia`
 - model names arrive as they are: `nvidia/nemotron-3-ultra-550b-a55b` and friends.
 
 ## Troubleshooting
 
-- `.\openvidia-rs.exe : running scripts is disabled on this system`: that is the
+- `.\teamswarm.exe : running scripts is disabled on this system`: that is the
   PowerShell execution policy, not the program. Use the `-ExecutionPolicy Bypass`
   line above.
 - The dashboard answers on loopback only. `0.0.0.0` means "all my interfaces",
@@ -82,7 +82,7 @@ one. With OpenCode, after `openvidia-rs setup`:
 - Everything the program writes lives in two folders, both under your user
   profile: `%APPDATA%\openvidia` (keys, token, configuration) and
   `%LOCALAPPDATA%\openvidia` (the installed binary). Delete both to start clean.
-- `openvidia-rs doctor` prints where it reads and writes, and checks the keys
+- `teamswarm doctor` prints where it reads and writes, and checks the keys
   without revealing them.
 
 ## How this package is produced

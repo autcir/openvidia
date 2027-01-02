@@ -1,4 +1,4 @@
-//! Bench results -> a *proposal* routing file. OpenVidia never applies it: a human
+//! Bench results -> a *proposal* routing file. TeamSwarm never applies it: a human
 //! (or er0s) copies `instradamento.proposto.json` over `instradamento.json`.
 //!
 //! The bench itself (real tasks run against models) is not in this crate; this is the

@@ -6,12 +6,12 @@ import { familyFooter, familyJsonLd } from '@/lib/family-footer'
 import { DOCS, PRIVACY, REPO } from '@/lib/nav'
 
 // The version of the release is given at build time, so the install snippet on the public page cannot drift from the release.
-const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '4.2.0'
-const TARBALL = `openvidia-rs-${RELEASE}-x86_64-unknown-linux-gnu`
-const BASE = `https://github.com/autcir/openvidia-harness/releases/download/v${RELEASE}`
+const RELEASE = process.env.NEXT_PUBLIC_RELEASE || '5.0.0'
+const TARBALL = `teamswarm-${RELEASE}-x86_64-unknown-linux-gnu`
+const BASE = `https://github.com/autcir/teamswarm/releases/download/v${RELEASE}`
 
-const ONE_LINE = `curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh
-openvidia-rs setup`
+const ONE_LINE = `curl -fsSL https://raw.githubusercontent.com/autcir/teamswarm/main/scripts/get.sh | sh
+teamswarm setup`
 
 const INSTALL = `curl -LO ${BASE}/${TARBALL}.tar.gz
 curl -LO ${BASE}/${TARBALL}.tar.gz.sha256
@@ -19,10 +19,10 @@ sha256sum -c ${TARBALL}.tar.gz.sha256
 tar xzf ${TARBALL}.tar.gz
 cd ${TARBALL}
 ./install.sh --service
-openvidia-rs setup`
+teamswarm setup`
 
-const SOURCE = `git clone https://github.com/autcir/openvidia-harness.git
-cd openvidia-harness
+const SOURCE = `git clone https://github.com/autcir/teamswarm.git
+cd teamswarm
 ./install.sh              # build the release binary and install it
 ./install.sh --service    # also enable and restart the user service`
 
@@ -99,7 +99,7 @@ export default function Page() {
               src="/shots/dashboard-top.webp"
               width={1280}
               height={860}
-              alt="The OpenVidia dashboard: proxy running on port 1919, request counters and the model list with the NVIDIA catalog."
+              alt="The TeamSwarm dashboard: proxy running on port 1919, request counters and the model list with the NVIDIA catalog."
               loading="lazy"
             />
           </figure>
@@ -112,7 +112,7 @@ export default function Page() {
             <div>
               <dt>When a provider stops answering</dt>
               <dd>
-                OpenVidia stops calling it for a while, then tries again. The number of attempts is
+                TeamSwarm stops calling it for a while, then tries again. The number of attempts is
                 limited, so your tool gets a reply and not an endless wait.
               </dd>
             </div>
@@ -139,7 +139,7 @@ export default function Page() {
           <header className="band-head">
             <h2 className="h2">Install it with one command.</h2>
             <p className="band-lead">
-              The installer writes <code>~/.local/bin/openvidia-rs</code> and the systemd user
+              The installer writes <code>~/.local/bin/teamswarm</code> and the systemd user
               unit. It never uses root, and <code>setup</code> configures OpenCode and Jcode with
               backups.
             </p>
@@ -180,8 +180,8 @@ export default function Page() {
           </p>
           <p className="note">
             Windows gets the same proxy in{' '}
-            <code>{`openvidia-rs-${RELEASE}-x86_64-pc-windows-gnu.zip`}</code>: extract it, run{' '}
-            <code>install.ps1</code>, then <code>openvidia-rs setup</code>. No service manager, and
+            <code>{`teamswarm-${RELEASE}-x86_64-pc-windows-gnu.zip`}</code>: extract it, run{' '}
+            <code>install.ps1</code>, then <code>teamswarm setup</code>. No service manager, and
             configuration lives in <code>%APPDATA%\openvidia</code>.
           </p>
         </div>
@@ -329,7 +329,7 @@ export default function Page() {
                   Dashboard
                 </h2>
                 <p>
-                  <code>openvidia-rs</code> opens it in the system browser. There is no native
+                  <code>teamswarm</code> opens it in the system browser. There is no native
                   window and no tray in this build.
                 </p>
                 <figure className="shot shot-inline">
@@ -338,7 +338,7 @@ export default function Page() {
                     src="/shots/dashboard-models.webp"
                     width={1264}
                     height={640}
-                    alt="The models tab of the OpenVidia dashboard: filters, search and the list of models served by the proxy."
+                    alt="The models tab of the TeamSwarm dashboard: filters, search and the list of models served by the proxy."
                     loading="lazy"
                   />
                 </figure>
@@ -386,13 +386,13 @@ export default function Page() {
                   Plugins
                 </h2>
                 <p>
-                  <code>plugins/</code> holds the add-ons for the tools that use OpenVidia. The
+                  <code>plugins/</code> holds the add-ons for the tools that use TeamSwarm. The
                   first one is <b>Team for Antigravity</b>: swarm workers on the models that are
                   still alive, plus a side panel with Bench, Providers and Brain tabs.
                 </p>
                 <p>
                   The Bench tab reads the proxy&rsquo;s live traffic instead of the catalog. It
-                  lists the models OpenVidia actually serves, with reliability, p95 TTFT and tokens
+                  lists the models TeamSwarm actually serves, with reliability, p95 TTFT and tokens
                   per second, over the last 20 samples once there are enough. It is the one place
                   in the project where the list is measured, not claimed.
                 </p>
@@ -483,7 +483,7 @@ export default function Page() {
                     vulnerabilities privately, not in a public issue.
                   </p>
                   <p>
-                    OpenVidia is MIT. Keys live in <code>~/.config/openvidia/</code>, in
+                    TeamSwarm is MIT. Keys live in <code>~/.config/openvidia/</code>, in
                     cleartext: permissions reduce accidental exposure, they do not stop malicious
                     code running as the same user.
                   </p>
@@ -533,12 +533,12 @@ export default function Page() {
 function BrandInline() {
   return (
     <span className="brand foot-brand-word">
-      <svg className="brand-mark" viewBox="0 0 32 32" role="img" aria-label="OpenVidia" focusable="false">
+      <svg className="brand-mark" viewBox="0 0 32 32" role="img" aria-label="TeamSwarm" focusable="false">
         <rect width="32" height="32" rx="8" fill="#0a0f0b" />
         <circle cx="16" cy="16" r="8.5" fill="none" stroke="#9bdc2e" strokeWidth="2" />
         <circle cx="16" cy="16" r="3.1" fill="#9bdc2e" />
       </svg>
-      <span className="brand-word">OpenVidia</span>
+      <span className="brand-word">TeamSwarm</span>
     </span>
   )
 }

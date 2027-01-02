@@ -71,7 +71,7 @@ export function SiteHeader() {
   return (
     <header className="site-head">
       <div className="head-in">
-        <a className="brand-link" href="#top" aria-label="OpenVidia, back to top">
+        <a className="brand-link" href="#top" aria-label="TeamSwarm, back to top">
           <Brand />
         </a>
 
@@ -89,7 +89,7 @@ export function SiteHeader() {
             href={REPO}
             target="_blank"
             rel="noreferrer"
-            aria-label="OpenVidia on GitHub"
+            aria-label="TeamSwarm on GitHub"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <path

@@ -1,4 +1,4 @@
-# OpenVidia Rust port: glossary
+# TeamSwarm Rust port: glossary
 
 The original's domain terms, their meaning, and the Rust name they must use.
 Names may move between crates during the port; the meaning and the public

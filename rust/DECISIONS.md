@@ -288,3 +288,22 @@ units; their product behavior stays in the six crates and is gated by U0
 replay. The release binary is 5.8 MB, answers `/health` in 16 ms and uses
 8.7 MB of RSS when idle on this machine; evidence is in
 `docs/archive/reports/REVISIONE-ABLATIVA-FINALE-2026-12-09.md`.
+
+## ADR-017: The project is called TeamSwarm
+
+Status: accepted (2027-01-02)
+
+Context: the proxy and the team of workers became one program in 4.2.0. The
+name OpenVidia described only the first part, and only its first provider.
+
+Decision: the project, the command, the release files, the systemd unit and the
+site take the name TeamSwarm from 5.0.0. Names that other programs or saved
+settings depend on stay as they are: the configuration and data folders, the
+`OPENVIDIA_*` variables, the `x-openvidia-*` headers, `"service": "openvidia"`
+in `/health`, the model alias and provider id `openvidia`, the plugin ids and
+the `ov-*` crates. The installers keep `openvidia-rs` as a link to `teamswarm`.
+
+Consequences: an upgrade needs no change in any client. The old systemd unit is
+replaced only when the installer runs with `--service`, which copies its
+overrides and keeps a backup. Renaming the folders or the headers would need a
+migration in every client and is not planned.

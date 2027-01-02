@@ -550,7 +550,7 @@ pub(crate) async fn models(
     data.insert("data".into(), Value::Array(list));
 
     // The `openvidia` alias, first in both lists, so CLI pickers can select it.
-    let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "OpenVidia (dashboard auto-select)"});
+    let alias = json!({"id": "openvidia", "object": "model", "slug": "openvidia", "display_name": "TeamSwarm (dashboard auto-select)"});
     for key in ["models", "data"] {
         if let Some(Value::Array(list)) = data.get_mut(key) {
             list.insert(0, alias.clone());

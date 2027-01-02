@@ -8,7 +8,7 @@ publish.workspace = true
 description = "Front door: listeners, guard, rotation glue, shims, dashboard and CLI"
 
 [[bin]]
-name = "openvidia-rs"
+name = "teamswarm"
 path = "src/main.rs"
 
 [dependencies]

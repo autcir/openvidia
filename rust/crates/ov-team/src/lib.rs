@@ -1,4 +1,4 @@
-//! `openvidia-rs team`: several OpenCode workers on one repository.
+//! `teamswarm team`: several OpenCode workers on one repository.
 //!
 //! Each worker gets one written order and its own clone. Its change reaches the
 //! working tree only when it stays inside the files of the order and the

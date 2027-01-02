@@ -1,6 +1,6 @@
-# Contributing to OpenVidia
+# Contributing to TeamSwarm
 
-The canonical repository is [autcir/openvidia-harness](https://github.com/autcir/openvidia-harness).
+The canonical repository is [autcir/teamswarm](https://github.com/autcir/teamswarm).
 Fork it, create a branch and submit a pull request against `harness`, the
 working branch. `main` only receives releases.
 

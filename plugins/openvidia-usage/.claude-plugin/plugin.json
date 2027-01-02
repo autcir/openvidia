@@ -1,14 +1,14 @@
 {
   "name": "openvidia-usage",
-  "displayName": "OpenVidia Usage",
+  "displayName": "TeamSwarm Usage",
   "version": "0.1.0",
-  "description": "How any coding agent uses a local OpenVidia proxy: endpoint, live model list, model choice per job, provider spread, Antigravity launch, and what to do on a 429 or a quota end.",
+  "description": "How any coding agent uses a local TeamSwarm proxy: endpoint, live model list, model choice per job, provider spread, Antigravity launch, and what to do on a 429 or a quota end.",
   "author": {
     "name": "autcir",
     "url": "https://github.com/autcir"
   },
-  "homepage": "https://github.com/autcir/openvidia-harness",
-  "repository": "https://github.com/autcir/openvidia-harness",
+  "homepage": "https://github.com/autcir/teamswarm",
+  "repository": "https://github.com/autcir/teamswarm",
   "license": "MIT",
   "keywords": ["openvidia", "nvidia", "openai-compatible", "proxy", "skills"],
   "skills": ["./skills/"]

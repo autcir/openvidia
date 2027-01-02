@@ -52,7 +52,7 @@ async function api(method, path, body) {
   if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body) }
   const r = await fetch(path, opts)
   if (r.status === 401) {
-    throw new Error('This dashboard has no control token. Reopen it from the OpenVidia app, or append ?token=<contents of ~/.config/openvidia/control_token>')
+    throw new Error('This dashboard has no control token. Reopen it from the TeamSwarm app, or append ?token=<contents of ~/.config/openvidia/control_token>')
   }
   let data
   try { data = await r.json() } catch (_) { throw new Error(`HTTP ${r.status}: server returned an invalid response. Try again or check the service.`) }
@@ -943,13 +943,13 @@ function renderUsage() {
     opencode: {
       title: 'opencode',
       steps: [
-        { label: 'Auto-setup (opencode is the one CLI OpenVidia configures)', code: `openvidia setup` },
+        { label: 'Auto-setup (opencode is the one CLI TeamSwarm configures)', code: `teamswarm setup` },
         { label: 'Manual: ~/.config/opencode/opencode.json', code: `{
   "provider": {
     "openvidia": {
       "npm": "@ai-sdk/openai-compatible",
       "options": { "apiKey": "ignored", "baseURL": "http://localhost:1919/v1" },
-      "models": { "${m}": { "name": "OpenVidia", "tools": true } }
+      "models": { "${m}": { "name": "TeamSwarm", "tools": true } }
     }
   },
   "model": "openvidia/${m}",
@@ -961,18 +961,18 @@ function renderUsage() {
     codex: {
       title: 'Codex CLI',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run codex` },
+        { label: 'Run against the proxy (nothing is written)', code: `teamswarm run codex` },
         { label: 'If Codex needs its own provider block: ~/.codex/config.toml', code: `model = "${m}"
 model_provider = "openvidia"
 
 [model_providers.openvidia]
-name = "OpenVidia"
+name = "TeamSwarm"
 base_url = "http://localhost:1919/v1"
 env_key = "OPENVIDIA_API_KEY"
 wire_api = "responses"
 
 [model_providers.openvidia.models.${m}]
-name = "OpenVidia (NVIDIA NIM via proxy)"
+name = "TeamSwarm (NVIDIA NIM via proxy)"
 context_window = 128000
 supports_tool_use = true
 supports_parallel_tool_use = true
@@ -985,8 +985,8 @@ cost_output_tokens = 0` },
     claude: {
       title: 'Claude Code',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run claude` },
-        { label: 'With arguments', code: `openvidia-rs run claude -p "explain this file"` },
+        { label: 'Run against the proxy (nothing is written)', code: `teamswarm run claude` },
+        { label: 'With arguments', code: `teamswarm run claude -p "explain this file"` },
         { label: 'Equivalent by hand: one shell, no config edits', code: `ANTHROPIC_BASE_URL=http://localhost:1919 \\
   ANTHROPIC_API_KEY=ignored \\
   claude --model ${m}` },
@@ -995,7 +995,7 @@ cost_output_tokens = 0` },
     grok: {
       title: 'Grok (xAI)',
       steps: [
-        { label: 'Run against the proxy (nothing is written)', code: `openvidia-rs run grok` },
+        { label: 'Run against the proxy (nothing is written)', code: `teamswarm run grok` },
         { label: 'If Grok needs its own provider block: ~/.grok/config.toml', code: `[models]
 default = "${m}"
 
@@ -1010,7 +1010,7 @@ context_window = 128000` },
     jcode: {
       title: 'Jcode',
       steps: [
-        { label: 'Auto-setup (configures ~/.jcode/config.toml)', code: `openvidia setup` },
+        { label: 'Auto-setup (configures ~/.jcode/config.toml)', code: `teamswarm setup` },
         { label: 'Manual: ~/.jcode/config.toml', code: `[provider]
 default_provider = "openvidia"
 default_model = "${m}"
@@ -1280,7 +1280,7 @@ function renderBench(data) {
   status.className = 'catalog-status' + (errors.length || bench.fresh === false ? ' warn' : '')
   status.textContent = parts.join(' · ') + (errors.length ? ` · ${errors.join('; ')}` : '')
   if (!models.length) {
-    box.innerHTML = '<div class="browser-empty">No daily bench yet. The nightly job runs the Team bench on the models OpenVidia serves.</div>'
+    box.innerHTML = '<div class="browser-empty">No daily bench yet. The nightly job runs the Team bench on the models TeamSwarm serves.</div>'
     return
   }
   for (const row of models) {

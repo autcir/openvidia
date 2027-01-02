@@ -26,20 +26,28 @@ check() {
 }
 
 # A fake release 9.9.9 with the layout of the real tarball: a folder with install.sh and the binary.
-pkg="openvidia-rs-9.9.9-x86_64-unknown-linux-gnu"
+pkg="teamswarm-9.9.9-x86_64-unknown-linux-gnu"
 release="$work/site/download/v9.9.9"
 mkdir -p "$release" "$work/pack/$pkg"
-printf '#!/bin/sh\necho openvidia-fake-app\n' >"$work/pack/$pkg/openvidia-rs"
+printf '#!/bin/sh\necho teamswarm-fake-app\n' >"$work/pack/$pkg/teamswarm"
 cat >"$work/pack/$pkg/install.sh" <<'INNER'
 #!/usr/bin/env bash
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OPENVIDIA_BIN_DIR"
-install -m 755 "$DIR/openvidia-rs" "$OPENVIDIA_BIN_DIR/openvidia-rs"
+install -m 755 "$DIR/teamswarm" "$OPENVIDIA_BIN_DIR/teamswarm"
 echo "args:$*" >"$OPENVIDIA_BIN_DIR/args.txt"
 INNER
 tar -czf "$release/$pkg.tar.gz" -C "$work/pack" "$pkg"
 (cd "$release" && sha256sum "$pkg.tar.gz" >"$pkg.tar.gz.sha256")
+
+# A fake release 4.2.0, from before the new name.
+old="openvidia-rs-4.2.0-x86_64-unknown-linux-gnu"
+mkdir -p "$work/site/download/v4.2.0" "$work/pack/$old"
+printf '#!/bin/sh\necho old-fake-app\n' >"$work/pack/$old/openvidia-rs"
+sed 's/teamswarm/openvidia-rs/g' "$work/pack/$pkg/install.sh" >"$work/pack/$old/install.sh"
+tar -czf "$work/site/download/v4.2.0/$old.tar.gz" -C "$work/pack" "$old"
+(cd "$work/site/download/v4.2.0" && sha256sum "$old.tar.gz" >"$old.tar.gz.sha256")
 
 port=$((20000 + $$ % 20000))
 (cd "$work/site" && exec python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1) &
@@ -60,12 +68,18 @@ run_get() {
 # 1. A good release installs, the binary runs, and arguments reach the tarball's installer.
 good="$work/good"
 check "a good release installs" run_get "$good" --service
-check "the binary runs" test "$("$good/openvidia-rs")" = "openvidia-fake-app"
+check "the binary runs" test "$("$good/teamswarm")" = "teamswarm-fake-app"
 check "arguments reach the installer" test "$(cat "$good/args.txt")" = "args:--service"
+
+check "the next step names the new command" grep -q "Next: teamswarm setup" "$work/out.txt"
+before="$work/before"
+check "a release with the old name installs" env OPENVIDIA_VERSION=4.2.0 OPENVIDIA_BIN_DIR="$before" \
+  OPENVIDIA_RELEASE_URL="http://127.0.0.1:$port" sh "$here/get.sh"
+check "its binary runs" test "$("$before/openvidia-rs")" = "old-fake-app"
 
 # 2. A tarball that does not match its checksum installs nothing.
 # A valid tarball with another binary inside, under the old checksum: only the checksum can catch it.
-printf '#!/bin/sh\necho evil\n' >"$work/pack/$pkg/openvidia-rs"
+printf '#!/bin/sh\necho evil\n' >"$work/pack/$pkg/teamswarm"
 tar -czf "$release/$pkg.tar.gz" -C "$work/pack" "$pkg"
 bad="$work/bad"
 check "a tampered tarball is refused" sh -c "! OPENVIDIA_VERSION=9.9.9 OPENVIDIA_BIN_DIR='$bad' OPENVIDIA_RELEASE_URL='http://127.0.0.1:$port' sh '$here/get.sh' >/dev/null 2>&1"

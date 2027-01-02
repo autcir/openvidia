@@ -1,4 +1,4 @@
-//! `openvidia-rs team <command>`.
+//! `teamswarm team <command>`.
 
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -10,10 +10,10 @@ use crate::{config, copy, worker};
 const HELP: &str = "Run several OpenCode workers on one Git project, each on its own copy.
 
 USAGE:
-    openvidia-rs team init                 write .openvidia/team.json with the project's checks
-    openvidia-rs team check <folder>       read the orders of a round, start nothing
-    openvidia-rs team run <folder>         run the round
-    openvidia-rs team status <folder>      show the saved results
+    teamswarm team init                 write .openvidia/team.json with the project's checks
+    teamswarm team check <folder>       read the orders of a round, start nothing
+    teamswarm team run <folder>         run the round
+    teamswarm team status <folder>      show the saved results
 
 OPTIONS of `run`:
     --parallel N    workers at the same time, 1 to 8 (default 3)
@@ -170,7 +170,7 @@ fn run_round(folder: &Path, options: &Options, port: u16) -> Result<bool, String
     if round.orders.iter().any(uses_proxy) {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         TcpStream::connect_timeout(&address, Duration::from_secs(1)).map_err(|_| {
-            format!("OpenVidia does not answer on port {port}. Start it with `openvidia-rs`")
+            format!("TeamSwarm does not answer on port {port}. Start it with `teamswarm`")
         })?;
     }
     let results = round.run(options)?;

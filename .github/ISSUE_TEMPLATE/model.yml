@@ -1,5 +1,5 @@
 name: Model tuning or retired model
-description: A NIM model needs a per-model preset, or one OpenVidia ships is gone.
+description: A NIM model needs a per-model preset, or one TeamSwarm ships is gone.
 labels: [models]
 body:
   - type: markdown

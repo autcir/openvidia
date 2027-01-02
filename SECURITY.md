@@ -3,7 +3,7 @@
 ## Reporting
 
 Report vulnerabilities privately through
-[GitHub private vulnerability reporting](https://github.com/autcir/openvidia-harness/security/advisories/new)
+[GitHub private vulnerability reporting](https://github.com/autcir/teamswarm/security/advisories/new)
 when available. If that feature is unavailable, use the maintainer contact
 already listed in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Do not include
 credentials or exploit details in public issues.

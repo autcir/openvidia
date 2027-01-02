@@ -1,11 +1,11 @@
 ---
 name: openvidia-usage
 description: >-
-  Teaches a coding agent to work through a local OpenVidia proxy: the OpenAI-compatible
+  Teaches a coding agent to work through a local TeamSwarm proxy: the OpenAI-compatible
   endpoint, the live model list, which model to pick for code, review, long reasoning and
   drafts, how to spread parallel workers over providers, and what to do on a 429 or a
   quota end.
-  Use when a task must run on OpenVidia models, when the client is OpenCode, Codex, Claude
+  Use when a task must run on TeamSwarm models, when the client is OpenCode, Codex, Claude
   Code or Antigravity pointed at 127.0.0.1:1919, when a request returns 429 or 503, or when
   you must choose between the models the proxy lists.
 license: MIT
@@ -14,9 +14,9 @@ metadata:
   tags: [openvidia, nvidia-nim, openai-compatible, proxy, model-choice, rate-limits]
 ---
 
-# Work through OpenVidia
+# Work through TeamSwarm
 
-OpenVidia is a local proxy in front of NVIDIA NIM. It pools several free-tier keys,
+TeamSwarm is a local proxy in front of NVIDIA NIM. It pools several free-tier keys,
 rotates them, tracks cooldowns and RPM, applies per-model timeouts and serves one
 OpenAI-compatible endpoint. It runs loopback only.
 
@@ -31,7 +31,7 @@ models     GET  /v1/models
 health     GET  /health                 outside /v1: http://127.0.0.1:1919/health
 ```
 
-`/v1/*` needs no key: the value of the API key is ignored, OpenVidia reads the real
+`/v1/*` needs no key: the value of the API key is ignored, TeamSwarm reads the real
 NVIDIA keys from its own configuration directory. Never put a key in a prompt, a file,
 a commit or a client config. `/api/*` and `/ops/*` are dashboard routes and require the
 control token; leave them alone unless the task is about the dashboard.
@@ -88,12 +88,12 @@ answer is `429` with `Retry-After: 5`, not a silent queue.
 ## 6. Antigravity
 
 ```bash
-openvidia-rs run antigravity
+teamswarm run antigravity
 ```
 
 The app starts with `CLOUD_CODE_URL` pointing at the proxy, so generations are answered by
-OpenVidia models. Sign-in, plan and plugins still come from Google. Use a secondary Google
-account, as OpenVidia's own launch note says.
+TeamSwarm models. Sign-in, plan and plugins still come from Google. Use a secondary Google
+account, as TeamSwarm's own launch note says.
 
 ## 7. A 429, a 503, a quota end
 

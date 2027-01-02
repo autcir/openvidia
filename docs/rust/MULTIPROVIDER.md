@@ -4,7 +4,7 @@ Decisions agreed with the owner on 18 December 2026 during a grilling round.
 
 ## Product and repository
 
-- OpenVidia stays one repository (`autcir/openvidia-harness`) and one Rust binary (`openvidia-rs`).
+- TeamSwarm stays one repository (`autcir/teamswarm`) and one Rust binary (`teamswarm`).
 - `teamswarm` and `opencode-ip-rotator-rs` are references or idea sources, not repositories merged
   into this product.
 - Production code is Rust only. Bridges (OpenAI, Anthropic, Responses, CloudCode, CloudCode pass

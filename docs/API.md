@@ -1,6 +1,6 @@
 # HTTP API
 
-OpenVidia listens on `http://localhost:1919`. Set `OPENVIDIA_PORT` or pass `--port` to change the port.
+TeamSwarm listens on `http://localhost:1919`. Set `OPENVIDIA_PORT` or pass `--port` to change the port.
 
 ## Model endpoints
 

@@ -104,7 +104,7 @@ test('a long description, a name that differs from the folder and a missing sour
 
 // Antigravity reads `plugin.json` at the root, Claude Code and Codex read
 // `.claude-plugin/plugin.json`. A field that only reaches one of them is lost on the
-// other host, which is how the OpenVidia Team manifest drifted apart.
+// other host, which is how the TeamSwarm Board manifest drifted apart.
 test('a plugin whose two manifests disagree is reported', () => {
   const manifest = JSON.stringify({ name: 'good-plugin', skills: ['./skills/'] }, null, 2);
   const drifted = JSON.stringify({ name: 'good-plugin' }, null, 2);

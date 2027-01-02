@@ -37,7 +37,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: OpenVidia version and OS
-      placeholder: 4.2.0, Ubuntu 24.04
+      label: TeamSwarm version and OS
+      placeholder: 5.0.0, Ubuntu 24.04
     validations:
       required: true

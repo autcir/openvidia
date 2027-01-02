@@ -22,7 +22,7 @@ test('reads the workspace version, not a dependency version', () => {
 });
 
 test('reads the package and page versions', () => {
-  assert.equal(packageVersion('{"name":"openvidia-site","version":"3.0.3"}'), '3.0.3');
+  assert.equal(packageVersion('{"name":"teamswarm-site","version":"3.0.3"}'), '3.0.3');
   assert.equal(pageFallback(PAGE), '3.0.3');
 });
 

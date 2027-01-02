@@ -1,22 +1,24 @@
 #!/bin/sh
-# Installs OpenVidia from a GitHub release in one command, without root:
+# Installs TeamSwarm from a GitHub release in one command, without root:
 #
-#   curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh -s -- --service
+#   curl -fsSL https://raw.githubusercontent.com/autcir/teamswarm/main/scripts/get.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/autcir/teamswarm/main/scripts/get.sh | sh -s -- --service
 #
 # It downloads the Linux x86_64 tarball of the latest release (or OPENVIDIA_VERSION), checks it against the
 # release's .sha256 file, unpacks it in a temporary folder and runs the install.sh inside it, which puts
-# openvidia-rs in ~/.local/bin (OPENVIDIA_BIN_DIR) and the systemd user unit in ~/.config. Arguments go to that
+# teamswarm in ~/.local/bin (OPENVIDIA_BIN_DIR) and the systemd user unit in ~/.config. Arguments go to that
 # install.sh: --service also enables and restarts the user service. Nothing is installed when the checksum differs.
 #
-# Environment: OPENVIDIA_VERSION (for example 3.0.3), OPENVIDIA_RELEASE_URL (default
-# https://github.com/autcir/openvidia-harness/releases, for mirrors and tests).
+# Releases before 5.0 have the old name, openvidia-rs: they are still found when you ask for one.
+#
+# Environment: OPENVIDIA_VERSION (for example 5.0.0), OPENVIDIA_RELEASE_URL (default
+# https://github.com/autcir/teamswarm/releases, for mirrors and tests).
 #
 # The whole script is one function called on the last line, so a download cut short runs nothing.
 set -eu
 
 main() {
-  repo_url="${OPENVIDIA_RELEASE_URL:-https://github.com/autcir/openvidia-harness/releases}"
+  repo_url="${OPENVIDIA_RELEASE_URL:-https://github.com/autcir/teamswarm/releases}"
 
   [ "$(uname -s)" = "Linux" ] || fail "this installer is for Linux (this is $(uname -s)); Windows has install.ps1 in the zip of the release."
   case "$(uname -m)" in
@@ -36,12 +38,15 @@ main() {
   version="${version#v}"
   [ -n "$version" ] || fail "no release version found."
 
-  name="openvidia-rs-$version-x86_64-unknown-linux-gnu"
+  target="x86_64-unknown-linux-gnu"
+  command="teamswarm"
+  case "$version" in [0-4].*) command="openvidia-rs" ;; esac
+  name="$command-$version-$target"
   base="$repo_url/download/v$version"
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT INT TERM
 
-  say "Downloading OpenVidia $version"
+  say "Downloading TeamSwarm $version"
   curl -fSL --progress-bar -o "$work/$name.tar.gz" "$base/$name.tar.gz" || fail "could not download $base/$name.tar.gz"
   curl -fsSL -o "$work/$name.tar.gz.sha256" "$base/$name.tar.gz.sha256" || fail "could not download the checksum file."
 
@@ -55,7 +60,7 @@ main() {
   [ -f "$work/$name/install.sh" ] || fail "the tarball has no $name/install.sh."
   bash "$work/$name/install.sh" "$@"
 
-  say "OpenVidia $version installed. Next: openvidia-rs setup"
+  say "TeamSwarm $version installed. Next: $command setup"
 }
 
 say() { printf '%s\n' "$*"; }
