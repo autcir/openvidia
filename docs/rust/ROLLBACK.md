@@ -28,7 +28,7 @@ Manual path:
 1. Stop the Rust service and confirm the port is free:
 
    ```bash
-   systemctl --user disable --now openvidia-rs.service
+   systemctl --user disable --now teamswarm.service
    ss -ltnp 'sport = :1919'
    ```
 

@@ -61,7 +61,7 @@ function injectHtml(html) {
     '        <div class="sq-panel">',
     '          <div class="sq-panel-head">',
     '            <h2 class="sq-title">Bench</h2>',
-    '            <p class="sq-sub">Quality from the daily model bench; speed and reliability from live OpenVidia traffic.</p>',
+    '            <p class="sq-sub">Quality from the daily model bench; speed and reliability from live TeamSwarm traffic.</p>',
     '          </div>',
     '          <div id="sq-bench-status" class="sq-status" role="status">Loading bench data...</div>',
     '          <div class="sq-table-wrap">',

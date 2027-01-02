@@ -1,8 +1,8 @@
-# OpenVidia — multi-provider, multi-key proxy
+# TeamSwarm — multi-provider, multi-key proxy
 
 ## Scope and architecture
 
-OpenVidia runs a local OpenAI-compatible endpoint for NVIDIA NIM, OpenRouter,
+TeamSwarm runs a local OpenAI-compatible endpoint for NVIDIA NIM, OpenRouter,
 TokenRouter and Experiential models, with optional provider failover and a
 browser dashboard. It does not provide offline inference or guarantee
 uninterrupted provider availability.
@@ -54,11 +54,11 @@ Failover and provider identity are visible in response headers and logs. See
 ```bash
 ./install.sh                      # build and install the Rust binary for this user
 ./install.sh --service            # also enable and restart the user service
-openvidia-rs setup                # persistent OpenCode and Jcode configuration
-openvidia-rs                      # open the dashboard, start the proxy if needed
-openvidia-rs foreground           # own the proxy in this terminal/service
-openvidia-rs run codex            # process-local client environment; no config edits
-openvidia-rs team run rounds/1    # several OpenCode workers on one project, see docs/TEAM.md
+teamswarm setup                # persistent OpenCode and Jcode configuration
+teamswarm                      # open the dashboard, start the proxy if needed
+teamswarm foreground           # own the proxy in this terminal/service
+teamswarm run codex            # process-local client environment; no config edits
+teamswarm team run rounds/1    # several OpenCode workers on one project, see docs/TEAM.md
 ```
 
 The release tarball is built by `packaging/rust/package.sh`. There is no native
@@ -113,7 +113,7 @@ Releases and the site are published by GitHub workflows, also on GitHub-hosted m
 1. Merge to `main` with every required check green.
 2. Tag that commit `vX.Y.Z` and push the tag. `Release` takes the body from the changelog
    section of the version and attaches the Linux tarball and the Windows zip, each with its `.sha256`.
-3. Run `scripts/get.sh` with an empty home and check `openvidia-rs --version`.
+3. Run `scripts/get.sh` with an empty home and check `teamswarm --version`.
 
 Packages published this way carry a checksum and a build-provenance attestation.
 Source checkouts, published releases and installed copies are separate and do

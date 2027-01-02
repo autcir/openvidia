@@ -71,7 +71,7 @@ jobs:
       - name: Remember the artifact names
         id: artifact
         run: |
-          name="openvidia-rs-${GITHUB_REF_NAME#v}-x86_64-unknown-linux-gnu.tar.gz"
+          name="teamswarm-${GITHUB_REF_NAME#v}-x86_64-unknown-linux-gnu.tar.gz"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Attach the binary to the release
@@ -134,7 +134,7 @@ jobs:
       - name: Remember the artifact names
         id: artifact
         run: |
-          name="openvidia-rs-${GITHUB_REF_NAME#v}-x86_64-pc-windows-gnu.zip"
+          name="teamswarm-${GITHUB_REF_NAME#v}-x86_64-pc-windows-gnu.zip"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Attach the zip to the release

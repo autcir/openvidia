@@ -25,7 +25,7 @@ export function FlowDiagram() {
         </li>
         <li className="flow-node flow-hub">
           <span className="flow-kicker">02 · proxy</span>
-          <strong>OpenVidia</strong>
+          <strong>TeamSwarm</strong>
           <code className="flow-code">localhost:1919/v1</code>
           <ul className="flow-chips">
             <li>route</li>

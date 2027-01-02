@@ -35,8 +35,8 @@ wait_health() {
 }
 
 restore_rust() {
-    systemctl --user enable openvidia-rs.service
-    systemctl --user restart openvidia-rs.service
+    systemctl --user enable teamswarm.service
+    systemctl --user restart teamswarm.service
     if wait_health; then
         say "✓ Rust restored on :$PORT"
     else
@@ -64,10 +64,10 @@ if [ "$MODE" = "--rust" ]; then
     fi
     say "1. stop any Python unit"
     run systemctl --user disable --now openvidia.service 2>/dev/null || true
-    say "2. enable and restart openvidia-rs"
+    say "2. enable and restart teamswarm"
     if [ "$MODE" = "--prova" ]; then
-        say "[prova] systemctl --user enable openvidia-rs.service"
-        say "[prova] systemctl --user restart openvidia-rs.service"
+        say "[prova] systemctl --user enable teamswarm.service"
+        say "[prova] systemctl --user restart teamswarm.service"
         exit 0
     fi
     restore_rust
@@ -84,7 +84,7 @@ else
     say "✓ archive already at $WORKTREE"
 fi
 say "2. stop the Rust unit"
-run systemctl --user disable --now openvidia-rs.service
+run systemctl --user disable --now teamswarm.service
 say "3. start Python in the background and record its PID"
 if [ "$MODE" = "--prova" ]; then
     say "[prova] mkdir -p $STATE_DIR"

@@ -1,24 +1,24 @@
-# OpenVidia
+# TeamSwarm
 
 ![Rust](https://img.shields.io/badge/Rust-1.99%2B-orange?logo=rust&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
-![Stars](https://img.shields.io/github/stars/autcir/openvidia-harness?style=social)
-![Last Commit](https://img.shields.io/github/last-commit/autcir/openvidia-harness)
-[![Release](https://img.shields.io/github/v/release/autcir/openvidia-harness)](https://github.com/autcir/openvidia-harness/releases)
+![Stars](https://img.shields.io/github/stars/autcir/teamswarm?style=social)
+![Last Commit](https://img.shields.io/github/last-commit/autcir/teamswarm)
+[![Release](https://img.shields.io/github/v/release/autcir/teamswarm)](https://github.com/autcir/teamswarm/releases)
 
 **One local address for all your AI models. Point your coding tool at it once, change provider whenever you want.**
 
 <p align="center">
-  <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="The OpenVidia dashboard: the proxy running, the active model and the list of recent chat models" width="800">
+  <img src="rust/crates/ov-app/web/assets/dashboard.webp" alt="The TeamSwarm dashboard: the proxy running, the active model and the list of recent chat models" width="800">
 </p>
 
-OpenVidia is a small program that runs on your computer and gives OpenCode,
+TeamSwarm is a small program that runs on your computer and gives OpenCode,
 Codex CLI, Claude Code, the Antigravity desktop app and any OpenAI-compatible
 client a single endpoint, `http://127.0.0.1:1919/v1`. Behind it you connect the
 providers you have a key for: NVIDIA NIM, OpenRouter, TokenRouter and
 Experiential.
 
-- **One setup.** `openvidia-rs setup` configures OpenCode and Jcode and backs up
+- **One setup.** `teamswarm setup` configures OpenCode and Jcode and backs up
   every file it changes.
 - **Several keys per provider.** It rotates them and tracks cooldowns and requests
   per minute, so one failing key does not stop you.
@@ -37,14 +37,19 @@ You use your own keys, and the terms of your provider account apply, for NVIDIA 
 
 **This project is built by directing AI coding agents**, with tests and checks
 on every change. That makes outside eyes valuable: try to break it and
-[open an issue](https://github.com/autcir/openvidia-harness/issues/new/choose), or tell us
-how you use it in the [discussions](https://github.com/autcir/openvidia-harness/discussions).
+[open an issue](https://github.com/autcir/teamswarm/issues/new/choose), or tell us
+how you use it in the [discussions](https://github.com/autcir/teamswarm/discussions).
 
 `main` is the Rust implementation. There is no Python runtime and no PyO3 in
 the workspace. The last Python tree is archived on the `python` branch and the
 `python-final` tag.
 
-The public page of the project is [openvidia.studiocentos.com](https://openvidia.studiocentos.com);
+Up to 4.2.0 this project was called OpenVidia. The command `openvidia-rs` still works, and the names your
+settings depend on did not change: `~/.config/openvidia`, the `OPENVIDIA_*` variables, the `X-OpenVidia-*`
+headers and the model name `openvidia`. Coming from 4.x, run the installer with `--service` to move to
+`teamswarm.service`.
+
+The public page of the project is [teamswarm.studiocentos.com](https://teamswarm.studiocentos.com);
 its source lives in `site/`, and GitHub Pages serves it from the `pages` branch.
 
 ---
@@ -54,9 +59,9 @@ its source lives in `site/`, and GitHub Pages serves it from the `pages` branch.
 ### One command (Linux x86_64)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/autcir/openvidia-harness/main/scripts/get.sh | sh
-openvidia-rs setup    # configures OpenCode and Jcode if you have them
-openvidia-rs          # opens the dashboard: add your first provider key, then pick a model
+curl -fsSL https://raw.githubusercontent.com/autcir/teamswarm/main/scripts/get.sh | sh
+teamswarm setup    # configures OpenCode and Jcode if you have them
+teamswarm          # opens the dashboard: add your first provider key, then pick a model
 ```
 
 [`scripts/get.sh`](scripts/get.sh) downloads the tarball of the latest release (or `OPENVIDIA_VERSION`), checks it
@@ -68,19 +73,19 @@ the systemd user service. `sh scripts/get.test.sh` tests it against a fake relea
 
 ```bash
 # latest published release
-V=$(curl -sL https://api.github.com/repos/autcir/openvidia-harness/releases/latest \
+V=$(curl -sL https://api.github.com/repos/autcir/teamswarm/releases/latest \
   | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-BASE=https://github.com/autcir/openvidia-harness/releases/download/v$V
-curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
-curl -LO $BASE/openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar xzf openvidia-rs-$V-x86_64-unknown-linux-gnu.tar.gz
-cd openvidia-rs-$V-x86_64-unknown-linux-gnu
+BASE=https://github.com/autcir/teamswarm/releases/download/v$V
+curl -LO $BASE/teamswarm-$V-x86_64-unknown-linux-gnu.tar.gz
+curl -LO $BASE/teamswarm-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c teamswarm-$V-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar xzf teamswarm-$V-x86_64-unknown-linux-gnu.tar.gz
+cd teamswarm-$V-x86_64-unknown-linux-gnu
 ./install.sh --service
-openvidia-rs setup
+teamswarm setup
 ```
 
-The installer writes `~/.local/bin/openvidia-rs` and the systemd user unit. It
+The installer writes `~/.local/bin/teamswarm`, the old name `openvidia-rs` as a link to it, and the systemd user unit. It
 never uses root. The tarball also carries `logo.png`.
 
 ### Windows
@@ -88,16 +93,16 @@ never uses root. The tarball also carries `logo.png`.
 Windows gets the same proxy in a zip.
 
 ```bash
-V=$(curl -sL https://api.github.com/repos/autcir/openvidia-harness/releases/latest \
+V=$(curl -sL https://api.github.com/repos/autcir/teamswarm/releases/latest \
   | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
-curl -LO https://github.com/autcir/openvidia-harness/releases/download/v$V/openvidia-rs-$V-x86_64-pc-windows-gnu.zip
+curl -LO https://github.com/autcir/teamswarm/releases/download/v$V/teamswarm-$V-x86_64-pc-windows-gnu.zip
 ```
 
 Extract the zip and run
 `powershell -ExecutionPolicy Bypass -File .\install.ps1` inside the extracted
 folder. The script copies the binary under your user profile and adds it to your
-PATH; it needs no administrator rights. Then `openvidia-rs setup` and
-`openvidia-rs`, as on Linux, with no service manager. Keys and configuration
+PATH; it needs no administrator rights. Then `teamswarm setup` and
+`teamswarm`, as on Linux, with no service manager. Keys and configuration
 live in `%APPDATA%\openvidia`. The full guide ships inside the zip as
 `README-WINDOWS.md`.
 
@@ -109,8 +114,8 @@ release carries the zip next to the Linux tarball.
 ### From source
 
 ```bash
-git clone https://github.com/autcir/openvidia-harness.git
-cd openvidia-harness
+git clone https://github.com/autcir/teamswarm.git
+cd teamswarm
 ./install.sh              # build the release binary and install it for this user
 ./install.sh --service    # also enable and restart the user service
 ```
@@ -125,19 +130,19 @@ dashboard behavior tests.
 
 ## Plugins
 
-[`plugins/`](plugins/) holds plugins for tools that use OpenVidia. The first one is **Team for Antigravity**: swarm workers on the models that are alive, plus a side panel with Bench, Providers and Brain tabs. The Bench tab reads OpenVidia's live traffic, so it lists the models the proxy actually serves with reliability, p95 TTFT and tokens per second, next to a daily quality score measured on real coding tasks. The dashboard shows the same quality in its Daily bench cell, and a nightly systemd timer keeps it fresh. See [plugins/README.md](plugins/README.md).
+[`plugins/`](plugins/) holds plugins for tools that use TeamSwarm. The first one is **TeamSwarm Board** for Antigravity: swarm workers on the models that are alive, plus a side panel with Bench, Providers and Brain tabs. The Bench tab reads TeamSwarm's live traffic, so it lists the models the proxy actually serves with reliability, p95 TTFT and tokens per second, next to a daily quality score measured on real coding tasks. The dashboard shows the same quality in its Daily bench cell, and a nightly systemd timer keeps it fresh. See [plugins/README.md](plugins/README.md).
 
 ## Commands
 
 | Command | Description |
 |---------|-------------|
-| `openvidia-rs [--port N]` | Start the proxy if needed and open the dashboard in the browser |
-| `openvidia-rs foreground [--port N]` | Run the server in the foreground |
-| `openvidia-rs serve [--port N]` | Alias of `foreground` |
-| `openvidia-rs setup` | Configure OpenCode and Jcode, with backups |
-| `openvidia-rs run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
-| `openvidia-rs team <command>` | Run several OpenCode workers on one project, each change checked before it is applied. See [docs/TEAM.md](docs/TEAM.md) |
-| `openvidia-rs --version` | Print the installed version |
+| `teamswarm [--port N]` | Start the proxy if needed and open the dashboard in the browser |
+| `teamswarm foreground [--port N]` | Run the server in the foreground |
+| `teamswarm serve [--port N]` | Alias of `foreground` |
+| `teamswarm setup` | Configure OpenCode and Jcode, with backups |
+| `teamswarm run <cli> [args]` | Run a client against the proxy for one process: `opencode`, `codex`, `claude`, `antigravity` or `jcode` |
+| `teamswarm team <command>` | Run several OpenCode workers on one project, each change checked before it is applied. See [docs/TEAM.md](docs/TEAM.md) |
+| `teamswarm --version` | Print the installed version |
 
 The dashboard URL carries a one-time token in the query string. The page moves
 it into `sessionStorage` and removes it from the visible URL. The token is never
@@ -150,7 +155,7 @@ user service. See [rollback](docs/rust/ROLLBACK.md).
 
 ## Client setup
 
-`openvidia-rs setup` configures OpenCode and Jcode, backing up each file it
+`teamswarm setup` configures OpenCode and Jcode, backing up each file it
 changes. A second run with no user changes writes nothing.
 
 OpenCode manual configuration:
@@ -161,7 +166,7 @@ OpenCode manual configuration:
     "openvidia": {
       "npm": "@ai-sdk/openai-compatible",
       "options": { "apiKey": "ignored", "baseURL": "http://localhost:1919/v1" },
-      "models": { "openvidia": { "name": "OpenVidia", "tools": true } }
+      "models": { "openvidia": { "name": "TeamSwarm", "tools": true } }
     }
   },
   "model": "openvidia/openvidia"
@@ -171,11 +176,11 @@ OpenCode manual configuration:
 Codex CLI:
 
 ```bash
-openvidia-rs run codex
-openvidia-rs run codex exec --sandbox workspace-write "fix the failing test"
+teamswarm run codex
+teamswarm run codex exec --sandbox workspace-write "fix the failing test"
 ```
 
-OpenVidia is passed to Codex as its provider on the command line, for that run
+TeamSwarm is passed to Codex as its provider on the command line, for that run
 only: `~/.codex/config.toml` is not edited. Codex starts in a read-only sandbox,
 so an answer that has to write a file needs `--sandbox workspace-write`.
 
@@ -193,7 +198,7 @@ pass `--permission-mode acceptEdits`. Measured on 13 December, same shape as Cod
 Antigravity desktop:
 
 ```bash
-openvidia-rs run antigravity
+teamswarm run antigravity
 ```
 
 The app starts with `CLOUD_CODE_URL` pointing at the proxy. Sign-in, plan and
@@ -212,7 +217,7 @@ dashboard or use `openvidia/openvidia` to follow the active selection.
 ## How it works
 
 ```text
-Client -> localhost:1919/v1 -> OpenVidia -> NVIDIA NIM      (legacy ids, on-nim/)
+Client -> localhost:1919/v1 -> TeamSwarm -> NVIDIA NIM      (legacy ids, on-nim/)
                               |           |-> OpenRouter    (on-opr/)
                               |           |-> TokenRouter   (on-tkr/)
                               |           `-> Experiential  (on-exp/)
@@ -243,7 +248,7 @@ The details of each step are in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
 ## Dashboard
 
-`openvidia-rs` opens the dashboard in your browser. There is no native window or
+`teamswarm` opens the dashboard in your browser. There is no native window or
 tray.
 
 | Section | Contents |

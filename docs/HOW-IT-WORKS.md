@@ -1,4 +1,4 @@
-# How OpenVidia works
+# How TeamSwarm works
 
 The [README](../README.md) has the short version. This page covers routing, providers,
 key rotation, thinking, fallback and compaction.
@@ -113,7 +113,7 @@ a weaker model.
 
 ## Compaction
 
-When a history exceeds the estimated budget, OpenVidia reuses a cached summary,
+When a history exceeds the estimated budget, TeamSwarm reuses a cached summary,
 summarizes only the oldest new slice, or trims the history. The client waits at
 most `inline_deadline` seconds. A summary that misses the deadline continues in
 the background and is used on the next turn.

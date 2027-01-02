@@ -23,7 +23,7 @@ fn spawn(args: &[&str], home: &Path) -> Child {
 }
 
 fn spawn_in(args: &[&str], home: &Path, path: &std::ffi::OsStr) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_openvidia-rs"))
+    Command::new(env!("CARGO_BIN_EXE_teamswarm"))
         .args(args)
         .env_clear()
         .env("HOME", home)
@@ -45,7 +45,7 @@ fn run(args: &[&str], home: &Path) -> Output {
         std::thread::sleep(Duration::from_millis(50));
     }
     child.kill().unwrap();
-    panic!("openvidia-rs {args:?} did not exit in 20 s");
+    panic!("teamswarm {args:?} did not exit in 20 s");
 }
 
 fn config(home: &Path) -> std::path::PathBuf {
@@ -239,7 +239,7 @@ fn setup_names_the_command_that_exists_and_the_next_step() {
     let d = tempfile::tempdir().unwrap();
     let out = run(&["setup"], d.path());
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(text.contains("openvidia-rs run codex"), "{text}");
+    assert!(text.contains("teamswarm run codex"), "{text}");
     assert!(!text.contains("openvidia run"), "{text}");
-    assert!(text.contains("Next: run `openvidia-rs`"), "{text}");
+    assert!(text.contains("Next: run `teamswarm`"), "{text}");
 }

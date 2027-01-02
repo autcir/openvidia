@@ -1,6 +1,6 @@
-# OpenVidia Rust port: map
+# TeamSwarm Rust port: map
 
-Goal: a standalone pure Rust OpenVidia that keeps the Python package only as
+Goal: a standalone pure Rust TeamSwarm that keeps the Python package only as
 reference. The binary owns the HTTP server, dashboard, protocol shims and the
 `foreground`, `serve`, `setup` and `run` commands. Decisions are in
 `DECISIONS.md`; domain names are in `GLOSSARY.md`.

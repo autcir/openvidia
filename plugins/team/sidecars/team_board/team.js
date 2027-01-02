@@ -486,7 +486,7 @@
       const trafficError = data.live && data.live.error ? ` Live traffic unavailable: ${data.live.error}.` : '';
       statusFor(c, data.error
         ? `Loaded ${rows} rows with warnings: ${data.error}.${trafficError}`
-        : `Loaded ${rows} rows. ${live} measured by OpenVidia traffic.${trafficError}`, Boolean(data.error || trafficError));
+        : `Loaded ${rows} rows. ${live} measured by TeamSwarm traffic.${trafficError}`, Boolean(data.error || trafficError));
     } catch (err) {
       renderBench({ rows: [], error: String(err && err.message ? err.message : err) });
       statusFor(c, `Could not load bench data: ${String(err && err.message ? err.message : err)}`, true);

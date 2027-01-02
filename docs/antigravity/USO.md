@@ -1,12 +1,12 @@
-# Antigravity desktop with OpenVidia and Claude
+# Antigravity desktop with TeamSwarm and Claude
 
-`openvidia-rs run antigravity` starts the desktop app with `CLOUD_CODE_URL` pointing at the local proxy.
+`teamswarm run antigravity` starts the desktop app with `CLOUD_CODE_URL` pointing at the local proxy.
 Everything the app needs that is not a model comes from Google as usual (login, plan, plugins, marketplace).
 Generation never goes to Google: it is answered by our models.
 
 | Model asked by the app | Answered by |
 | --- | --- |
-| `claude-*` | Anthropic, with the key in the file `anthropic_key` in the OpenVidia config dir (first line, mode 600; never logged) |
+| `claude-*` | Anthropic, with the key in the file `anthropic_key` in the TeamSwarm config dir (first line, mode 600; never logged) |
 | `openvidia` | the model named in `cloudcode_model` (or the app's active model), any provider |
 | `on-nim/…`, `on-opr/…`, `on-tkr/…`, `on-exp/…` | the matching provider pool (NVIDIA NIM, OpenRouter, TokenRouter, Experiential) |
 | any other `provider/model` | the NVIDIA rotation (all keys) |
@@ -16,7 +16,7 @@ Every provider's free models appear in the app's model picker through the merged
 `/v1/models` catalog, so the `on-…/` ids can be chosen directly inside Antigravity.
 
 The picker's sections are the provider names (NVIDIA NIM, OpenRouter, TokenRouter,
-Experiential, OpenCode Zen, Anthropic, OpenVidia). A model that reads `reasoning_effort`
+Experiential, OpenCode Zen, Anthropic, TeamSwarm). A model that reads `reasoning_effort`
 becomes one row per level: selecting `high` sends the model id without the suffix plus
 `reasoning.effort` (OpenRouter) or `reasoning_effort` (NIM, Experiential, TokenRouter,
 Zen). The levels come from the live catalog: `supported_reasoning_efforts`,

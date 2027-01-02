@@ -1,11 +1,33 @@
 # Changelog
 
-All notable changes to OpenVidia will be documented in this file.
+All notable changes to TeamSwarm (OpenVidia up to 4.2.0) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [5.0.0] - 2027-01-02
+
+### Changed
+
+- OpenVidia is now TeamSwarm. The repository is `autcir/teamswarm`, the site is `teamswarm.studiocentos.com`, and the old addresses redirect.
+- The command is `teamswarm`. The installers keep `openvidia-rs` as a second name for it, so scripts keep working.
+- The systemd unit is `teamswarm.service`. Run the installer with `--service` to move: it copies your overrides, stops `openvidia-rs.service` and keeps a backup of it. Without `--service` the old unit stays and keeps working.
+- Release files start with `teamswarm-`. `scripts/get.sh` still finds the older releases.
+- `install.sh` in the source tree builds and then runs the same installer as the releases.
+
+### Kept
+
+- Nothing to change in your settings: `~/.config/openvidia`, `.openvidia/team.json`, the `OPENVIDIA_*` variables, the `X-OpenVidia-*` headers, the model name `openvidia`, the provider name `openvidia`, the plugin ids and port 1919 are the same.
+
+### Fixed
+
+- An installer that finds another program called `teamswarm` leaves it alone and installs the command as `openvidia-rs`.
+
+### Removed
+
+- `scripts/passa-a-rust.sh`, the move from the Python service of 2026. `scripts/torna-a-python.sh` stays.
 
 ## [4.2.0] - 2027-01-02
 

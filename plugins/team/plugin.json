@@ -1,11 +1,11 @@
 {
   "name": "openvidia-team",
-  "displayName": "OpenVidia Team",
+  "displayName": "TeamSwarm Board",
   "version": "0.1.0",
-  "description": "Swarm workers on free OpenVidia models, picked by measured quality and quota, with a Team side panel.",
+  "description": "Swarm workers on free TeamSwarm models, picked by measured quality and quota, with a Team side panel.",
   "suggestedPrompts": [
     "Run a swarm on this task with the best free models, one provider per worker",
-    "Which OpenVidia models are alive and good for code right now?",
+    "Which TeamSwarm models are alive and good for code right now?",
     "Review this diff with a cold reviewer on a different model than the author"
   ],
   "author": {
@@ -19,8 +19,8 @@
     "orchestration",
     "free models"
   ],
-  "homepage": "https://github.com/autcir/openvidia-harness",
-  "repository": "https://github.com/autcir/openvidia-harness",
+  "homepage": "https://github.com/autcir/teamswarm",
+  "repository": "https://github.com/autcir/teamswarm",
   "license": "MIT",
   "skills": [
     "./skills/"

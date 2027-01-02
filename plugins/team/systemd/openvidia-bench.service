@@ -1,8 +1,8 @@
 [Unit]
-Description=OpenVidia daily model bench on the live models
-Documentation=https://github.com/autcir/openvidia-harness/blob/main/plugins/README.md
-Wants=openvidia-rs.service
-After=network-online.target openvidia-rs.service
+Description=TeamSwarm daily model bench on the live models
+Documentation=https://github.com/autcir/teamswarm/blob/main/plugins/README.md
+Wants=teamswarm.service
+After=network-online.target teamswarm.service
 
 [Service]
 Type=oneshot

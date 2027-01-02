@@ -42,14 +42,14 @@ export const nav: NavGroup[] = [
 export type NavLink = { label: string; href: string }
 
 export const links: NavLink[] = [
-  { label: 'Repository', href: 'https://github.com/autcir/openvidia-harness' },
-  { label: 'Releases', href: 'https://github.com/autcir/openvidia-harness/releases' },
-  { label: 'Plugins', href: 'https://github.com/autcir/openvidia-harness/tree/main/plugins' },
-  { label: 'Documentation', href: 'https://github.com/autcir/openvidia-harness/tree/main/docs' },
-  { label: 'Security policy', href: 'https://github.com/autcir/openvidia-harness/blob/main/SECURITY.md' },
+  { label: 'Repository', href: 'https://github.com/autcir/teamswarm' },
+  { label: 'Releases', href: 'https://github.com/autcir/teamswarm/releases' },
+  { label: 'Plugins', href: 'https://github.com/autcir/teamswarm/tree/main/plugins' },
+  { label: 'Documentation', href: 'https://github.com/autcir/teamswarm/tree/main/docs' },
+  { label: 'Security policy', href: 'https://github.com/autcir/teamswarm/blob/main/SECURITY.md' },
 ]
 
-export const REPO = 'https://github.com/autcir/openvidia-harness'
+export const REPO = 'https://github.com/autcir/teamswarm'
 export const DOCS = `${REPO}/tree/main/docs`
 /** The notice covers every site of the studio, the visit counter included. */
 export const PRIVACY = 'https://studiocentos.com/en/legal/privacy'

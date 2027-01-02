@@ -1,8 +1,8 @@
 {
-  "name": "openvidia-site",
-  "version": "4.2.0",
+  "name": "teamswarm-site",
+  "version": "5.0.0",
   "private": true,
-  "description": "Static marketing site for OpenVidia, paper and ink, sans for copy and mono for code.",
+  "description": "Static marketing site for TeamSwarm, paper and ink, sans for copy and mono for code.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

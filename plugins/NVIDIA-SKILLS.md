@@ -1,4 +1,4 @@
-# NVIDIA official skills next to OpenVidia
+# NVIDIA official skills next to TeamSwarm
 
 NVIDIA publishes a catalog of official Agent Skills and plugins for coding agents:
 [`NVIDIA/skills`](https://github.com/NVIDIA/skills). At the time of writing the
@@ -6,8 +6,8 @@ catalog holds 537 skills, mirrored daily from the product repos, covering CUDA a
 the CUDA-X libraries, BioNeMo, robotics and Physical AI, Dynamo, Jetson, edge LLM
 serving, Omniverse, TAO and more.
 
-They teach a model how to drive NVIDIA software. They do not configure OpenVidia,
-and they do not replace the `openvidia-usage` skill here: OpenVidia serves the
+They teach a model how to drive NVIDIA software. They do not configure TeamSwarm,
+and they do not replace the `openvidia-usage` skill here: TeamSwarm serves the
 models, the NVIDIA skills describe the libraries and runtimes those models can be
 served on.
 
@@ -66,9 +66,9 @@ Eight skills from the catalog, each checked to exist under `skills/<name>` in
 | `nemo-gym-run-and-babysit-eval` | Take a NeMo Gym evaluation from config to trusted result, including recovery | measuring a model on a benchmark |
 | `cuda-python` | `cuda.core`, `cuda.bindings`, `cuda.pathfinder` | kernels from Python, not serving |
 
-The two Dynamo skills and `edge-llm-serve` are the closest neighbours of OpenVidia:
+The two Dynamo skills and `edge-llm-serve` are the closest neighbours of TeamSwarm:
 they also put an OpenAI-compatible endpoint in front of NVIDIA models. The
-difference is scope. They deploy and configure a serving stack; OpenVidia pools
+difference is scope. They deploy and configure a serving stack; TeamSwarm pools
 free API keys behind `127.0.0.1:1919/v1` and rotates them.
 
 ## Licence and trust
@@ -81,4 +81,4 @@ with `model_signing verify certificate`; the catalog sync drops any skill whose
 contents no longer match its signature.
 
 That is their licence and their signature. This repository stays MIT, and the
-OpenVidia skills here are ours.
+TeamSwarm skills here are ours.

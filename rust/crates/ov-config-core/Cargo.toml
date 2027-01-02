@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Pure-Rust configuration foundation for OpenVidia"
+description = "Pure-Rust configuration foundation for TeamSwarm"
 
 [dependencies]
 serde_json = { workspace = true }

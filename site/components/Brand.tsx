@@ -10,7 +10,7 @@ export function BrandMark({ className = '' }: { className?: string }) {
       className={className}
       viewBox="0 0 32 32"
       role="img"
-      aria-label="OpenVidia"
+      aria-label="TeamSwarm"
       focusable="false"
     >
       <rect width="32" height="32" rx="8" fill="#0a0f0b" />
@@ -25,7 +25,7 @@ export function Brand({ className = '' }: { className?: string }) {
   return (
     <span className={`brand ${className}`.trim()}>
       <BrandMark className="brand-mark" />
-      <span className="brand-word">OpenVidia</span>
+      <span className="brand-word">TeamSwarm</span>
     </span>
   )
 }

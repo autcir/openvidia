@@ -1,4 +1,4 @@
-//! `openvidia run <cli> [args...]`: point one child process at the proxy.
+//! `teamswarm run <cli> [args...]`: point one child process at the proxy.
 //!
 //! Nothing is written. The environment lives in the child and dies with it
 //! (`openvidia/__main__.py`: `_DEFAULT_CLI_TARGETS`, `_cli_targets`, `_run_cmd`).
@@ -43,9 +43,9 @@ pub fn defaults(port: u16) -> BTreeMap<String, Target> {
     // Codex ignores OPENAI_BASE_URL and would talk to api.openai.com, so the
     // provider goes on its command line, for this process only.
     let codex_provider = format!(
-        "model_providers.openvidia={{name=\"OpenVidia\",base_url=\"{base_url}\",env_key=\"{ENV_VAR}\",wire_api=\"responses\"}}"
+        "model_providers.openvidia={{name=\"TeamSwarm\",base_url=\"{base_url}\",env_key=\"{ENV_VAR}\",wire_api=\"responses\"}}"
     );
-    let codex_note = "Codex talks to OpenVidia for this run only; ~/.codex/config.toml is not touched.\n  It starts in a read-only sandbox: to let it write files, pass --sandbox workspace-write.".to_string();
+    let codex_note = "Codex talks to TeamSwarm for this run only; ~/.codex/config.toml is not touched.\n  It starts in a read-only sandbox: to let it write files, pass --sandbox workspace-write.".to_string();
     let mut targets = BTreeMap::new();
     targets.insert(
         "opencode".to_string(),
@@ -64,7 +64,7 @@ pub fn defaults(port: u16) -> BTreeMap<String, Target> {
                 root_url(port).to_string(),
             )]),
             note: Some(
-                "The app reads CLOUD_CODE_URL for its service address.\nModel choices come from OpenVidia (fetchAvailableModels).\nSign in with a secondary Google account.".to_string(),
+                "The app reads CLOUD_CODE_URL for its service address.\nModel choices come from TeamSwarm (fetchAvailableModels).\nSign in with a secondary Google account.".to_string(),
             ),
         },
     );
@@ -259,11 +259,11 @@ fn exec_child(executable: &Path, argv: &[String], env: &BTreeMap<String, String>
     }
 }
 
-/// `openvidia run <cli> [args...]`.
+/// `teamswarm run <cli> [args...]`.
 pub fn run_cmd(args: &[String], port: u16, dir: &Path) -> i32 {
     let targets = cli_targets(port, dir);
     let Some((name, rest)) = args.split_first() else {
-        println!("Usage: openvidia-rs run <cli> [args...]");
+        println!("Usage: teamswarm run <cli> [args...]");
         println!(
             "Known: {}",
             targets.keys().cloned().collect::<Vec<_>>().join(", ")
@@ -293,7 +293,7 @@ pub fn run_cmd(args: &[String], port: u16, dir: &Path) -> i32 {
 
     if !port_is_open(port) {
         println!(
-            "⚠ Nothing is serving {} — start it with `openvidia-rs` first.",
+            "⚠ Nothing is serving {} — start it with `teamswarm` first.",
             root_url(port)
         );
     }

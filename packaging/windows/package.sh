@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/rust/Cargo.toml" | head -1)}"
 TARGET="${2:-x86_64-pc-windows-gnu}"
-SRC="${SRC_EXE:-$ROOT/rust/target/$TARGET/release/openvidia-rs.exe}"
+SRC="${SRC_EXE:-$ROOT/rust/target/$TARGET/release/teamswarm.exe}"
 OUT="${OUT_DIR:-$ROOT/rust/target/package}"
 
 case "$VERSION" in
@@ -22,11 +22,11 @@ if [[ ! -x "$SRC" ]]; then
     exit 2
 fi
 
-NAME="openvidia-rs-${VERSION}-${TARGET}"
+NAME="teamswarm-${VERSION}-${TARGET}"
 STAGE="$OUT/$NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-cp "$SRC" "$STAGE/openvidia-rs.exe"
+cp "$SRC" "$STAGE/teamswarm.exe"
 cp "$ROOT/packaging/windows/install.ps1" "$STAGE/install.ps1"
 cp "$ROOT/packaging/windows/README-WINDOWS.md" "$STAGE/README-WINDOWS.md"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"

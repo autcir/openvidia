@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 
 $installDir = Join-Path $env:LOCALAPPDATA 'openvidia'
 $binDir = Join-Path $installDir 'bin'
-$exeName = 'openvidia-rs.exe'
+$exeName = 'teamswarm.exe'
 $sourceExe = Join-Path $PSScriptRoot $exeName
 $configDir = Join-Path $env:APPDATA 'openvidia'
 
@@ -34,6 +34,8 @@ if (-not (Test-Path $sourceExe)) {
 
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 Copy-Item $sourceExe (Join-Path $binDir $exeName) -Force
+# Up to 4.x the command was openvidia-rs: a copy with that name keeps scripts working.
+Copy-Item $sourceExe (Join-Path $binDir 'openvidia-rs.exe') -Force
 
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $entries = @()
@@ -49,4 +51,4 @@ else {
 }
 
 Write-Host "installed $(Join-Path $binDir $exeName)"
-Write-Host "open a new PowerShell window and run: openvidia-rs setup"
+Write-Host "open a new PowerShell window and run: teamswarm setup"

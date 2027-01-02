@@ -1,4 +1,4 @@
-//! Pure-Rust configuration foundation for OpenVidia.
+//! Pure-Rust configuration foundation for TeamSwarm.
 //!
 //! No Python runtime and no PyO3: the front door and its tests use this crate
 //! directly.

@@ -1,7 +1,7 @@
-# OpenVidia site
+# TeamSwarm site
 
 One static page that opens on a switchboard to try with your hands, then explains
-OpenVidia in words: how the rotation works, what the dashboard shows, and what
+TeamSwarm in words: how the rotation works, what the dashboard shows, and what
 the licence allows. It is a Next.js
 app with `output: 'export'`, a single route, self-hosted Inter, Funnel Display
 and IBM Plex Mono, and no image pipeline. The build writes plain files to
@@ -121,7 +121,7 @@ the export carries. That file is how a build served from a branch learns the
 domain: an Actions deployment takes it from the settings, a branch build takes
 it from the branch, and a missing one drops the domain at the first build.
 
-The published address is `https://openvidia.studiocentos.com`: a CNAME on the
+The published address is `https://teamswarm.studiocentos.com`: a CNAME on the
 `studiocentos.com` Cloudflare zone pointing at `autcir.github.io`, as the other
 AutCir sites do, and the export publishes the `CNAME` file at the root instead
 of configuring the domain by hand. The site is a single route, so the root of

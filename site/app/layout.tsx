@@ -13,27 +13,27 @@ import './family-footer.css'
 const themeBootstrap = `(function(){try{var r=document.documentElement;var v=window.localStorage.getItem('theme');if(v!=='light'&&v!=='dark'){v=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}r.setAttribute('data-theme',v);var s=document.querySelector('meta[name="color-scheme"]');if(s){s.setAttribute('content',v);}var t=document.querySelector('meta[name="theme-color"]');if(t){t.setAttribute('content',v==='dark'?'#0b0f0c':'#f6f6f2');}}catch(e){}})();`
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://openvidia.studiocentos.com'),
-  title: 'OpenVidia: plug your coding tools into any model',
+  metadataBase: new URL('https://teamswarm.studiocentos.com'),
+  title: 'TeamSwarm: plug your coding tools into any model',
   description:
-    'OpenVidia is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint, with per-provider rotation, endpoint breakers, catalogs and per-model timeouts. Open source, MIT, written in Rust.',
-  applicationName: 'OpenVidia',
+    'TeamSwarm is a small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint, with per-provider rotation, endpoint breakers, catalogs and per-model timeouts. Open source, MIT, written in Rust.',
+  applicationName: 'TeamSwarm',
   authors: [{ name: 'autcir', url: 'https://github.com/autcir' }],
   creator: 'autcir',
   publisher: 'StudioCentOS',
   robots: { index: true, follow: true },
   openGraph: {
     type: 'website',
-    url: 'https://openvidia.studiocentos.com',
-    siteName: 'OpenVidia',
-    title: 'OpenVidia: plug your coding tools into any model',
+    url: 'https://teamswarm.studiocentos.com',
+    siteName: 'TeamSwarm',
+    title: 'TeamSwarm: plug your coding tools into any model',
     description:
       'A small local proxy that pools NVIDIA NIM, OpenRouter, TokenRouter and Experiential keys behind one OpenAI-compatible endpoint. Per-provider rotation, endpoint breakers, catalogs and timeouts. Rust, MIT.',
-    images: [{ url: '/share.jpg', width: 1200, height: 630, alt: 'The OpenVidia switchboard on a desk' }],
+    images: [{ url: '/share.jpg', width: 1200, height: 630, alt: 'The TeamSwarm switchboard on a desk' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'OpenVidia',
+    title: 'TeamSwarm',
     description: 'One local endpoint, every provider key. Rust, MIT.',
   },
 }

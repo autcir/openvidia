@@ -22,7 +22,7 @@ and schemas.
 | `providers.json` | Optional legacy fallback providers (unchanged) |
 | `cloudcode_model` | Model the `openvidia` alias uses inside Antigravity |
 | `control_token` | Token the dashboard and `/api/*` use, generated on first start |
-| `cli_targets.json` | Per-client command lines used by `openvidia-rs run` |
+| `cli_targets.json` | Per-client command lines used by `teamswarm run` |
 
 Measurements live in the data directory, not the configuration one:
 `~/.local/share/openvidia/traffic.jsonl` and `failover.jsonl` on Linux,
@@ -42,7 +42,7 @@ when they are set.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `OPENVIDIA_PORT` | `1919` | Port to listen on. `--port` wins over it. |
-| `OPENVIDIA_API_KEY` | unset | Key for one process. `openvidia-rs run` sets it for the child it starts and writes nothing. |
+| `OPENVIDIA_API_KEY` | unset | Key for one process. `teamswarm run` sets it for the child it starts and writes nothing. |
 | `OPENVIDIA_MAX_IN_FLIGHT` | off | A positive integer caps concurrent forwarded requests; when the cap is reached the proxy answers `429` with `Retry-After: 5`. |
 | `OPENVIDIA_LOAD_THRESHOLD` | off | A positive number turns on a load cap (Linux): while the host one-minute load average is above it, the effective cap is tightened (never loosened) to `OPENVIDIA_LOAD_MAX_IN_FLIGHT`, and the other requests get `429` with `Retry-After: 5`. 16 suits a laptop. |
 | `OPENVIDIA_LOAD_MAX_IN_FLIGHT` | 3 | Concurrent forwarded requests allowed above the load threshold. |
@@ -51,8 +51,8 @@ when they are set.
 | `OPENVIDIA_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_TOKENROUTER_BASE_URL` | `https://api.tokenrouter.com/v1` | TokenRouter base URL; wins over `provider-endpoints.json`. |
 | `OPENVIDIA_EXPERIENTIAL_BASE_URL` | `https://api.experientiallabs.ai/v1` | Experiential base URL; wins over `provider-endpoints.json`. |
-| `OPENVIDIA_TEAM_DIR` | `~/.cache/openvidia/team` | Copies, logs and results of `openvidia-rs team`. |
-| `OPENVIDIA_OPENCODE` | `opencode` | The OpenCode program that `openvidia-rs team` starts. |
+| `OPENVIDIA_TEAM_DIR` | `~/.cache/openvidia/team` | Copies, logs and results of `teamswarm team`. |
+| `OPENVIDIA_OPENCODE` | `opencode` | The OpenCode program that `teamswarm team` starts. |
 | `OPENVIDIA_OUTBOUND_PROXY` | `HTTPS_PROXY`, then `HTTP_PROXY` | Proxy used for upstream calls. |
 | `OPENVIDIA_HTTP2` | on | `0`, `false`, `no` or `off` disables HTTP/2 to the upstream. |
 | `OPENVIDIA_LOG_FORMAT` | text | `json` writes the log lines as JSON. |

@@ -233,7 +233,7 @@ function checkMarketplace(root) {
  * with only the second one is fine (both of those hosts find it). A plugin with
  * a root manifest, as the one Antigravity installs, must keep both and say the
  * same thing: otherwise a field added to one is silently lost on the other host,
- * which is exactly how the OpenVidia Team manifest drifted.
+ * which is exactly how the TeamSwarm Board manifest drifted.
  */
 function checkManifestsAgree(pluginRoot) {
   const root_ = join(pluginRoot, 'plugin.json');

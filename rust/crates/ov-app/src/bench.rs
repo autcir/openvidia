@@ -29,7 +29,7 @@ pub fn default_paths(home: &Path) -> (PathBuf, PathBuf) {
     )
 }
 
-/// The bench and the ranking name an OpenVidia model `openvidia/<id>`; the
+/// The bench and the ranking name a TeamSwarm model `openvidia/<id>`; the
 /// proxy traffic records `<id>`. One row per served model.
 fn served(model: &str) -> &str {
     model.strip_prefix("openvidia/").unwrap_or(model)
@@ -155,7 +155,7 @@ pub fn load(banco: &Path, ranking: &Path, now_s: u64) -> Value {
     {
         for (model, info) in models {
             // The teamswarm cache also holds models from other providers
-            // (openrouter-free, experiential, ...). OpenVidia only serves its own.
+            // (openrouter-free, experiential, ...). TeamSwarm only serves its own.
             if !model.starts_with("openvidia/") {
                 continue;
             }
@@ -323,7 +323,7 @@ mod tests {
             + 60;
         let value = load(&banco, &ranking, now);
         let models = value["models"].as_array().unwrap();
-        // The ranking also names a non-OpenVidia model: OpenVidia does not
+        // The ranking also names a non-TeamSwarm model: TeamSwarm does not
         // benchmark it, so it must not appear.
         assert_eq!(models.len(), 1);
         assert_eq!(models[0]["model"], "nvidia/model-a");
