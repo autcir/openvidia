@@ -1,0 +1,15 @@
+{
+  "id": "desk-lamp-arm-01",
+  "nome": "Lampada da scrivania",
+  "famiglia": "ufficio",
+  "autori": [
+    "Kuutti Siitonen",
+    "Yann Kervran"
+  ],
+  "origine": "https://polyhaven.com/a/desk_lamp_arm_01",
+  "licenza": "CC0-1.0",
+  "licenza_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "sha256_originale": "2ac8389afc1519449a9cfdf7efd9fa36780a2177bb47ab58f7a7dda7d247dc8c",
+  "byte": 673428,
+  "sha256": "7bc1829fd73f93e421ed7613c8b16175c7f1ef1409aedd20e26f992fbb408b98"
+}
