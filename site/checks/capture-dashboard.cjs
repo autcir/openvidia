@@ -7,8 +7,11 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 
 const OUT_DIR = path.join(__dirname, '..', 'public', 'shots')
-const TOKEN_FILE = path.join(os.homedir(), '.config', 'openvidia', 'control_token')
-const BASE = 'http://127.0.0.1:1919'
+// A separate instance keeps real keys and traffic out of the pictures:
+// XDG_CONFIG_HOME and OPENVIDIA_PORT select it, as they do for the program.
+const CONFIG_HOME = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config')
+const TOKEN_FILE = path.join(CONFIG_HOME, 'openvidia', 'control_token')
+const BASE = `http://127.0.0.1:${process.env.OPENVIDIA_PORT || 1919}`
 const QUALITY = 82
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -77,7 +80,7 @@ async function main() {
       const ready = await evalJs(`(() => {
         const t = document.body.innerText || ''
         const rows = document.querySelectorAll('#modelList .browser-item').length
-        return t.includes('openvidia') && rows > 0
+        return /teamswarm/i.test(t) && rows > 0
       })()`)
       if (ready) break
       await sleep(500)
@@ -85,7 +88,7 @@ async function main() {
     await sleep(1200)
 
     // The key panel renders full key material when open. Close it before
-    // any capture, and show the full model list instead of the empty
+    // any capture, and show the recent models instead of the empty
     // "tested tools" view.
     await evalJs(`(() => {
       const keys = document.querySelector('.cell-keys')
@@ -93,14 +96,19 @@ async function main() {
         const head = keys.querySelector('.bento-hd')
         if (head) head.click()
       }
-      const all = [...document.querySelectorAll('#modelFilters .browser-filter')]
-        .find((button) => button.textContent.trim() === 'All')
-      if (all) all.click()
+      const recent = [...document.querySelectorAll('#modelFilters .browser-filter')]
+        .find((button) => button.textContent.trim() === 'Recent')
+      if (recent) recent.click()
       return true
     })()`)
     for (let i = 0; i < 30; i++) {
       const rows = await evalJs(`document.querySelectorAll('#modelList .browser-item').length`)
       if (rows > 3) break
+      await sleep(300)
+    }
+    // A notice covers the header while it shows.
+    for (let i = 0; i < 40; i++) {
+      if (await evalJs(`!document.querySelector('#toast-container .toast')`)) break
       await sleep(300)
     }
     await sleep(800)
