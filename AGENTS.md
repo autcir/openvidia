@@ -26,6 +26,7 @@ Client -> localhost:1919/v1 -> proxy -> NVIDIA NIM      (legacy ids, on-nim/)
 | `ov-rotation` | Key rotation, failure taxonomy and RPM ladders |
 | `ov-protocol` | SSE, compaction, Responses and Messages translation |
 | `ov-probe` | Validation probes and live catalog cycle |
+| `ov-team` | `team` command: orders, one clone per worker, checks, patches |
 
 `main` has no Python runtime and no PyO3. The last Python tree is archived on
 the `python` branch and the `python-final` tag. The workspace and released
@@ -57,6 +58,7 @@ openvidia-rs setup                # persistent OpenCode and Jcode configuration
 openvidia-rs                      # open the dashboard, start the proxy if needed
 openvidia-rs foreground           # own the proxy in this terminal/service
 openvidia-rs run codex            # process-local client environment; no config edits
+openvidia-rs team run rounds/1    # several OpenCode workers on one project, see docs/TEAM.md
 ```
 
 The release tarball is built by `packaging/rust/package.sh`. There is no native

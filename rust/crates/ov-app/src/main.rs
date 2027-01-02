@@ -21,6 +21,7 @@ openvidia-rs foreground [--port N]   run the server in the foreground\n    \
 openvidia-rs serve [--port N]        alias of foreground\n    \
 openvidia-rs setup                   configure opencode and Jcode (backs up first)\n    \
 openvidia-rs run <cli> [args...]     run a client against the proxy, writing nothing\n    \
+openvidia-rs team <command>          run several OpenCode workers on one project\n    \
 openvidia-rs --help | --version\n";
 
 enum Exit {
@@ -300,6 +301,22 @@ async fn main() {
                 .unwrap_or(DEFAULT_PORT);
             let dir = config::config_dir();
             std::process::exit(run::run_cmd(&args[1..], port, &dir));
+        }
+        Some("team") => {
+            let port = std::env::var("OPENVIDIA_PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(DEFAULT_PORT);
+            let rest = args[1..].to_vec();
+            let mut team = tokio::task::spawn_blocking(move || ov_team::cli::run(&rest, port));
+            let code = tokio::select! {
+                code = &mut team => code,
+                () = stop_signal() => {
+                    ov_team::stop();
+                    team.await
+                }
+            };
+            std::process::exit(code.unwrap_or(1));
         }
         Some("foreground" | "serve") => match parse_port(&args[1..]) {
             Ok(port) => {

@@ -6,6 +6,7 @@ members = [
   "crates/ov-rotation",
   "crates/ov-probe",
   "crates/ov-protocol",
+  "crates/ov-team",
   "crates/ov-app",
 ]
 

@@ -751,6 +751,7 @@ dependencies = [
  "ov-probe",
  "ov-protocol",
  "ov-rotation",
+ "ov-team",
  "reqwest",
  "serde",
  "serde_json",
@@ -811,6 +812,16 @@ dependencies = [
  "ov-http",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "ov-team"
+version = "4.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
